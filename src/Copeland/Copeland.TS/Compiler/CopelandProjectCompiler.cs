@@ -149,7 +149,8 @@ public static class CopelandProjectCompiler
 
         if (diagnostics.Count > 0) return modules;
 
-        ClassifyProjectFunctionEffects(ordered);
+        ClassifyProjectFunctionEffects(ordered, diagnostics);
+        if (diagnostics.Count > 0) return modules;
         BoundFunctionDeclaration[] componentFunctions = ordered.SelectMany(module => module.Bound!.Program.Functions).ToArray();
         BoundLayoutBinding[] componentLayouts = ordered.SelectMany(module => module.Bound!.Program.LayoutBindings).ToArray();
         IReadOnlySet<string> immutablePresentationBindings = ordered.SelectMany(module => module.Bound!.Program.ModuleStreams)
@@ -191,7 +192,7 @@ public static class CopelandProjectCompiler
                     binding.Length))).ToArray()))
             .ToArray();
 
-    private static void ClassifyProjectFunctionEffects(IReadOnlyList<ProjectModule> modules)
+    private static void ClassifyProjectFunctionEffects(IReadOnlyList<ProjectModule> modules, List<Diagnostic> diagnostics)
     {
         BoundFunctionDeclaration[] functions = modules
             .SelectMany(module => module.Bound!.Program.Functions)
@@ -200,8 +201,10 @@ public static class CopelandProjectCompiler
 
         foreach (ProjectModule module in modules)
         {
-            module.Bound!.Program.FunctionEffects = module.Bound.Program.Functions
-                .ToDictionary(function => function.Symbol, function => summaries[function.Symbol]);
+            BoundProgram program = module.Bound!.Program;
+            program.FunctionEffects = program.Functions.ToDictionary(function => function.Symbol, function => summaries[function.Symbol]);
+            diagnostics.AddRange(FunctionEffectClassifier.ValidatePortableHostBatchCalls(program, summaries)
+                .Select(diagnostic => diagnostic with { SourcePath = module.Source.SourcePath }));
         }
     }
 

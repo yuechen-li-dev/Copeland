@@ -14,15 +14,22 @@ public enum MirNativeOperation
     MutableListAppend,
     MatchCase,
     MatchPayload,
+    WebLog,
+    WebSleep,
+    WebRandomUuid,
 }
 
 public static class MirNativeOperations
 {
+    public static bool IsPortableHostOperation(MirNativeOperation? operation)
+        => operation is MirNativeOperation.WebLog or MirNativeOperation.WebSleep or MirNativeOperation.WebRandomUuid;
+
     public static (IReadOnlyList<MirType> Parameters, MirType Result) Signature(MirNativeOperation operation)
     {
         MirType text = new MirNamedType("string");
         MirType integer = new MirNamedType("int");
         MirType texts = new MirArrayType(text);
+        MirType unit = new MirNamedType("void");
         return operation switch
         {
             MirNativeOperation.StringSplit => ([text, text], texts),
@@ -31,6 +38,9 @@ public static class MirNativeOperations
             MirNativeOperation.StringFromCode => ([integer], text),
             MirNativeOperation.StringSlice => ([text, integer, integer], text),
             MirNativeOperation.StringJoin => ([texts, text], text),
+            MirNativeOperation.WebLog => ([text], unit),
+            MirNativeOperation.WebSleep => ([integer], new MirAsyncType(unit)),
+            MirNativeOperation.WebRandomUuid => ([], text),
             _ => throw new ArgumentOutOfRangeException(nameof(operation)),
         };
     }

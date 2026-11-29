@@ -58,6 +58,7 @@ public sealed class BoundProgram
     public Copeland.TS.Mir.MirPresentationAdapter? PresentationAdapter { get; internal set; }
     internal bool ComponentEndpointsQualified { get; set; }
     public IReadOnlyDictionary<FunctionSymbol, FunctionEffectSummary> FunctionEffects { get; internal set; }
+    internal IReadOnlyList<(FunctionSymbol Function, SyntaxToken Site)> BatchHelperCalls { get; set; } = [];
     public IReadOnlyList<BoundEnumDeclaration> Enums { get; }
     public IReadOnlyList<BoundRecordDeclaration> Records { get; }
     public IReadOnlyList<BoundStatement> GlobalStatements { get; }

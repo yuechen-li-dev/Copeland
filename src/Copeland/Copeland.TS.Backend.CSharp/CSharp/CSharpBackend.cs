@@ -78,6 +78,7 @@ public static partial class CSharpBackend
     private static readonly AsyncLocal<string?> CurrentSourcePath = new();
     private static readonly AsyncLocal<CSharpEmissionOptions?> CurrentOptions = new();
     private static readonly AsyncLocal<bool> UsesNativeStrings = new();
+    private static readonly AsyncLocal<bool> UsesWebSleep = new();
     private static readonly AsyncLocal<bool> UsesIntegerRuntime = new();
 
     /// <summary>The module class name used when no host-specific name is requested.</summary>
@@ -214,6 +215,8 @@ public static partial class CSharpBackend
         CurrentTables.Value = program.Tables.ToDictionary(table => table.Id);
         bool previousNativeStrings = UsesNativeStrings.Value;
         UsesNativeStrings.Value = false;
+        bool previousWebSleep = UsesWebSleep.Value;
+        UsesWebSleep.Value = false;
         bool previousIntegerRuntime = UsesIntegerRuntime.Value;
         UsesIntegerRuntime.Value = false;
         try
@@ -331,9 +334,13 @@ public static partial class CSharpBackend
             {
                 writer.WriteLine($"private static readonly {MapType(value.Type)} {CSharpNameMangler.Mangle(value.Name)} = {CSharpNameMangler.Mangle(value.InitializerFunction)}();");
             }
+            bool usesWebSleep = UsesWebSleep.Value;
+            if (usesWebSleep) EmitWebSleep(writer);
             if (UsesNativeStrings.Value) NativeStringRuntime.Emit(writer);
             if (UsesIntegerRuntime.Value) IntegerRuntime.Emit(writer);
             writer.Unindent(); writer.WriteLine("}");
+            if (usesWebSleep && !usesAsync) EmitAsyncRuntime(writer);
+            if (usesWebSleep && !needsUnit) EmitUnit(writer);
             string? npmGuest = null;
             if (diagnostics.Count == 0 && npmCalls is { Count: > 0 })
             {
@@ -354,6 +361,7 @@ public static partial class CSharpBackend
             CurrentOptions.Value = previousOptions;
             CurrentNugetProjection.Value = previousProjection;
             UsesNativeStrings.Value = previousNativeStrings;
+            UsesWebSleep.Value = previousWebSleep;
             UsesIntegerRuntime.Value = previousIntegerRuntime;
         }
     }
@@ -535,6 +543,19 @@ public static partial class CSharpBackend
         writer.WriteLine("private static int __cope_batch_max_degree_for_testing = 0;");
         BatchRuntime.Emit(writer);
         writer.WriteLine();
+    }
+
+    private static void EmitWebSleep(CSharpTextWriter writer)
+    {
+        writer.WriteLine("""
+            private static CopeAsync<CopeUnit> __cope_web_sleep(int milliseconds)
+            {
+                var pending = CopeAsyncPending.Create<CopeUnit>();
+                var timer = global::System.Threading.Tasks.Task.Delay(global::System.Math.Max(1, milliseconds));
+                timer.GetAwaiter().OnCompleted(() => pending.Resolve(CopeUnit.Value));
+                return pending;
+            }
+            """);
     }
 
     private static void EmitAsyncRuntime(CSharpTextWriter writer)
@@ -1620,7 +1641,11 @@ public static partial class CSharpBackend
             }
             else if (statement is MirExpressionStatement expression)
             {
-                writer.WriteLine($"{EmitAsyncExpression(expression.Expression, function)};");
+                // Suspension already performed the work for a discarded await result.
+                if (expression.Expression is not MirAsyncFrameSlotExpression)
+                {
+                    writer.WriteLine($"{EmitAsyncExpression(expression.Expression, function)};");
+                }
                 writer.WriteLine($"frame.State = {state.NextState};");
                 writer.WriteLine("continue;");
             }
@@ -2295,6 +2320,19 @@ public static partial class CSharpBackend
 
     private static string EmitNativeOrDirectCall(MirCallExpression call, IReadOnlyList<string> arguments, string owner = "")
     {
+        if (call.NativeOperation == MirNativeOperation.WebLog)
+        {
+            return $"global::System.Console.WriteLine({arguments[0]})";
+        }
+        if (call.NativeOperation == MirNativeOperation.WebRandomUuid)
+        {
+            return "global::System.Guid.NewGuid().ToString(\"D\")";
+        }
+        if (call.NativeOperation == MirNativeOperation.WebSleep)
+        {
+            UsesWebSleep.Value = true;
+            return $"{owner}__cope_web_sleep({arguments[0]})";
+        }
         if (call.NativeOperation is MirNativeOperation.MatchCase or MirNativeOperation.MatchPayload)
         {
             string subject = arguments[0];

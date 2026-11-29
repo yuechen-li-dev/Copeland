@@ -689,6 +689,8 @@ public sealed partial class CliIntegrationTests
     [InlineData("app-clr", "async", "Standalone async\n")]
     [InlineData("app-js", "async-void", "")]
     [InlineData("app-clr", "async-void", "")]
+    [InlineData("app-js", "portable-web", "starting\nwaiting\n")]
+    [InlineData("app-clr", "portable-web", "starting\nwaiting\n")]
     public async Task Tscl_standalone_target_launches_the_selected_backend(string target, string entry, string expectedOutput)
     {
         using var temp = new TempDir();
@@ -702,9 +704,30 @@ public sealed partial class CliIntegrationTests
                 export async function Main(): string { return await Load(); }
                 """,
             "async-void" => "export async function Main(): void { return; }",
+            "portable-web" => """
+                import { log as print, randomUUID } from "copeland:web";
+                import { Later } from "./Timer";
+
+                export async function Main(): void {
+                    const pending: Async<void> = Later(2);
+                    print("starting" + String.NewLine + "waiting");
+                    await pending;
+                    print(randomUUID());
+                }
+                """,
             _ => throw new ArgumentOutOfRangeException(nameof(entry)),
         };
         temp.WriteFile("src/Main.ts", source);
+        if (entry == "portable-web")
+        {
+            temp.WriteFile("src/Timer.ts", """
+                import { sleep } from "copeland:web";
+
+                export function Later(milliseconds: int): Async<void> {
+                    return sleep(milliseconds);
+                }
+                """);
+        }
         temp.WriteFile("tsconfig.tsx", """
             import { defineTypeScriptWorkspace } from "copeland/workspace";
             export default defineTypeScriptWorkspace({
@@ -750,7 +773,25 @@ public sealed partial class CliIntegrationTests
         string output = node ? Path.Combine("js", "app.js") : Path.Combine("clr", "app.dll");
         CliResult execution = await RunExecutableAsync(node ? "node" : "dotnet", temp.Path, Path.Combine(temp.Path, "dist", output));
         Assert.True(execution.ExitCode == 0, execution.StdErr + execution.StdOut);
-        Assert.Equal(expectedOutput, execution.StdOut);
+        if (entry == "portable-web")
+        {
+            Assert.StartsWith(expectedOutput, execution.StdOut, StringComparison.Ordinal);
+            Assert.Matches(@"\A[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\n\z",
+                execution.StdOut[expectedOutput.Length..]);
+            if (node)
+            {
+                string main = await File.ReadAllTextAsync(Path.Combine(temp.Path, "dist", "js", "src", "Main.js"));
+                string timer = await File.ReadAllTextAsync(Path.Combine(temp.Path, "dist", "js", "src", "Timer.js"));
+                Assert.Contains("globalThis.console.log(", main, StringComparison.Ordinal);
+                Assert.Contains("globalThis.crypto.randomUUID()", main, StringComparison.Ordinal);
+                Assert.Contains("globalThis.setTimeout(", timer, StringComparison.Ordinal);
+                Assert.DoesNotContain("copeland:web", main + timer, StringComparison.Ordinal);
+            }
+        }
+        else
+        {
+            Assert.Equal(expectedOutput, execution.StdOut);
+        }
     }
 
     [Theory]

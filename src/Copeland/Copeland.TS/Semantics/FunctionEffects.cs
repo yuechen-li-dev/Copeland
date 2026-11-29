@@ -1,3 +1,4 @@
+using Copeland.TS.Diagnostics;
 using Copeland.TS.Semantics.Bound;
 
 namespace Copeland.TS.Semantics;
@@ -27,6 +28,7 @@ public sealed record FunctionEffectSummary(
     string? Reason,
     IReadOnlyList<string> Provenance)
 {
+    internal bool UsesPortableHost { get; init; }
     public bool IsStaticSafe => StaticSafety == FunctionStaticSafety.StaticSafe;
 }
 
@@ -243,7 +245,44 @@ public static class FunctionEffectClassifier
             }
         }
 
+        var hostFunctions = direct.Where(pair => pair.Value.UsesPortableHost)
+            .Select(pair => pair.Key).ToHashSet();
+        if (hostFunctions.Count > 0)
+        {
+            do
+            {
+                changed = false;
+                foreach ((FunctionSymbol function, DirectEffectInfo info) in direct)
+                {
+                    if (info.Calls.Any(hostFunctions.Contains) && hostFunctions.Add(function))
+                    {
+                        changed = true;
+                    }
+                }
+            }
+            while (changed);
+            foreach (FunctionSymbol function in hostFunctions)
+            {
+                summaries[function] = summaries[function] with { UsesPortableHost = true };
+            }
+        }
+
         return summaries;
+    }
+
+    internal static IEnumerable<Diagnostic> ValidatePortableHostBatchCalls(
+        BoundProgram program,
+        IReadOnlyDictionary<FunctionSymbol, FunctionEffectSummary> effects)
+    {
+        foreach (var (function, site) in program.BatchHelperCalls.Distinct())
+        {
+            if (effects.TryGetValue(function, out FunctionEffectSummary? summary) && summary.UsesPortableHost)
+            {
+                yield return new Diagnostic("COPE-WEB-0004",
+                    $"Batch helper '{function.Name}' calls a portable host service.",
+                    site.Position, site.Text.Length);
+            }
+        }
     }
 
     private static bool UnionWithChanged<T>(HashSet<T> target, IEnumerable<T> values)
@@ -533,6 +572,11 @@ public static class FunctionEffectClassifier
                     }
                     if (call.Function.NativeOperation is not null)
                     {
+                        if (Copeland.TS.Mir.MirNativeOperations.IsPortableHostOperation(call.Function.NativeOperation))
+                        {
+                            _info.UsesPortableHost = true;
+                            _info.SetRuntime(FunctionEffect.HostInterop, "portable web host call uses runtime services");
+                        }
                         if (call.Function.NativeOperation == Copeland.TS.Mir.MirNativeOperation.MutableListAppend)
                         {
                             VisitCollectionWrite(call.Arguments[0]);
@@ -795,6 +839,7 @@ public static class FunctionEffectClassifier
         public HashSet<FunctionSymbol> Calls { get; } = [];
         public List<BoundCallExpression> CallSites { get; } = [];
         public HashSet<FunctionEffect> SafeEffects { get; } = [];
+        public bool UsesPortableHost { get; set; }
         public FunctionEffect? RuntimeEffect { get; private set; }
         public string? Reason { get; private set; }
 

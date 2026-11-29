@@ -686,6 +686,37 @@ conditions, loops, and short-circuit expressions. Async arrows, async
 generators, source cancellation, and some match/table/TSON suspension forms are
 deferred.
 
+### Portable web host calls
+
+Import the host functions you use from `copeland:web`. Build with
+`tscl build --standalone`. The same source can run on Node 22 or .NET 10
+without an npm or NuGet dependency. TSPack v0.1.14-m80i.2 classifies the
+specifier as an undeclared runtime import during its dependency check.
+
+```ts
+import { log, randomUUID, sleep } from "copeland:web";
+
+export async function Main(): void {
+    log("Starting");
+    await sleep(25);
+    log("Ready" + String.NewLine + randomUUID());
+}
+```
+
+- `log(message: string)` writes one message using the host console.
+- `sleep(milliseconds: int)` starts a one-shot timer and produces `Async<void>`.
+  A nonpositive duration schedules the shortest delay supported by the host.
+  The scheduler determines when execution resumes.
+- `randomUUID()` returns a lowercase version 4 UUID as a string. Running the
+  program again produces a new ID.
+- `String.NewLine` is one LF character on every target and can be used
+  independently of the host module.
+
+The JavaScript backend uses the web globals. On .NET the compiler uses
+`Console.WriteLine`, `Task.Delay` and `Guid.NewGuid`. Host functions are
+available through direct calls. Wrap one in a Copeland function to pass it as
+a callable. Use them in runtime code outside `static` evaluation and `batch`.
+
 ### Inline C#
 
 Use a statement-only CLR migration block for a small typed native operation:

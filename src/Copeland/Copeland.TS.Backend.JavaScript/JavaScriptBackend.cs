@@ -326,6 +326,17 @@ public static partial class JavaScriptBackend
             }
         }
 
+        if (names.UsesWebSleep)
+        {
+            if (!usesAsync) EmitAsyncRuntime(writer);
+            writer.WriteLine("""
+                function __cope_web_sleep(milliseconds) {
+                    const pending = __cope_async_pending();
+                    globalThis.setTimeout(() => pending.resolve(undefined), milliseconds);
+                    return pending;
+                }
+                """);
+        }
         if (UsesNativeStrings.Value) NativeStringRuntime.Emit(writer);
         if (UsesIntegerRuntime.Value) IntegerRuntime.Emit(writer);
         if (!usesValueRuntime && names.UsesBoundaryPanic)
@@ -5099,6 +5110,19 @@ public static partial class JavaScriptBackend
 
     private static string EmitNativeOrDirectCall(MirCallExpression call, IReadOnlyList<string> arguments, GeneratedNames names)
     {
+        if (call.NativeOperation == MirNativeOperation.WebLog)
+        {
+            return $"globalThis.console.log({arguments[0]})";
+        }
+        if (call.NativeOperation == MirNativeOperation.WebRandomUuid)
+        {
+            return "globalThis.crypto.randomUUID()";
+        }
+        if (call.NativeOperation == MirNativeOperation.WebSleep)
+        {
+            names.UsesWebSleep = true;
+            return $"__cope_web_sleep({arguments[0]})";
+        }
         if (call.NativeOperation == MirNativeOperation.MatchCase)
         {
             return $"({arguments[0]}.$tag === {arguments[1]})";
@@ -6830,6 +6854,7 @@ public static partial class JavaScriptBackend
         public Dictionary<string, string> AsyncMatchBindings { get; } = new(StringComparer.Ordinal);
         public MirPresentationAdapter? PresentationAdapter { get; private set; }
         public bool UsesBoundaryPanic { get; set; }
+        public bool UsesWebSleep { get; set; }
 
         private readonly Dictionary<EnumInfo, JavaScriptBindingReference> typeTokens;
         private readonly Dictionary<EnumInfo, JavaScriptBindingReference> enumInstances;

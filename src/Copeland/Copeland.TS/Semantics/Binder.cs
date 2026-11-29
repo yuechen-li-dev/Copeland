@@ -248,6 +248,7 @@ public static partial class Binder
             BindInterfaceBodies(_tree.Root);
             RefreshHostDeclarationRequirements();
             PredeclareFunctions(_tree.Root);
+            BindPortableHostImports(_tree.Root);
             BindCopelandPackageImports(_tree.Root);
             BindNpmImports(_tree.Root);
             BindJavaScriptHostImports(_tree.Root);
@@ -361,6 +362,14 @@ public static partial class Binder
                 template.Symbol.StaticFunctions = program.Functions;
             }
             ValidateFlowUpdateEffects(program.FunctionEffects);
+            program.BatchHelperCalls = _batchHelperCalls ?? [];
+            if (_moduleIdentity is null)
+            {
+                foreach (Diagnostic diagnostic in FunctionEffectClassifier.ValidatePortableHostBatchCalls(program, program.FunctionEffects))
+                {
+                    _diagnostics.Report(diagnostic.Id, diagnostic.Message, diagnostic.Position, diagnostic.Length, _sourcePath);
+                }
+            }
             return new BoundCompilation(
                 _tree,
                 program,
@@ -5615,6 +5624,10 @@ public static partial class Binder
                 case BoundRecordFieldAccessExpression access:
                     return FindFlowUpdateRejection(access.Receiver, functionEffects);
                 case BoundCallExpression call:
+                    if (Copeland.TS.Mir.MirNativeOperations.IsPortableHostOperation(call.Function.NativeOperation))
+                    {
+                        return new FlowEffectRejection(call.Function.Name, FunctionEffect.HostInterop.ToString(), false);
+                    }
                     if (!functionEffects.TryGetValue(call.Function, out FunctionEffectSummary? summary))
                     {
                         return new FlowEffectRejection(call.Function.Name, "UnknownCall", true);
@@ -7663,6 +7676,8 @@ public static partial class Binder
                 VariableSymbol v when v.Type is TableTypeSymbol table && _tableSingletonVariables.Contains(v) => new BoundTableReferenceExpression(table),
                 VariableSymbol v => new BoundVariableExpression(v),
                 ParameterSymbol p => new BoundVariableExpression(new VariableSymbol(p.Name, p.Type, true)),
+                FunctionSymbol function when Copeland.TS.Mir.MirNativeOperations.IsPortableHostOperation(function.NativeOperation)
+                    => ReportPortableHostFunctionValue(n),
                 FunctionSymbol function when function.IsGeneric => ReportOpenGenericFunctionValue(n),
                 FunctionSymbol function => new BoundFunctionReferenceExpression(function),
                 NpmFunctionSymbol => ReportNpmFunctionValue(n),
@@ -7946,9 +7961,18 @@ public static partial class Binder
                     ValidateBatchBodyEffects(binary.Right, anchor);
                     return;
                 case BoundCallExpression call:
+                    if (Copeland.TS.Mir.MirNativeOperations.IsPortableHostOperation(call.Function.NativeOperation))
+                    {
+                        Report("COPE-WEB-0004", "Portable host calls are not supported inside batch bodies.", anchor);
+                        return;
+                    }
                     if (call.Function.IsAsync)
                     {
                         Report("COPE-BATCH-0012", "Async Copeland calls are not supported inside batch bodies.", anchor);
+                    }
+                    if (call.Function.NativeOperation is null)
+                    {
+                        (_batchHelperCalls ??= []).Add((call.Function, anchor));
                     }
                     foreach (BoundExpression argument in call.Arguments) ValidateBatchBodyEffects(argument, anchor);
                     return;
@@ -9707,7 +9731,7 @@ public static partial class Binder
             {
                 SyntaxToken[] tokens = import.Tokens.ToArray();
                 SyntaxToken? moduleToken = tokens.LastOrDefault(token => token.Kind == SyntaxKind.StringToken);
-                if (moduleToken?.Value is not string specifier || IsRelativeSpecifier(specifier))
+                if (moduleToken?.Value is not string specifier || IsRelativeSpecifier(specifier) || IsPortableHostSpecifier(specifier))
                 {
                     continue;
                 }
@@ -9922,6 +9946,10 @@ public static partial class Binder
                         module);
                     continue;
                 }
+                if (IsPortableHostSpecifier(packageName))
+                {
+                    continue;
+                }
                 // A declared native package module owns its bare specifier.
                 // It never falls through into npm semantics after partial or
                 // failed export binding.
@@ -10110,7 +10138,10 @@ public static partial class Binder
             {
                 SyntaxToken[] tokens = import.Tokens.ToArray();
                 SyntaxToken? module = tokens.LastOrDefault(token => token.Kind == SyntaxKind.StringToken);
-                if (module?.Value is not string moduleSpecifier || !_hostResolver.TryGetModule(moduleSpecifier, out CopelandJavaScriptHostModuleContract? hostModule) || hostModule is null)
+                if (module?.Value is not string moduleSpecifier
+                    || IsPortableHostSpecifier(moduleSpecifier)
+                    || !_hostResolver.TryGetModule(moduleSpecifier, out CopelandJavaScriptHostModuleContract? hostModule)
+                    || hostModule is null)
                 {
                     continue;
                 }
@@ -11958,7 +11989,8 @@ public static partial class Binder
                 }
                 ParameterSymbol[] parameters = call.Function.Parameters.Select(parameter =>
                     new ParameterSymbol(parameter.Name, SubstituteType(parameter.Type, substitutions))).ToArray();
-                var function = new FunctionSymbol(call.Function.Name, parameters, resultType)
+                var function = new FunctionSymbol(call.Function.Name, parameters, resultType,
+                    stableIdentity: call.Function.StableIdentity, isAsync: call.Function.IsAsync)
                 {
                     NativeOperation = operation,
                 };
@@ -13231,6 +13263,13 @@ public static partial class Binder
 
         private BoundExpression BindMember(MemberAccessExpressionSyntax m, BoundExpression? boundReceiver = null)
         {
+            if (m.Target is NameExpressionSyntax { IdentifierToken.Text: "String" }
+                && m.NameToken.Text == "NewLine"
+                && !_scope.TryLookup("String", out _))
+            {
+                return new BoundLiteralExpression("\n", PrimitiveTypeSymbol.String);
+            }
+
             if (m.Target is NameExpressionSyntax { IdentifierToken.Text: "on" }
                 && !_scope.TryLookup("on", out _))
             {
