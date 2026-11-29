@@ -67,7 +67,7 @@ export async function run(): Promise<void> {
         test("activates from the installed extension and owns generated TSX", async () => {
             const extension = vscode.extensions.getExtension("copeland.copeland-ts");
             assert.ok(extension, "The installed Copeland TS extension must be visible.");
-            assert.equal(extension!.packageJSON.version, "0.1.0-preview.1");
+            assert.equal(extension!.packageJSON.version, "0.1.0-preview.2");
 
             const workspace = vscode.workspace.workspaceFolders?.[0];
             assert.ok(workspace, "The generated bootstrap workspace must be open.");

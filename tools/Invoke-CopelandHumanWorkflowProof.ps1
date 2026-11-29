@@ -18,7 +18,7 @@ $userDataRoot = Join-Path $proofRoot "vscode-user-data"
 $extensionsRoot = Join-Path $proofRoot "vscode-extensions"
 $nugetRoot = Join-Path $proofRoot "nuget-packages"
 $nugetConfig = Join-Path $proofRoot "NuGet.Config"
-$vsix = Join-Path $releaseRoot "copeland-ts-0.1.0-preview.1.vsix"
+$vsix = Join-Path $releaseRoot "copeland-ts-0.1.0-preview.2.vsix"
 
 function Assert-LastExitCode {
     param([string]$Operation)
@@ -63,7 +63,7 @@ try {
     dotnet new tool-manifest
     Assert-LastExitCode "dotnet new tool-manifest"
     dotnet tool install Copeland.TS.Tool `
-        --version 0.1.0-preview.1 `
+        --version 0.1.0-preview.2 `
         --configfile $nugetConfig
     Assert-LastExitCode "dotnet tool install"
     npm ci

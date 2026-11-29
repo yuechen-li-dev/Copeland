@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$Version = "0.1.0-preview.1",
+    [string]$Version = "0.1.0-preview.2",
     [string]$Configuration = "Release",
     [string]$ReleaseRoot,
     [switch]$SkipBuildAndTests,
@@ -214,7 +214,7 @@ $vsixEntries | Set-Content -LiteralPath (Join-Path $stagingRoot "vsix-contents.t
 
 $templateArtifact = Join-Path $templateRoot "BootstrapTemplate.tsx"
 Copy-Item -LiteralPath (Join-Path $repositoryRoot "samples\copeland-ts\templates\BootstrapTemplate.tsx") -Destination $templateArtifact -Force
-Copy-Item -LiteralPath (Join-Path $repositoryRoot "docs\Copeland\releases\0.1.0-preview.1.md") -Destination (Join-Path $releaseRoot "RELEASE_NOTES.md") -Force
+Copy-Item -LiteralPath (Join-Path $repositoryRoot "docs\Copeland\releases\$Version.md") -Destination (Join-Path $releaseRoot "RELEASE_NOTES.md") -Force
 
 if (-not $SkipPackageSmoke) {
     Invoke-Checked $pwsh -NoProfile -File (Join-Path $PSScriptRoot "Test-CopelandPreviewPackages.ps1") -ReleaseRoot $releaseRoot -Version $Version

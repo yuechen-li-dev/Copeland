@@ -19,7 +19,7 @@ export template<
     static name: ProjectName,
     static target: TargetFramework = "net10.0"
 > BootstrapTemplate: DotNetSolution {
-    const packageVersion = "0.1.0-preview.1";
+    const packageVersion = "0.1.0-preview.2";
     const projectType = reflect nameOf<TProject>();
     const projectFile = `${name}.csproj`;
 
