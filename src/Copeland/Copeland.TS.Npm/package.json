@@ -1,6 +1,6 @@
 {
   "name": "@copeland/tscl",
-  "version": "0.1.0-preview.1",
+  "version": "0.1.0-preview.2",
   "description": "Project-local launcher for Copeland TS on .NET 10.",
   "license": "GPL-3.0-or-later",
   "repository": {

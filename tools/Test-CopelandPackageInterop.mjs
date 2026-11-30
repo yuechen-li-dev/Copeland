@@ -9,7 +9,7 @@ const { values } = parseArgs({
     options: {
         feed: { type: "string" },
         out: { type: "string" },
-        version: { type: "string", default: "0.1.0-preview.1" },
+        version: { type: "string", default: "0.1.0-preview.2" },
         "tspack-version": { type: "string", default: "v0.1.14-m80i.2" },
     },
 });
