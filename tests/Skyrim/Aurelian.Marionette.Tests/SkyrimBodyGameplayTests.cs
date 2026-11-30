@@ -7,6 +7,23 @@ namespace Marionette.Skyrim.App.Tests;
 public sealed class SkyrimBodyGameplayTests
 {
     [Fact]
+    public async Task PlayableBodyCannotDamageTheNextCharacterOrALaterAcquisitionOfItself()
+    {
+        var fixture = new Fixture();
+        await fixture.Controller.AcquireAsync(new(3, 100));
+        Assert.Null(fixture.Controller.GetActiveBody(4));
+        SkyrimPlayableBody original = Assert.IsType<SkyrimPlayableBody>(fixture.Controller.GetActiveBody(3));
+        await original.DamageVitalAsync(SkyrimVital.Health, 1);
+        foreach (uint destination in new uint[] { 200, 100 })
+        {
+            await fixture.Controller.SwitchAsync(new(3, destination));
+            int requests = fixture.Requests.Count;
+            Assert.Throws<InvalidOperationException>(() => { _ = original.DamageVitalAsync(SkyrimVital.Health, 1); });
+            Assert.Equal(requests, fixture.Requests.Count);
+        }
+    }
+
+    [Fact]
     public async Task InventoryReceiptsCannotBeAppliedToAnotherBodyOrRotatedLease()
     {
         var fixture = new Fixture();

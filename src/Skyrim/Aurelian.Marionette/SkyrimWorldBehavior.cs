@@ -64,6 +64,7 @@ public sealed class SkyrimHostContext
     public SkyrimWorldOwnerRuntime? WorldOwner { get; }
     public SkyrimBodyControl? Bodies { get; }
     public SkyrimCharacterSwitchController? Characters { get; }
+    public SkyrimPlayableBody? PlayableBody => Bodies?.GetActiveBody(State.WorldGeneration);
 
     public async ValueTask<BodyControlObservation> AcquireBodyAsync(LoadedActorBody body,
         bool switching = false, CancellationToken cancellationToken = default)
@@ -110,6 +111,16 @@ public sealed class SkyrimHostContext
             return await control.SwitchAsync(body, cancellationToken).ConfigureAwait(false);
         }
         return await control.AcquireAsync(body, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async ValueTask NotifyAsync(string message, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(message);
+        if (message.Contains('\0') || System.Text.Encoding.UTF8.GetByteCount(message) > 512)
+        {
+            throw new ArgumentException("notification_text_invalid", nameof(message));
+        }
+        await QuestUiAsync("notify", cancellationToken, message).ConfigureAwait(false);
     }
 
     public ValueTask<WorldNpcResult> QuestUiAsync(string action, CancellationToken cancellationToken,
@@ -283,6 +294,10 @@ public static class SkyrimWorldBehaviorGate
         {
             cancellationToken.ThrowIfCancellationRequested();
             await behavior.TickAsync(context, cancellationToken).ConfigureAwait(false);
+            if (context.Characters?.IsSwitching == true)
+            {
+                break;
+            }
         }
     }
 }

@@ -86,6 +86,17 @@ public sealed partial class SkyrimBodyControl
     public SkyrimBodyLease? Lease { get; private set; }
     public BodyControlObservation Observation { get; private set; } = new();
 
+    internal SkyrimPlayableBody? GetActiveBody(ulong generation)
+    {
+        if (Lease is not { } current || current.WorldGeneration != generation ||
+            Observation.Phase != "active" || Observation.WorldGeneration != generation ||
+            Observation.FormId != current.FormId || Observation.LeaseId != current.LeaseId)
+        {
+            return null;
+        }
+        return new SkyrimPlayableBody(this, current, Observation);
+    }
+
     public ValueTask<BodyControlObservation> AcquireAsync(LoadedActorBody body, CancellationToken cancellationToken = default)
     {
         Validate(body);
