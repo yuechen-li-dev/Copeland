@@ -78,6 +78,18 @@ because the current Typography path is codepoint-based. Kerning remains enabled 
 both paths. Arabic, Indic, CJK shaping, bidi, emoji, fallback, automatic wrapping,
 and editing are explicitly deferred.
 
+Each `TypographyFontFaceSource` selects its OpenType script and optional
+language. Existing sources use `latn` and the script's default language
+system. A configured source can use, for example, `scriptTag: "latn"` and
+`languageTag: "TRK "`. Tags are case-sensitive four-byte OpenType values.
+The fork resolves `DFLT` when the requested script is absent and uses the
+script's default language when the requested language is absent. Machina
+caches the active `kern` lookups per face source and applies supported pair
+lookups in the font's lookup order. A script/language with zero active
+GPOS kern lookups uses the legacy `kern` table. A GPOS lookup that leaves a
+particular pair untouched still takes precedence over legacy kerning.
+[OpenType GPOS](https://learn.microsoft.com/en-us/typography/opentype/spec/gpos)
+
 ## Realization law
 
 DirectOutline and MSDF consume the same `DistanceFieldTextLayoutResult.GlyphRun`.

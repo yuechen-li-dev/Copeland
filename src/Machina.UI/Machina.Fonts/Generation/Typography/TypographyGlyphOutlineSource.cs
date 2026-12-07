@@ -143,17 +143,7 @@ public sealed class TypographyGlyphOutlineSource : IGlyphOutlineSource, IGlyphPa
         }
 
         TypographyFontFaceCache.CachedTypeface cachedFace = faceCache.GetOrLoad(left.Face);
-        if (!cachedFace.Success || cachedFace.Typeface is null)
-        {
-            return ValueTask.FromResult<GlyphPairAdjustment?>(null);
-        }
-
-        GlyphPairAdjustment? adjustment = TypographyGlyphPairAdjustmentEvaluator.Evaluate(
-            cachedFace.Typeface,
-            left,
-            right);
-
-        return ValueTask.FromResult(adjustment);
+        return ValueTask.FromResult(cachedFace.PairAdjustments?.Evaluate(left, right));
     }
 
     public ValueTask<DirectOutlineFontMetricsLoadResult> LoadFontMetricsAsync(

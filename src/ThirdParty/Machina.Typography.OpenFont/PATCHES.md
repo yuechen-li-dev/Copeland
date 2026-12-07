@@ -1,5 +1,12 @@
 # Downstream patches
 
+## Script and language selection for kerning
+
+`GPOS.GetKerningLookups` selects the requested script and language system,
+includes required and optional `kern` features, and returns each referenced
+lookup once in LookupList order. Machina uses the result to choose between
+GPOS pair positioning and the legacy kerning table.
+
 ## Character mapping and pair positioning
 
 - Format 4 character maps apply the segment delta to indexed glyph IDs,

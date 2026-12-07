@@ -3,15 +3,23 @@ using Typography.OpenFont.Tables;
 
 namespace Machina.Fonts.Generation.Typography;
 
-internal static class TypographyGlyphPairAdjustmentEvaluator
+internal sealed class TypographyGlyphPairAdjustmentEvaluator
 {
-    public static GlyphPairAdjustment? Evaluate(
-        Typeface typeface,
-        GlyphKey left,
-        GlyphKey right)
-    {
-        ArgumentNullException.ThrowIfNull(typeface);
+    private readonly Typeface typeface;
+    private readonly GPOS.LookupTable[] pairLookups;
+    private readonly bool useLegacyKerning;
 
+    public TypographyGlyphPairAdjustmentEvaluator(Typeface typeface, TypographyFontFaceSource source)
+    {
+        this.typeface = typeface;
+        IReadOnlyList<GPOS.LookupTable> activeLookups =
+            typeface.GPOSTable?.GetKerningLookups(source.ScriptTagValue, source.LanguageTagValue) ?? [];
+        useLegacyKerning = activeLookups.Count == 0;
+        pairLookups = activeLookups.Where(lookup => lookup.HasPairPositioning).ToArray();
+    }
+
+    public GlyphPairAdjustment? Evaluate(GlyphKey left, GlyphKey right)
+    {
         if (left.Face != right.Face
             || left.EmSize != right.EmSize
             || left.Weight != right.Weight
@@ -33,28 +41,23 @@ internal static class TypographyGlyphPairAdjustmentEvaluator
             return null;
         }
 
-        PairProbeGlyphPositions? probe = null;
-        if (typeface.GPOSTable is GPOS gpos)
+        if (useLegacyKerning)
         {
-            foreach (GPOS.LookupTable lookup in gpos.LookupList)
-            {
-                if (!lookup.HasPairPositioning)
-                {
-                    continue;
-                }
-
-                probe ??= new(leftGlyphIndex, rightGlyphIndex);
-                lookup.DoGlyphPosition(probe, 0, 1);
-            }
+            short distance = typeface.GetKernDistance(leftGlyphIndex, rightGlyphIndex);
+            return CreateAdjustment(scale, distance, 0);
         }
 
-        if (probe is not null)
+        if (pairLookups.Length == 0)
         {
-            return CreateAdjustment(scale, probe.XAdvance0, probe.YAdvance0);
+            return null;
         }
 
-        short distance = typeface.GetKernDistance(leftGlyphIndex, rightGlyphIndex);
-        return CreateAdjustment(scale, distance, 0);
+        PairProbeGlyphPositions probe = new(leftGlyphIndex, rightGlyphIndex);
+        foreach (GPOS.LookupTable lookup in pairLookups)
+        {
+            lookup.DoGlyphPosition(probe, 0, probe.Count);
+        }
+        return CreateAdjustment(scale, probe.XAdvance0, probe.YAdvance0);
     }
 
     private static GlyphPairAdjustment? CreateAdjustment(double scale, short advanceX, short advanceY)

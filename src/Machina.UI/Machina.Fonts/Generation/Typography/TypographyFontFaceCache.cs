@@ -76,12 +76,15 @@ internal sealed class TypographyFontFaceCache
         {
             Source = source;
             Typeface = typeface;
+            PairAdjustments = typeface is null ? null : new TypographyGlyphPairAdjustmentEvaluator(typeface, source);
             ErrorMessage = errorMessage;
         }
 
         public TypographyFontFaceSource Source { get; }
 
         public Typeface? Typeface { get; }
+
+        public TypographyGlyphPairAdjustmentEvaluator? PairAdjustments { get; }
 
         public string? ErrorMessage { get; }
 
