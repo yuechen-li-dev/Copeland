@@ -1,0 +1,104 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#if defined(TENSOR) || FORMAT == 16
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#endif
+#ifdef TENSOR
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+layout(local_size_x = 32) in;
+#else
+layout(local_size_x = 16, local_size_y = 8) in;
+#endif
+
+#include "layout.glsl"
+#include "formats.glsl"
+layout(std430, binding = 2) readonly buffer Kernel { uint values[]; } kernel;
+
+uint imageIndex(ivec2 pixel) {
+    ivec2 bounds = ivec2(frame.width, frame.height) - 1;
+    return gl_WorkGroupID.z * planeSize() + pixelIndex(uvec2(clamp(pixel, ivec2(0), bounds)));
+}
+
+#ifdef TENSOR
+shared uint inputTile[16 * 16];
+shared float outputTile[16 * 16];
+
+void main() {
+    ivec2 basePixel = ivec2(gl_WorkGroupID.xy * 16);
+    ivec2 along = frame.axis == 0 ? ivec2(1, 0) : ivec2(0, 1);
+    ivec2 across = along.yx;
+    for (uint word = gl_LocalInvocationIndex; word < 16 * 16; word += 32) {
+        ivec2 samplePixel = basePixel + across * int(word / 16) + along * (int(word % 16) * 2 - 8);
+        vec2 samples = vec2(readSample(imageIndex(samplePixel)), readSample(imageIndex(samplePixel + along)));
+        inputTile[word] = packHalf2x16(samples);
+    }
+    barrier();
+
+    coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> a;
+    coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> b;
+    coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> sum =
+        coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(0.0);
+    // A contains sixteen scanlines, each with a 32-sample window.
+    // B maps that window to sixteen samples using the same 17-tap kernel.
+    for (uint halfWindow = 0; halfWindow < 2; ++halfWindow) {
+        coopMatLoad(a, inputTile, halfWindow * 8, 16, gl_CooperativeMatrixLayoutRowMajor);
+        coopMatLoad(b, kernel.values, 32 + halfWindow * 128, 8, gl_CooperativeMatrixLayoutRowMajor);
+        sum = coopMatMulAdd(a, b, sum);
+    }
+    coopMatStore(sum, outputTile, 0, 16, gl_CooperativeMatrixLayoutRowMajor);
+    barrier();
+
+    if (frame.axis == 0) {
+        for (uint first = gl_LocalInvocationIndex * samplesPerWord; first < 256; first += 32 * samplesPerWord) {
+            float samples[samplesPerWord];
+            for (uint slot = 0; slot < samplesPerWord; ++slot) {
+                samples[slot] = outputTile[first + slot];
+            }
+            uint index = imageIndex(basePixel + ivec2(first % 16, first / 16));
+            storeSamples(index, samples);
+        }
+    } else {
+        for (uint offset = gl_LocalInvocationIndex; offset < 256; offset += 32) {
+            uint index = imageIndex(basePixel + ivec2(offset % 16, offset / 16));
+            destinationImage.values[index] = floatBitsToUint(outputTile[(offset % 16) * 16 + offset / 16]);
+        }
+    }
+}
+#else
+float convolve(ivec2 pixel, ivec2 along) {
+#if FORMAT == 16
+    float16_t sum = float16_t(0.0);
+    for (int tap = 0; tap < 17; ++tap) {
+        float16_t sampleValue = float16_t(readSample(imageIndex(pixel + along * (tap - 8))));
+        float16_t weight = float16_t(uintBitsToFloat(kernel.values[tap]));
+        sum = fma(sampleValue, weight, sum);
+    }
+    return float(sum);
+#else
+    float sum = 0.0;
+    for (int tap = 0; tap < 17; ++tap) {
+        float sampleValue = readSample(imageIndex(pixel + along * (tap - 8)));
+        sum = fma(sampleValue, uintBitsToFloat(kernel.values[tap]), sum);
+    }
+    return sum;
+#endif
+}
+
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    if (frame.axis == 0) {
+        pixel.x *= int(samplesPerWord);
+        if (pixel.x >= int(frame.width)) {
+            return;
+        }
+        float samples[samplesPerWord];
+        for (uint slot = 0; slot < samplesPerWord; ++slot) {
+            samples[slot] = convolve(pixel + ivec2(slot, 0), ivec2(1, 0));
+        }
+        storeSamples(imageIndex(pixel), samples);
+    } else {
+        destinationImage.values[imageIndex(pixel)] = floatBitsToUint(convolve(pixel, ivec2(0, 1)));
+    }
+}
+#endif

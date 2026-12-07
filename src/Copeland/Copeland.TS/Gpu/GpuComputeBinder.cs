@@ -110,7 +110,9 @@ public static partial class GpuComputeBinder
             {
                 foreach (FunctionDeclarationSyntax function in tree.Root.Members.OfType<FunctionDeclarationSyntax>())
                 {
-                    if (function.Identifier.Text is "Sqrt" or "U32" or "Abs" or "Min" or "Max" or "Clamp" or "Log" or "Atan2" or "Floor" or "Exp" or "Sin" or "Cos" or "Pow" or "Bitcast" or "UnpackFloat16" or "PackFloat16Pair" or "WorkgroupBarrier" or "CooperativeMatMul" or "BoundedIndices")
+                    if (function.Identifier.Text is "Sqrt" or "U32" or "Abs" or "Min" or "Max" or "Clamp" or "Log" or "Log2"
+                        or "Atan2" or "Floor" or "RoundEven" or "Exp" or "Exp2" or "Sin" or "Cos" or "Pow" or "Bitcast"
+                        or "UnpackFloat16" or "PackFloat16Pair" or "WorkgroupBarrier" or "CooperativeMatMul" or "BoundedIndices")
                     {
                         AddDiagnostic("COPE-GPU-SYMBOL-0001", "SDSL-V1509", "symbol",
                             $"{function.Identifier.Text} is a compiler-owned intrinsic and cannot be redefined.",
@@ -947,7 +949,8 @@ public static partial class GpuComputeBinder
                 return ErrorExpression(path, call);
             }
             if (call.Target is NameExpressionSyntax intrinsic &&
-                intrinsic.IdentifierToken.Text is "Sqrt" or "U32" or "Abs" or "Min" or "Max" or "Clamp" or "Log" or "Atan2" or "Floor" or "Exp" or "Sin" or "Cos" or "Pow")
+                intrinsic.IdentifierToken.Text is "Sqrt" or "U32" or "Abs" or "Min" or "Max" or "Clamp" or "Log" or "Log2"
+                    or "Atan2" or "Floor" or "RoundEven" or "Exp" or "Exp2" or "Sin" or "Cos" or "Pow")
             {
                 var operands = call.Arguments.Select(argument => BindExpression(path, argument, scope)).ToArray();
                 string intrinsicName = intrinsic.IdentifierToken.Text;

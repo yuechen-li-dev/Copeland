@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Aurelian/Aurelian.Graphics/Aurelian.Graphics.csproj" />
+    <ProjectReference Include="../../src/Aurelian/Aurelian.Shaders/Aurelian.Shaders.csproj" />
+    <Compile Include="../Aurelian.NativeGraphicsM19/PngWriter.cs" Link="PngWriter.cs" />
+    <None Update="Shaders/*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -172,6 +172,16 @@ output. The compiler requires one 32-lane subgroup. The 64-channel encoder
 attention implementation exercises both products on partial query and key
 tiles. [Whisper encoder measurements](whisper-vulkan-baseline.md#tiled-cooperative-encoder-attention-and-projections)
 
+`CooperativeMatMul(window, weights, output, weightWordOffset)` also accepts a
+16 × 32 row-major FP16 window in `WorkgroupArray<u32, 256>`, a readonly
+`StorageBuffer<u32>` containing 32 × 16 row-major FP16 weights, and a
+`WorkgroupArray<f32, 256>` output. Each packed word holds two half values,
+with the first value in the low 16 bits. The host must supply 256 weight words
+starting at the aligned, workgroup-uniform word offset. The same one-subgroup
+launch and before/after barriers apply. The HLSL lowering loads weights directly
+from storage and accumulates two K tiles into one FP32 result tile.
+[HDR bloom comparison](low-precision-bloom.md#visual-typescript-and-glsl)
+
 For a 32- or 64-key tile the five-argument packed shared overload also takes
 the subgroup-uniform key width. Left, right and result use 512 u32, 2,048 u32
 and 1,024 f32 entries. The transpose product uses 16 × 64 queries and

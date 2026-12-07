@@ -1,0 +1,55 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_NV_cooperative_vector : require
+#extension GL_KHR_memory_scope_semantics : require
+#pragma use_vulkan_memory_model
+
+#include "layout.glsl"
+#include "formats.glsl"
+layout(std430, binding = 2) readonly buffer Kernel { uint values[]; } kernel;
+layout(local_size_x = 8, local_size_y = 4) in;
+
+uint imageIndex(ivec2 pixel) {
+    ivec2 bounds = ivec2(frame.width, frame.height) - 1;
+    return gl_WorkGroupID.z * planeSize() + pixelIndex(uvec2(clamp(pixel, ivec2(0), bounds)));
+}
+
+void main() {
+    uvec2 invocation = gl_GlobalInvocationID.xy;
+    bool horizontal = frame.axis == 0;
+    if (invocation.x * 16 >= (horizontal ? frame.width : frame.height)) {
+        return;
+    }
+    ivec2 along = horizontal ? ivec2(1, 0) : ivec2(0, 1);
+    ivec2 basePixel = int(invocation.x * 16) * along + int(invocation.y) * along.yx;
+    coopvecNV<float16_t, 32> inputWindow;
+    for (int index = 0; index < 32; ++index) {
+        inputWindow[index] = float16_t(readSample(imageIndex(basePixel + (index - 8) * along)));
+    }
+    coopvecNV<float16_t, 16> filtered;
+#if FORMAT == 8
+    const int componentType = gl_ComponentTypeFloatE4M3NV;
+    const float reciprocalWeightScale = 1.0 / 16.0;
+#else
+    const int componentType = gl_ComponentTypeFloat16NV;
+    const float reciprocalWeightScale = 1.0;
+#endif
+    coopVecMatMulNV(filtered, inputWindow, componentType, kernel.values, 0, componentType,
+        16, 32, gl_CooperativeVectorMatrixLayoutInferencingOptimalNV, false, 0);
+    if (horizontal) {
+        uint first = imageIndex(basePixel);
+        for (uint word = 0; word < 16 / samplesPerWord; ++word) {
+            float samples[samplesPerWord];
+            for (uint slot = 0; slot < samplesPerWord; ++slot) {
+                samples[slot] = float(filtered[word * samplesPerWord + slot]) * reciprocalWeightScale;
+            }
+            storeSamples(first + word * samplesPerWord, samples);
+        }
+    } else {
+        for (int index = 0; index < 16; ++index) {
+            destinationImage.values[imageIndex(basePixel + index * along)] =
+                floatBitsToUint(float(filtered[index]) * reciprocalWeightScale);
+        }
+    }
+}

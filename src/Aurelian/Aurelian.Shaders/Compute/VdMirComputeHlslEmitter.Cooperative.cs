@@ -20,6 +20,11 @@ public static partial class VdMirComputeHlslEmitter
         }
         if (args.Length == 4)
         {
+            if (statement.Expression.Operands![1].Type == "storage-buffer<u32>")
+            {
+                EmitPackedTileProduct(builder, args);
+                return;
+            }
             EmitPackedSharedProduct(builder, args, statement.Expression.Operands![3].Value == "true");
             return;
         }
@@ -66,6 +71,29 @@ public static partial class VdMirComputeHlslEmitter
         builder.AppendLine(prefix + "    }");
         builder.AppendLine($"{prefix}    __sdslv_cooperative::Store({output}[__coop_row * {columns} + __coop_column], __coop_acc.value, __sdslv_cooperative::RowMajor, {columns}, 0);");
         builder.AppendLine(prefix + "}");
+    }
+
+    private static void EmitPackedTileProduct(StringBuilder builder, string[] args)
+    {
+        // A has 16 packed words per row, B has 8. The second K tile starts
+        // 8 words into A's first row and 16 whole rows into B.
+        builder.AppendLine($$"""
+            {
+                __sdslv_cooperative::MatrixC sum;
+                sum.value = __sdslv_cooperative::Splat<__sdslv_cooperative::MatrixCType>(0.0f);
+                [unroll] for (uint tile = 0; tile < 2; ++tile) {
+                    __sdslv_cooperative::MatrixA a;
+                    __sdslv_cooperative::MatrixB b;
+                    a.value = __sdslv_cooperative::Load<__sdslv_cooperative::MatrixAType>(
+                        __sdslv_cooperative::GetGroupSharedAddress({{args[0]}}[tile * 8u]),
+                        __sdslv_cooperative::RowMajor, 16u, 48, __sdslv_cooperative::ScopeWorkgroup);
+                    b.value = __sdslv_cooperative::LoadPacked<__sdslv_cooperative::MatrixBType>(
+                        {{args[1]}}[{{args[3]}} + tile * 128u], __sdslv_cooperative::RowMajor, 8u);
+                    sum.value = __sdslv_cooperative::MultiplyAdd<__sdslv_cooperative::MatrixCType>(a.value, b.value, sum.value, 0);
+                }
+                __sdslv_cooperative::Store({{args[2]}}[0], sum.value, __sdslv_cooperative::RowMajor, 16u, 0);
+            }
+            """);
     }
 
     private static void EmitPackedSharedProduct(StringBuilder builder, string[] args, bool transposeB, int keyTile = 16)

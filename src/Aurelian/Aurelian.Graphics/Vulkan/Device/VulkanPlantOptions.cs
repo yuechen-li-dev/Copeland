@@ -12,4 +12,5 @@ public sealed record VulkanPlantOptions(
     bool EnableCalibratedTimestamps = false)
 {
     public Action<string, double>? StartupPhaseCompleted { get; init; }
+    public bool EnableCooperativeVectorsNv { get; init; }
 }

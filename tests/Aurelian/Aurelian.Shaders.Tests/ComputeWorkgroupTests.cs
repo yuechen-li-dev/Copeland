@@ -79,6 +79,8 @@ public sealed class ComputeWorkgroupTests
     [InlineData("Sin(1.0)", true)]
     [InlineData("Cos(1.0)", true)]
     [InlineData("Pow(2.0, 3.0)", true)]
+    [InlineData("Exp2(Log2(2.0)) + RoundEven(2.5)", true)]
+    [InlineData("RoundEven(2)", false)]
     [InlineData("Exp(1)", false)]
     [InlineData("Sin(1.0, 2.0)", false)]
     [InlineData("Cos()", false)]
@@ -218,5 +220,44 @@ public sealed class ComputeWorkgroupTests
         var module = GpuComputeBinder.Compile(new([new GpuSourceFile("cooperative-tile.v.ts", source)]));
         Assert.False(module.Success);
         Assert.Contains(module.Diagnostics, item => item.Code == diagnostic);
+    }
+
+    [Theory]
+    [InlineData(256, "readonly", "32", true)]
+    [InlineData(128, "readonly", "32", false)]
+    [InlineData(256, "readwrite", "32", false)]
+    [InlineData(256, "readonly", "lane", false)]
+    public void PackedWindowProductRequiresTheExactSharedShapeAndUniformWeightBase(
+        int words, string access, string offset, bool valid)
+    {
+        string source = $$"""
+            @compute @numthreads(32,1,1)
+            function Main(@builtin(groupIndex) lane: u32,
+                @workgroup readwrite Window: WorkgroupArray<u32,{{words}}>,
+                @workgroup readwrite Filtered: WorkgroupArray<f32,256>,
+                @binding(0) {{access}} Weights: StorageBuffer<u32>,
+                @binding(1) readwrite Output: StorageBuffer<f32>): void {
+                static for (let i of Indices<8>()) {
+                    Window[lane + i * 32] = PackFloat16Pair(1.0, 2.0);
+                }
+                WorkgroupBarrier();
+                CooperativeMatMul(Window, Weights, Filtered, {{offset}});
+                WorkgroupBarrier();
+                Output[lane] = Filtered[lane];
+            }
+            """;
+        var module = GpuComputeBinder.Compile(new([new GpuSourceFile("packed-window.v.ts", source)]));
+        Assert.Equal(valid, module.Success);
+        if (!valid)
+        {
+            string code = offset == "lane" ? "COPE-GPU-COOPERATIVE-0002" : "COPE-GPU-COOPERATIVE-0001";
+            Assert.Contains(module.Diagnostics, diagnostic => diagnostic.Code == code);
+            return;
+        }
+        Assert.Equal("compute.cooperative.m1", module.FeatureLevel);
+        var backend = VdMirComputeBackend.Compile(module);
+        Assert.True(backend.SpirvValidated, backend.DxcOutput + backend.SpirvValidationOutput);
+        Assert.Equal(2, backend.SpirvDisassembly!.Split("OpCooperativeMatrixMulAddKHR").Length - 1);
+        Assert.Equal(4, backend.SpirvDisassembly.Split("OpCooperativeMatrixLoadKHR").Length - 1);
     }
 }

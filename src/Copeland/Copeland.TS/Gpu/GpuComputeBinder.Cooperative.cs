@@ -14,6 +14,19 @@ public static partial class GpuComputeBinder
             // QK reads B transposed. PV writes four adjacent output fragments.
             if (arguments.Length == 4)
             {
+                if (arguments[1].Type == "storage-buffer<u32>")
+                {
+                    bool validTile = arguments[0] is { Kind: "name", Type: "workgroup:u32:256" }
+                        && ResourceArgument(call.Arguments[1], scope)?.Access == VdMirResourceAccess.Readonly
+                        && arguments[2] is { Kind: "name", Type: "workgroup:f32:256" }
+                        && arguments[3].Type == "u32";
+                    if (!validTile)
+                    {
+                        AddDiagnostic("COPE-GPU-COOPERATIVE-0001", "SDSL-V4400", "cooperative-matrix",
+                            "The packed 16x32 by 32x16 tile requires 256 shared u32 words, readonly packed-u32 weights, 256 shared f32 outputs and a uniform u32 weight base in words.", Span(path, call));
+                    }
+                    return new("cooperative-matmul", Span(path, call), Expression: new("command", "void", Span(path, call), Operands: arguments));
+                }
                 bool transposed = arguments[3] is { Kind: "literal", Value: "true" };
                 bool rowMajor = arguments[3] is { Kind: "literal", Value: "false" };
                 bool correctShape = (transposed && arguments[0].Type == "workgroup:u32:512"
@@ -81,6 +94,11 @@ public static partial class GpuComputeBinder
             var arguments = command.Expression!.Operands ?? [];
             if (arguments.Count == 4)
             {
+                if (arguments[1].Type == "storage-buffer<u32>" && !IsWorkgroupUniform(arguments[3], preceding))
+                {
+                    AddDiagnostic("COPE-GPU-COOPERATIVE-0002", "SDSL-V4401", "cooperative-matrix",
+                        "The packed tile weight base must be a workgroup-uniform literal or readonly parameter.", command.Source);
+                }
                 return;
             }
             if (!arguments.Skip(arguments.Count == 5 ? 4 : 5).All(expression => IsWorkgroupUniform(expression, preceding)))

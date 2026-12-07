@@ -4,6 +4,39 @@ namespace Aurelian.Graphics.Vulkan.Device;
 
 public static unsafe partial class VulkanPlantInitializer
 {
+    private const string CooperativeVectorExtension = "VK_NV_cooperative_vector";
+    private const StructureType CooperativeVectorFeaturesType = (StructureType)1000491000;
+
+    private static bool QueryCooperativeVectorsNv(Vk vk, PhysicalDevice physicalDevice, uint apiVersion)
+    {
+        if (apiVersion < Vk.Version13 || !IsDeviceExtensionAvailable(vk, physicalDevice, CooperativeVectorExtension))
+        {
+            return false;
+        }
+        var vector = new PhysicalDeviceCooperativeVectorFeaturesNV { SType = CooperativeVectorFeaturesType };
+        var vulkan12 = new PhysicalDeviceVulkan12Features
+        {
+            SType = StructureType.PhysicalDeviceVulkan12Features,
+            PNext = &vector,
+        };
+        var features = new PhysicalDeviceFeatures2
+        {
+            SType = StructureType.PhysicalDeviceFeatures2,
+            PNext = &vulkan12,
+        };
+        vk.GetPhysicalDeviceFeatures2(physicalDevice, &features);
+        var vectorLimits = new PhysicalDeviceCooperativeVectorPropertiesNV { SType = (StructureType)1000491001 };
+        var properties = new PhysicalDeviceProperties2
+        {
+            SType = StructureType.PhysicalDeviceProperties2,
+            PNext = &vectorLimits,
+        };
+        vk.GetPhysicalDeviceProperties2(physicalDevice, &properties);
+        return vector.CooperativeVector && vulkan12.VulkanMemoryModel && vulkan12.ShaderFloat16
+            && (vectorLimits.CooperativeVectorSupportedStages & ShaderStageFlags.ComputeBit) != 0
+            && vectorLimits.MaxCooperativeVectorComponents >= 32;
+    }
+
     // Adapted from Prometheus M40a. Capability absence preserves normal device
     // creation. Admit only the audited tuple, without vendor-name guesses.
     private static bool QueryCooperativeMatrices(Vk vk, Instance instance, PhysicalDevice physicalDevice,

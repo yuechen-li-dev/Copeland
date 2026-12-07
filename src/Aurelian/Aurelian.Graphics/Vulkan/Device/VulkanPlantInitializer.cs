@@ -183,6 +183,12 @@ public static unsafe partial class VulkanPlantInitializer
             {
                 enabledDeviceExtensions.Add("VK_KHR_cooperative_matrix");
             }
+            bool cooperativeVectorEnabled = options.EnableCooperativeVectorsNv
+                && QueryCooperativeVectorsNv(vk, selected.PhysicalDevice, selected.ApiVersion);
+            if (cooperativeVectorEnabled)
+            {
+                enabledDeviceExtensions.Add(CooperativeVectorExtension);
+            }
             if (options.EnableRayQueries)
             {
                 string[] required = ["VK_KHR_acceleration_structure", "VK_KHR_ray_query", "VK_KHR_deferred_host_operations"];
@@ -218,7 +224,7 @@ public static unsafe partial class VulkanPlantInitializer
             uint createdQueueCount = Math.Min(2u, QueueCount(vk, selected));
             bool synchronization2 = QuerySynchronization2(vk, selected);
             RecordPhase("vulkan-device-selection-and-features");
-            Result deviceResult = CreateLogicalDevice(vk, selected, options, enabledDeviceExtensions, cooperativeEnabled,
+            Result deviceResult = CreateLogicalDevice(vk, selected, options, enabledDeviceExtensions, cooperativeEnabled, cooperativeVectorEnabled,
                 createdQueueCount, synchronization2, out device);
             if (deviceResult != Result.Success)
             {
@@ -362,6 +368,7 @@ public static unsafe partial class VulkanPlantInitializer
         VulkanPlantOptions options,
         IReadOnlyList<string> enabledDeviceExtensions,
         bool cooperativeEnabled,
+        bool cooperativeVectorEnabled,
         uint queueCount,
         bool synchronization2,
         out Silk.NET.Vulkan.Device device)
@@ -401,6 +408,11 @@ public static unsafe partial class VulkanPlantInitializer
             SType = StructureType.PhysicalDeviceSubgroupSizeControlFeatures,
             ComputeFullSubgroups = cooperativeEnabled,
         };
+        var vectorFeatures = new PhysicalDeviceCooperativeVectorFeaturesNV
+        {
+            SType = CooperativeVectorFeaturesType,
+            CooperativeVector = cooperativeVectorEnabled,
+        };
         void* featureChain = options.EnableRayQueries ? &accelerationFeatures : null;
         PhysicalDeviceVulkan12Features supported12 = new() { SType = StructureType.PhysicalDeviceVulkan12Features };
         PhysicalDeviceVulkan11Features supported11 = new() { SType = StructureType.PhysicalDeviceVulkan11Features, PNext = &supported12 };
@@ -412,8 +424,8 @@ public static unsafe partial class VulkanPlantInitializer
             DrawIndirectCount = supported12.DrawIndirectCount,
             TimelineSemaphore = options.RequireTimelineSemaphores && selected.TimelineSemaphores,
             BufferDeviceAddress = options.EnableRayQueries,
-            ShaderFloat16 = cooperativeEnabled,
-            VulkanMemoryModel = cooperativeEnabled,
+            ShaderFloat16 = cooperativeEnabled || cooperativeVectorEnabled,
+            VulkanMemoryModel = cooperativeEnabled || cooperativeVectorEnabled,
             ShaderSampledImageArrayNonUniformIndexing = supported12.ShaderSampledImageArrayNonUniformIndexing,
         };
         PhysicalDeviceSynchronization2Features syncFeatures = new()
@@ -431,6 +443,11 @@ public static unsafe partial class VulkanPlantInitializer
             cooperativeFeatures.PNext = featureChain;
             subgroupFeatures.PNext = &cooperativeFeatures;
             featureChain = &subgroupFeatures;
+        }
+        if (cooperativeVectorEnabled)
+        {
+            vectorFeatures.PNext = featureChain;
+            featureChain = &vectorFeatures;
         }
         if (selected.ApiVersion >= Vk.Version12)
         {

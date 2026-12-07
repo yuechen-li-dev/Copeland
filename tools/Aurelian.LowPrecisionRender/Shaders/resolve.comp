@@ -1,0 +1,20 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "layout.glsl"
+
+layout(local_size_x = 16, local_size_y = 8) in;
+layout(std430, binding = 2) readonly buffer Bloom { uint values[]; } bloomImage;
+
+void main() {
+    uint pixel = pixelIndex(gl_GlobalInvocationID.xy);
+    vec3 color;
+    for (uint channel = 0; channel < 3; ++channel) {
+        uint index = channel * planeSize() + pixel;
+        color[channel] = uintBitsToFloat(sourceImage.values[index]) +
+            1.25 * uintBitsToFloat(bloomImage.values[index]);
+    }
+    vec3 mapped = color / (1.0 + color);
+    vec3 srgb = mix(12.92 * mapped, 1.055 * pow(mapped, vec3(1.0 / 2.4)) - 0.055,
+        greaterThan(mapped, vec3(0.0031308)));
+    destinationImage.values[pixel] = packUnorm4x8(vec4(srgb, 1.0));
+}

@@ -55,6 +55,11 @@ Nested arrays use their existing generated `e0`, `e1`, ... field paths.
 Empty records, recursive values, booleans, enums and resources cannot occupy
 this transport. Encode tags or flags explicitly when crossing the host boundary.
 
+Compute shaders can encode E4M3 and E2M1 values into `u32` words. Scalar
+`Exp2`, `Log2`, and `RoundEven` take an `f32` and return an `f32`. The
+bloom shader uses them for E4M3 conversion and uses `PackFloat16Pair` to
+prepare inputs for the FP16 cooperative matrix. [Bloom shader and measurements](low-precision-bloom.md#visual-typescript-and-glsl)
+
 The module's `StorageLayouts` metadata owns byte stride, leaf types and byte
 offsets. This packed storage law is separate from uniform/register alignment;
 using a uniform layout to pack these buffers would be incorrect. Aggregate
