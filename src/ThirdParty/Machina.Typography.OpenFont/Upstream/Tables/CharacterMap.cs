@@ -44,7 +44,7 @@ namespace Typography.OpenFont.Tables
         public override ushort GetGlyphIndex(int codepoint)
         {
             // This lookup table only supports 16-bit codepoints
-            if (codepoint > ushort.MaxValue)
+            if (codepoint < 0 || codepoint > ushort.MaxValue)
             {
                 return 0;
             }
@@ -67,30 +67,22 @@ namespace Typography.OpenFont.Tables
                 return 0;
             }
 
-            if (_idRangeOffset[i] == 0)
+            int rangeOffset = _idRangeOffset[i];
+            if (rangeOffset == 0)
             {
-                //TODO: review 65536 => use bitflags
-                return (ushort)((codepoint + _idDelta[i]) % 65536);
+                return unchecked((ushort)(codepoint + _idDelta[i]));
             }
-            else
+
+            // The byte offset starts at the segment's idRangeOffset word.
+            // glyphIdArray immediately follows the idRangeOffset array.
+            int glyphIndex = i + rangeOffset / 2 + (codepoint - _startCode[i]) - _idRangeOffset.Length;
+            if ((rangeOffset & 1) != 0 || glyphIndex < 0 || glyphIndex >= _glyphIdArray.Length)
             {
-                //If the idRangeOffset value for the segment is not 0,
-                //the mapping of character codes relies on glyphIdArray.
-                //The character code offset from startCode is added to the idRangeOffset value.
-                //This sum is used as an offset from the current location within idRangeOffset itself to index out the correct glyphIdArray value.
-                //This obscure indexing trick works because glyphIdArray immediately follows idRangeOffset in the font file.
-                //The C expression that yields the glyph index is:
-
-                //*(idRangeOffset[i]/2
-                //+ (c - startCount[i])
-                //+ &idRangeOffset[i])
-
-                int offset = _idRangeOffset[i] / 2 + (codepoint - _startCode[i]);
-                // I want to thank Microsoft for this clever pointer trick
-                // TODO: What if the value fetched is inside the _idRangeOffset table?
-                // TODO: e.g. (offset - _idRangeOffset.Length + i < 0)
-                return _glyphIdArray[offset - _idRangeOffset.Length + i];
+                return 0;
             }
+
+            ushort glyph = _glyphIdArray[glyphIndex];
+            return glyph == 0 ? (ushort)0 : unchecked((ushort)(glyph + _idDelta[i]));
         }
         public override void CollectUnicodeChars(List<uint> unicodes)
         {

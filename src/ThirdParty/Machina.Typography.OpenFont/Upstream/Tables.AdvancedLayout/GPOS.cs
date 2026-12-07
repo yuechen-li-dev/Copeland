@@ -119,6 +119,28 @@ namespace Typography.OpenFont.Tables
                 internal set => _subTables = value;
             }
 
+            /// <summary>Whether this lookup contains supported pair positioning, including extension lookups.</summary>
+            public bool HasPairPositioning
+            {
+                get
+                {
+                    if (_subTables == null)
+                    {
+                        return false;
+                    }
+
+                    foreach (LookupSubTable subtable in _subTables)
+                    {
+                        if (subtable is LkSubTableType2Fmt1 || subtable is LkSubTableType2Fmt2)
+                        {
+                            return true;
+                        }
+                    }
+
+                    return false;
+                }
+            }
+
             public static LookupSubTable ReadSubTable(int lookupType, BinaryReader reader, long subTableStartAt)
             {
                 switch (lookupType)
@@ -314,37 +336,30 @@ namespace Typography.OpenFont.Tables
                     for (int i = 0; i < lim; ++i) //start at 0
                     {
                         ushort glyph1_index = inputGlyphs.GetGlyph(i, out short glyph_advW);
-                        int record1Index = covTable.FindPosition(glyph1_index);
-                        if (record1Index > -1)
+                        if (covTable.FindPosition(glyph1_index) < 0)
                         {
-                            int class1_no = _class1Def.GetClassValue(glyph1_index);
-                            if (class1_no > -1)
-                            {
-                                ushort glyph2_index = inputGlyphs.GetGlyph(i + 1, out short glyph_advW2);
-                                int class2_no = _class2Def.GetClassValue(glyph2_index);
+                            continue;
+                        }
 
-                                if (class2_no > -1)
-                                {
-                                    Lk2Class1Record class1Rec = _class1records[class1_no];
-                                    //TODO: recheck for vertical writing ... (YAdvance)
-                                    Lk2Class2Record pair = class1Rec.class2Records[class2_no];
+                        ushort glyph2 = inputGlyphs.GetGlyph(i + 1, out _);
+                        // Class definitions leave unlisted glyphs in class 0.
+                        int class1 = Math.Max(0, _class1Def.GetClassValue(glyph1_index));
+                        int class2 = Math.Max(0, _class2Def.GetClassValue(glyph2));
+                        Lk2Class2Record pair = _class1records[class1].class2Records[class2];
 
-                                    ValueRecord v1 = pair.value1;
-                                    ValueRecord v2 = pair.value2;
+                        // TODO: recheck for vertical writing (YAdvance).
+                        ValueRecord v1 = pair.value1;
+                        if (v1 != null)
+                        {
+                            inputGlyphs.AppendGlyphOffset(i, v1.XPlacement, v1.YPlacement);
+                            inputGlyphs.AppendGlyphAdvance(i, v1.XAdvance, 0);
+                        }
 
-                                    if (v1 != null)
-                                    {
-                                        inputGlyphs.AppendGlyphOffset(i, v1.XPlacement, v1.YPlacement);
-                                        inputGlyphs.AppendGlyphAdvance(i, v1.XAdvance, 0);
-                                    }
-
-                                    if (v2 != null)
-                                    {
-                                        inputGlyphs.AppendGlyphOffset(i + 1, v2.XPlacement, v2.YPlacement);
-                                        inputGlyphs.AppendGlyphAdvance(i + 1, v2.XAdvance, 0);
-                                    }
-                                }
-                            }
+                        ValueRecord v2 = pair.value2;
+                        if (v2 != null)
+                        {
+                            inputGlyphs.AppendGlyphOffset(i + 1, v2.XPlacement, v2.YPlacement);
+                            inputGlyphs.AppendGlyphAdvance(i + 1, v2.XAdvance, 0);
                         }
 
                     }

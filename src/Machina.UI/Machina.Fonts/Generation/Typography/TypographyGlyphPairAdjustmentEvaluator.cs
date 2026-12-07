@@ -38,7 +38,7 @@ internal static class TypographyGlyphPairAdjustmentEvaluator
         {
             foreach (GPOS.LookupTable lookup in gpos.LookupList)
             {
-                if (!ContainsPairPositioning(lookup))
+                if (!lookup.HasPairPositioning)
                 {
                     continue;
                 }
@@ -55,20 +55,6 @@ internal static class TypographyGlyphPairAdjustmentEvaluator
 
         short distance = typeface.GetKernDistance(leftGlyphIndex, rightGlyphIndex);
         return CreateAdjustment(scale, distance, 0);
-    }
-
-    private static bool ContainsPairPositioning(GPOS.LookupTable lookup)
-    {
-        foreach (GPOS.LookupSubTable subTable in lookup.SubTables)
-        {
-            string typeName = subTable.GetType().Name;
-            if (typeName is "LkSubTableType2Fmt1" or "LkSubTableType2Fmt2")
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private static GlyphPairAdjustment? CreateAdjustment(double scale, short advanceX, short advanceY)

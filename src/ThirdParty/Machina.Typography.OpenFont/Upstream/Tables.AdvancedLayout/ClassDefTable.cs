@@ -170,31 +170,33 @@ namespace Typography.OpenFont.Tables
                 default: throw new OpenFontNotSupportedException();
                 case 1:
                     {
-                        if (glyphIndex >= startGlyph &&
-                            glyphIndex < classValueArray.Length)
+                        int index = glyphIndex - startGlyph;
+                        if (index >= 0 && index < classValueArray.Length)
                         {
-                            return classValueArray[glyphIndex - startGlyph];
+                            return classValueArray[index];
                         }
                         return -1;
                     }
                 case 2:
                     {
 
-                        for (int i = 0; i < records.Length; ++i)
+                        int lower = 0;
+                        int upper = records.Length - 1;
+                        while (lower <= upper)
                         {
-                            //TODO: review a proper method here again
-                            //esp. binary search
-                            ClassRangeRecord rec = records[i];
-                            if (rec.startGlyphId <= glyphIndex)
+                            int middle = lower + (upper - lower) / 2;
+                            ClassRangeRecord range = records[middle];
+                            if (glyphIndex < range.startGlyphId)
                             {
-                                if (glyphIndex <= rec.endGlyphId)
-                                {
-                                    return rec.classNo;
-                                }
+                                upper = middle - 1;
+                            }
+                            else if (glyphIndex > range.endGlyphId)
+                            {
+                                lower = middle + 1;
                             }
                             else
                             {
-                                return -1;//no need to go further
+                                return range.classNo;
                             }
                         }
                         return -1;

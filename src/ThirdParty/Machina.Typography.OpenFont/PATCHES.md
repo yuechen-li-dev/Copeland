@@ -1,10 +1,22 @@
 # Downstream patches
 
+## Character mapping and pair positioning
+
+- Format 4 character maps apply the segment delta to indexed glyph IDs,
+  preserving zero entries as missing glyphs.
+- Format 1 class tables use the glyph's offset from their first glyph.
+  Format 2 class tables search ordered ranges by endpoints. GPOS pair
+  positioning uses class zero for unlisted glyphs, and Machina uses the
+  fork's typed lookup metadata to identify pair positioning.
+- Legacy horizontal format 0 kerning combines subtables in file order,
+  honoring overrides for matching pairs. Unsupported subtables are skipped
+  by their declared extent. The outer table extent preserves compatibility
+  with fonts such as Calibri that cannot fit one subtable's size in 16 bits.
+
 ## Optional legacy kerning
 
 `Typeface.GetKernDistance` returns zero when the font omits the legacy
-`kern` table or has no supported subtables. Lookups still use the first
-supported subtable when available. Space Mono, used by Cloudstep's HUD,
+`kern` table or has no supported subtables. Space Mono, used by Cloudstep's HUD,
 exercises the missing-table case when the UI font atlas probes consecutive
 spaces. Machina can use the zero result directly during pair evaluation.
 
