@@ -21,5 +21,8 @@
              Link="Fixtures/Fonts/CrimsonText-Regular.ttf">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <Content Include="../../../src/Aurelian/Aurelian.Assets/Defaults/Fonts/SpaceMono-Regular.ttf"
+             Link="Fixtures/Fonts/SpaceMono-Regular.ttf"
+             CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

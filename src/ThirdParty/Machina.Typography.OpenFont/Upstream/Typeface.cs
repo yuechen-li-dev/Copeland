@@ -299,10 +299,12 @@ namespace Typography.OpenFont
 
         public ushort GetAdvanceWidthFromGlyphIndex(ushort glyphIndex) => _hMetrics.GetAdvanceWidth(glyphIndex);
         public short GetLeftSideBearing(ushort glyphIndex) => _hMetrics.GetLeftSideBearing(glyphIndex);
+        /// <summary>
+        /// Gets the legacy kern adjustment in font units, or zero when no supported adjustment is available.
+        /// </summary>
         public short GetKernDistance(ushort leftGlyphIndex, ushort rightGlyphIndex)
         {
-            //DEPRECATED -> use OpenFont layout instead
-            return this.KernTable.GetKerningDistance(leftGlyphIndex, rightGlyphIndex);
+            return KernTable?.GetKerningDistance(leftGlyphIndex, rightGlyphIndex) ?? 0;
         }
         //
         public Bounds Bounds { get; private set; }

@@ -33,9 +33,7 @@ internal static class TypographyGlyphPairAdjustmentEvaluator
             return null;
         }
 
-        PairProbeGlyphPositions probe = new(leftGlyphIndex, rightGlyphIndex);
-
-        bool appliedGposPairAdjustment = false;
+        PairProbeGlyphPositions? probe = null;
         if (typeface.GPOSTable is GPOS gpos)
         {
             foreach (GPOS.LookupTable lookup in gpos.LookupList)
@@ -45,26 +43,18 @@ internal static class TypographyGlyphPairAdjustmentEvaluator
                     continue;
                 }
 
+                probe ??= new(leftGlyphIndex, rightGlyphIndex);
                 lookup.DoGlyphPosition(probe, 0, 1);
-                appliedGposPairAdjustment = true;
             }
         }
 
-        if (appliedGposPairAdjustment)
+        if (probe is not null)
         {
             return CreateAdjustment(scale, probe.XAdvance0, probe.YAdvance0);
         }
 
-        try
-        {
-            short distance = typeface.GetKernDistance(leftGlyphIndex, rightGlyphIndex);
-            return CreateAdjustment(scale, distance, 0);
-        }
-        catch (NullReferenceException)
-        {
-            return null;
-        }
-
+        short distance = typeface.GetKernDistance(leftGlyphIndex, rightGlyphIndex);
+        return CreateAdjustment(scale, distance, 0);
     }
 
     private static bool ContainsPairPositioning(GPOS.LookupTable lookup)

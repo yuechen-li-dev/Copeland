@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using Machina.Core.Styling;
 using Machina.Layout.Geometry;
 using Machina.Presentation;
@@ -33,10 +34,44 @@ public sealed class AurelianNativeUiFontTests
         Assert.Equal(clip, cropped.Destination);
     }
 
-    private static readonly Lazy<AurelianNativeUiFont> Font = new(() => AurelianNativeUiFont.Create(
+    private static readonly Lazy<AurelianNativeUiFont> Font = new(CreateSpaceMonoFont);
+
+    private static AurelianNativeUiFont CreateSpaceMonoFont() => AurelianNativeUiFont.Create(
     [
         new(TextSize.Md, Path.Combine(AppContext.BaseDirectory, "Fixtures", "Fonts", "NativeUI.ttf"), "native-ui-test", 12)
-    ]));
+    ]);
+
+    [Fact]
+    public void SpaceMonoHudBuildsAtlasAndMeasuresTextWithoutFirstChanceExceptions()
+    {
+        const string label = "GEMS 0/21    TIME 0:00    FALLS 0";
+        var style = new TextStyle(Size: TextSize.Md);
+        var operation = new PositionedTextOperation("cloudstep-hud", new Rect(32, 27, 400, 20),
+            label, style, ColorToken.White);
+        int thread = Environment.CurrentManagedThreadId;
+        int nullReferenceCount = 0;
+        AppDomain.CurrentDomain.FirstChanceException += CountNullReferences;
+        try
+        {
+            var font = CreateSpaceMonoFont();
+            Assert.Equal(Math.Ceiling(label.Length * 7.344d + 2d), font.MeasureText(label, style).Width);
+            Assert.NotNull(font.Qualify(operation).Primitive);
+        }
+        finally
+        {
+            AppDomain.CurrentDomain.FirstChanceException -= CountNullReferences;
+        }
+
+        Assert.Equal(0, nullReferenceCount);
+
+        void CountNullReferences(object? sender, FirstChanceExceptionEventArgs args)
+        {
+            if (Environment.CurrentManagedThreadId == thread && args.Exception is NullReferenceException)
+            {
+                nullReferenceCount++;
+            }
+        }
+    }
 
     [Theory]
     [InlineData("UNDO")]

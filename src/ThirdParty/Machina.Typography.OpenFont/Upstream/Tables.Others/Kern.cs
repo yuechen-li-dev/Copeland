@@ -19,8 +19,12 @@ namespace Typography.OpenFont.Tables
         List<KerningSubTable> _kernSubTables = new List<KerningSubTable>();
         public short GetKerningDistance(ushort left, ushort right)
         {
-            //use kern sub table 0
-            //TODO: review if have more than 1 table
+            if (_kernSubTables.Count == 0)
+            {
+                return 0;
+            }
+
+            // Preserve the legacy lookup's first supported subtable behavior.
             return _kernSubTables[0].GetKernDistance(left, right);
         }
         protected override void ReadContentFrom(BinaryReader reader)

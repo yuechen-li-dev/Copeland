@@ -1,5 +1,13 @@
 # Downstream patches
 
+## Optional legacy kerning
+
+`Typeface.GetKernDistance` returns zero when the font omits the legacy
+`kern` table or has no supported subtables. Lookups still use the first
+supported subtable when available. Space Mono, used by Cloudstep's HUD,
+exercises the missing-table case when the UI font atlas probes consecutive
+spaces. Machina can use the zero result directly during pair evaluation.
+
 ## 1.0.1: warning-free build and exact binary reads
 
 - Removed eleven never-assigned fields and the otherwise-unused internal
