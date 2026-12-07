@@ -27,7 +27,7 @@ function Display(value: f32): f32 {
 }
 
 export function WriteDecodedMaterial(readwrite output: StorageBuffer<u32>, pixel: u32,
-    color: float3, xy: float2, roughness: f32, shade: bool): void {
+    color: float3, xy: float2, roughness: f32, shade: bool, lightXY: float2): void {
     let offset: u32 = pixel * 3;
     output[offset] = Byte(color.x) | (Byte(color.y) << 8) | (Byte(color.z) << 16) | (Byte(roughness) << 24);
     output[offset + 1] = Byte(xy.x) | (Byte(xy.y) << 8);
@@ -37,6 +37,6 @@ export function WriteDecodedMaterial(readwrite output: StorageBuffer<u32>, pixel
     let normal: float3 = Unit(float3(nx, ny, Sqrt(Max(1.0 - nx * nx - ny * ny, 0.0))));
     let albedo: float3 = float3(Linear(color.x), Linear(color.y), Linear(color.z));
     let radiance: float3 = DirectLightModel(albedo, normal, float3(0.0, 0.0, 1.0),
-        float3(0.6, 0.0, 0.8), 0.0, Clamp(roughness, 0.045, 1.0), 0.0) * 2.7 + albedo * 0.08;
+        float3(lightXY.x, lightXY.y, 0.8), 0.0, Clamp(roughness, 0.045, 1.0), 0.0) * 2.7 + albedo * 0.08;
     output[offset + 2] = Byte(Display(radiance.x)) | (Byte(Display(radiance.y)) << 8) | (Byte(Display(radiance.z)) << 16);
 }

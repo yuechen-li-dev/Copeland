@@ -1,4 +1,5 @@
 import { TextureDemandUv, WriteDecodedMaterial } from "./NeuralTextureMaterial";
+import { WeightBits, WeightTileWords } from "./TextureNeuralWeightFormat";
 
 @compute
 @numthreads(32, 1, 1)
@@ -47,16 +48,17 @@ function TextureNeuralSampleMain(@builtin(groupId) tile: uint3, @builtin(groupIn
             Values[offset + 8 + feature] = 0.0;
         }
     }
-    CooperativeMatMul(Values, Weights, Hidden, lane, 0);
+    CooperativeMatMul(Values, Weights, Hidden, lane, 0, WeightBits);
     static for (let stripe of Indices<8>()) {
         let index: u32 = lane + stripe * 32;
         Hidden[index] = Max(0.0, Hidden[index]);
     }
-    CooperativeMatMul(Hidden, Weights, Values, lane, 128);
+    CooperativeMatMul(Hidden, Weights, Values, lane, WeightTileWords, WeightBits);
     if (live) {
         let at: u32 = lane * 16;
         let albedo: float3 = float3(Values[at], Values[at + 1], Values[at + 2]);
         let normal: float2 = float2(Values[at + 3], Values[at + 4]);
-        WriteDecodedMaterial(Output, pixel, albedo, normal, Values[at + 5], Demand[3] != 0);
+        let lightXY = float2(Bitcast<f32>(Demand[6]), Bitcast<f32>(Demand[7]));
+        WriteDecodedMaterial(Output, pixel, albedo, normal, Values[at + 5], Demand[3] != 0, lightXY);
     }
 }

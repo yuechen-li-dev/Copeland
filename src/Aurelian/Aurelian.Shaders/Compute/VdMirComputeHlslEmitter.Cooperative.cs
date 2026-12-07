@@ -36,9 +36,9 @@ public static partial class VdMirComputeHlslEmitter
             EmitPackedProjection(builder, args, 2);
             return;
         }
-        if (args.Length == 5)
+        if (args.Length is 5 or 6)
         {
-            EmitCooperativeTile(builder, prefix, args);
+            EmitCooperativeTile(builder, prefix, args, args.Length == 6 && statement.Expression.Operands![5].Value == "8");
             return;
         }
         string a = args[0], b = args[1], output = args[2], group = args[3], lane = args[4];
@@ -160,16 +160,29 @@ public static partial class VdMirComputeHlslEmitter
             """);
     }
 
-    private static void EmitCooperativeTile(StringBuilder builder, string prefix, string[] args)
+    private static void EmitCooperativeTile(StringBuilder builder, string prefix, string[] args, bool e4m3)
     {
         string source = args[0], weights = args[1], destination = args[2], lane = args[3], offset = args[4];
         builder.AppendLine(prefix + "{");
         builder.AppendLine(prefix + "    GroupMemoryBarrierWithGroupSync();");
+        if (e4m3)
+        {
+            builder.AppendLine($"{prefix}    float weightScale = asfloat({weights}[{offset}]);");
+        }
         builder.AppendLine($"{prefix}    [unroll] for (uint element = {lane}; element < 256u; element += 32u)");
         builder.AppendLine(prefix + "    {");
-        builder.AppendLine($"{prefix}        uint pair = {weights}[{offset} + element / 2u];");
         builder.AppendLine($"{prefix}        __sdslv_cooperative_tile_a[element] = (float16_t){source}[element];");
-        builder.AppendLine(prefix + "        __sdslv_cooperative_tile_b[element] = (float16_t)f16tof32((element % 2u == 0u) ? (pair & 65535u) : (pair >> 16u));");
+        if (e4m3)
+        {
+            builder.AppendLine($"{prefix}        uint word = {weights}[{offset} + 1u + element / 4u];");
+            builder.AppendLine(prefix + "        uint code = (word >> ((element % 4u) * 8u)) & 255u;");
+            builder.AppendLine(prefix + "        __sdslv_cooperative_tile_b[element] = (float16_t)(__sdslv_cooperative::DecodeE4M3(code) * weightScale);");
+        }
+        else
+        {
+            builder.AppendLine($"{prefix}        uint pair = {weights}[{offset} + element / 2u];");
+            builder.AppendLine(prefix + "        __sdslv_cooperative_tile_b[element] = (float16_t)f16tof32((element % 2u == 0u) ? (pair & 65535u) : (pair >> 16u));");
+        }
         builder.AppendLine(prefix + "    }");
         builder.AppendLine(prefix + "    GroupMemoryBarrierWithGroupSync();");
         builder.AppendLine(prefix + "    __sdslv_cooperative::MatrixA a;");

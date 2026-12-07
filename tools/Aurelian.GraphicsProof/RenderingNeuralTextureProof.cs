@@ -1,13 +1,14 @@
 using System.Buffers.Binary;
 using System.Numerics;
 using System.Text.Json;
-using Aurelian.Games;
 using Aurelian.Graphics.Plants;
 using Aurelian.Graphics.Vulkan.Device;
 using Aurelian.Graphics.Vulkan.Qualification;
 using Aurelian.Graphics.Vulkan.Resources.Textures;
+using Aurelian.NativeGraphicsM19;
+using Aurelian.Shaders.Library;
 
-internal static class RenderingNeuralTextureProof
+internal static partial class RenderingNeuralTextureProof
 {
     private const uint ViewWidth = 960;
     private const uint ViewHeight = 540;
@@ -30,9 +31,9 @@ internal static class RenderingNeuralTextureProof
         using var plant = initialized.Plant!;
         using var validation = new RenderingR0Validation(plant);
         Require(plant.Facts.CooperativeMatrixEnabled, plant.Facts.CooperativeMatrixDiagnostic);
-        var assets = new GameAssets();
-        byte[] hardware = assets.ComputeShader("TextureBcnSample.v.ts");
-        byte[] cooperative = assets.ComputeShader("TextureNeuralSample.v.ts");
+        var cache = new BuiltinComputeShaderCache();
+        byte[] hardware = cache.Get("TextureBcnSample.v.ts");
+        byte[] cooperative = cache.Get("TextureNeuralSample.v.ts");
         File.WriteAllBytes(Path.Combine(output, "cooperative.spv"), cooperative);
         File.WriteAllBytes(Path.Combine(output, "hardware.spv"), hardware);
         var rows = new List<object>();
@@ -74,21 +75,10 @@ internal static class RenderingNeuralTextureProof
         int capacity = Math.Max(count, (int)(ViewWidth * ViewHeight));
         var reference = File.ReadAllBytes(Path.Combine(fixture, "reference.raw"));
         Require(reference.Length == count * 6, "Reference material has an invalid byte count.");
-        byte[] sourceColor = new byte[count * 4];
-        byte[] sourceNormal = new byte[count * 4];
-        for (int index = 0; index < count; index++)
-        {
-            int source = index * 6;
-            int target = index * 4;
-            reference.AsSpan(source, 3).CopyTo(sourceColor.AsSpan(target, 3));
-            sourceColor[target + 3] = reference[source + 5];
-            sourceNormal[target] = reference[source + 3];
-            sourceNormal[target + 1] = reference[source + 4];
-            sourceNormal[target + 2] = sourceNormal[target + 3] = 255;
-        }
+        var (sourceColor, sourceNormal) = ReferenceTextures(reference, width, height);
         uint[] shadedReference;
         using (var native = new VulkanTextureCodecProbe(plant, hardware, "TextureBcnSampleMain", capacity,
-            new(width, height, VulkanTextureFormat.Rgba8Unorm, sourceColor), new(width, height, VulkanTextureFormat.Rgba8Unorm, sourceNormal)))
+            sourceColor, sourceNormal))
         {
             shadedReference = native.Run(ViewWidth, ViewHeight, oblique: true, shade: true, capture: true).Samples!;
             Save(path, "reference", shadedReference);
@@ -137,6 +127,26 @@ internal static class RenderingNeuralTextureProof
                 probe.ResidentInputBytes, probe.CommonOutputBytes, TextureQuality(reference, dense.Samples!),
                 ShadedQuality(shadedReference, shaded.Samples!), Timed(dense), Timed(sparse), Timed(shaded), agreement);
         }
+    }
+
+    private static (CodecTexture Color, CodecTexture Normal) ReferenceTextures(byte[] reference, uint width, uint height)
+    {
+        int count = checked((int)(width * height));
+        Require(reference.Length == count * 6, "Reference material has an invalid byte count.");
+        byte[] color = new byte[count * 4];
+        byte[] normal = new byte[count * 4];
+        for (int index = 0; index < count; index++)
+        {
+            int source = index * 6;
+            int target = index * 4;
+            reference.AsSpan(source, 3).CopyTo(color.AsSpan(target, 3));
+            color[target + 3] = reference[source + 5];
+            normal[target] = reference[source + 3];
+            normal[target + 1] = reference[source + 4];
+            normal[target + 2] = normal[target + 3] = 255;
+        }
+        return (new(width, height, VulkanTextureFormat.Rgba8Unorm, color),
+            new(width, height, VulkanTextureFormat.Rgba8Unorm, normal));
     }
 
     private static string[] CheckQuality(Lane candidate, Lane bc7, Lane mixed)
@@ -204,7 +214,7 @@ internal static class RenderingNeuralTextureProof
         return Psnr(error, samples.Length);
     }
 
-    private static void Save(string directory, string label, uint[] samples)
+    private static void Save(string directory, string label, uint[] samples, uint width = ViewWidth, uint height = ViewHeight)
     {
         byte[] pixels = new byte[samples.Length / 3 * 4];
         for (int index = 0; index < samples.Length / 3; index++)
@@ -215,7 +225,7 @@ internal static class RenderingNeuralTextureProof
             pixels[index * 4 + 2] = (byte)Channel(color, 2);
             pixels[index * 4 + 3] = 255;
         }
-        NativeGameGraphics.WritePng(Path.Combine(directory, label + ".png"), (int)ViewWidth, (int)ViewHeight, pixels);
+        PngWriter.Write(Path.Combine(directory, label + ".png"), (int)width, (int)height, pixels);
     }
 
     private static Vector3 DecodeNormal(int x, int y)

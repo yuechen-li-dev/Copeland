@@ -6,7 +6,10 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Aurelian/Aurelian.Graphics/Aurelian.Graphics.csproj" />
     <ProjectReference Include="../../src/Aurelian/Aurelian.Shaders/Aurelian.Shaders.csproj" />
+    <ProjectReference Include="../../src/Aurelian/Aurelian.Shaders.Builtins/Aurelian.Shaders.Builtins.csproj" />
     <Compile Include="../Aurelian.NativeGraphicsM19/PngWriter.cs" Link="PngWriter.cs" />
+    <Compile Include="../Aurelian.GraphicsProof/RenderingNeuralTextureProof.cs" Link="RenderingNeuralTextureProof.cs" />
+    <Compile Include="../Aurelian.GraphicsProof/RenderingR0Validation.cs" Link="RenderingR0Validation.cs" />
     <None Update="Shaders/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

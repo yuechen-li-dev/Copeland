@@ -55,18 +55,19 @@ public static partial class GpuComputeBinder
                 }
                 return new("cooperative-matmul", Span(path, call), Expression: new("command", "void", Span(path, call), Operands: arguments));
             }
-            if (arguments.Length == 5)
+            if (arguments.Length is 5 or 6)
             {
                 bool tile = arguments[0].Type == "workgroup:f32:256" && arguments[0].Kind == "name"
                     && arguments[1].Type == "storage-buffer<u32>"
                     && ResourceArgument(call.Arguments[1], scope)?.Access == VdMirResourceAccess.Readonly
                     && arguments[2].Type == "workgroup:f32:256" && arguments[2].Kind == "name"
                     && arguments[3].Kind == "name" && _builtinSemantics.GetValueOrDefault(arguments[3].Value!) == "group_index"
-                    && arguments[4].Type == "u32";
+                    && arguments[4].Type == "u32"
+                    && (arguments.Length == 5 || arguments[5] is { Kind: "literal", Type: "u32", Value: "8" or "16" });
                 if (!tile)
                 {
                     AddDiagnostic("COPE-GPU-COOPERATIVE-0001", "SDSL-V4400", "cooperative-matrix",
-                        "The tile overload takes two WorkgroupArray<f32, 256> tiles, readonly packed-u32 weights between them, the groupIndex builtin and a uniform weight offset in words.", Span(path, call));
+                        "The tile overload takes two WorkgroupArray<f32, 256> tiles, readonly packed-u32 weights between them, the groupIndex builtin, a uniform weight offset in words and an optional constant width of 16 (binary16) or 8 (scaled E4M3).", Span(path, call));
                 }
                 return new("cooperative-matmul", Span(path, call), Expression: new("command", "void", Span(path, call), Operands: arguments));
             }
@@ -101,7 +102,7 @@ public static partial class GpuComputeBinder
                 }
                 return;
             }
-            if (!arguments.Skip(arguments.Count == 5 ? 4 : 5).All(expression => IsWorkgroupUniform(expression, preceding)))
+            if (!arguments.Skip(arguments.Count is 5 or 6 ? 4 : 5).All(expression => IsWorkgroupUniform(expression, preceding)))
             {
                 AddDiagnostic("COPE-GPU-COOPERATIVE-0002", "SDSL-V4401", "cooperative-matrix",
                     "The cooperative dimensions, tile count or weight offset must be workgroup-uniform literals or readonly parameters.", command.Source);

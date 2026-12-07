@@ -23,6 +23,9 @@ public sealed record TextureCodecCapture(double MedianGpuMilliseconds, double P9
 /// Timestamps enclose the shader dispatch only. Input uploads and qualification readback are outside.</summary>
 public sealed unsafe class VulkanTextureCodecProbe : IDisposable
 {
+    public const int HalfWeightBytes = 1024;
+    public const int ScaledE4M3WeightBytes = 520;
+
     private readonly AurelianVulkanPlant plant;
     private readonly RawVulkanMemoryAllocator allocator;
     private readonly VulkanCommandBufferPool commands;
@@ -50,9 +53,10 @@ public sealed unsafe class VulkanTextureCodecProbe : IDisposable
     public VulkanTextureCodecProbe(AurelianVulkanPlant plant, byte[] program, string entry, int capacity,
         CodecTexture first, CodecTexture second, byte[]? packedWeights = null, CodecTexture? coarse = null)
     {
-        if (capacity is < 1 or > 1_048_576 || packedWeights is not null && packedWeights.Length != 1024
+        if (capacity is < 1 or > 1_048_576 || packedWeights is not null &&
+            packedWeights.Length is not (HalfWeightBytes or ScaledE4M3WeightBytes)
             || coarse is not null && packedWeights is null)
-            throw new ArgumentException("Codec probe needs a bounded sample count and two packed FP16 weight tiles for the neural route.");
+            throw new ArgumentException("Codec probe needs a bounded sample count and two packed FP16 or scaled E4M3 weight tiles for the neural route.");
         bool cooperative = packedWeights is not null;
         if (cooperative && !plant.Facts.CooperativeMatrixEnabled)
             throw new NotSupportedException(plant.Facts.CooperativeMatrixDiagnostic);
@@ -67,7 +71,7 @@ public sealed unsafe class VulkanTextureCodecProbe : IDisposable
         timings = new(plant, ["sample-material"]);
         try
         {
-            demand = Buffer(24, VulkanBufferUsage.Storage, VulkanMemoryUsage.CpuToGpu, map: true);
+            demand = Buffer(32, VulkanBufferUsage.Storage, VulkanMemoryUsage.CpuToGpu, map: true);
             output = Buffer((ulong)capacity * 12, VulkanBufferUsage.Storage | VulkanBufferUsage.TransferSource, VulkanMemoryUsage.GpuOnly);
             CommonOutputBytes = AllocationSize(output);
             var a = Upload(first);
@@ -102,6 +106,10 @@ public sealed unsafe class VulkanTextureCodecProbe : IDisposable
     }
 
     public TextureCodecCapture Run(uint width, uint height, bool oblique, bool shade, bool capture, int trials = 1)
+        => Run(width, height, oblique, shade, capture, trials, lightAzimuth: 0f);
+
+    public TextureCodecCapture Run(uint width, uint height, bool oblique, bool shade, bool capture, int trials,
+        float lightAzimuth)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         if (width == 0 || height == 0 || (ulong)width * height > (ulong)capacity || trials is < 1 or > 128)
@@ -109,7 +117,12 @@ public sealed unsafe class VulkanTextureCodecProbe : IDisposable
         int pixels = checked((int)(width * height));
         int groups = (pixels + pixelsPerGroup - 1) / pixelsPerGroup;
         int columns = Math.Min(4096, groups);
-        uint[] parameters = [width, height, oblique ? 1u : 0u, shade ? 1u : 0u, split ? 1u : 0u, (uint)(columns * pixelsPerGroup)];
+        uint[] parameters =
+        [
+            width, height, oblique ? 1u : 0u, shade ? 1u : 0u, split ? 1u : 0u, (uint)(columns * pixelsPerGroup),
+            BitConverter.SingleToUInt32Bits(0.6f * MathF.Cos(lightAzimuth)),
+            BitConverter.SingleToUInt32Bits(0.6f * MathF.Sin(lightAzimuth)),
+        ];
         Require(demand.Write(MemoryMarshal.AsBytes(parameters.AsSpan())).Success, "Codec sample parameters upload failed.");
         WriteSampler(2, oblique ? linear : nearest);
         int warmup = trials > 1 ? 8 : 0;

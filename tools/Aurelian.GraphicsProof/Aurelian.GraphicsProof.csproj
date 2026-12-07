@@ -16,5 +16,6 @@
     <ProjectReference Include="../../src/Copeland/Copeland.TS.Backend.Wgsl/Copeland.TS.Backend.Wgsl.csproj" />
     <ProjectReference Include="../../src/Machina.UI/Machina.Fonts/Machina.Fonts.csproj" />
     <Content Include="Assets/*.v.ts" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../Aurelian.NativeGraphicsM19/PngWriter.cs" Link="PngWriter.cs" />
   </ItemGroup>
 </Project>

@@ -160,6 +160,37 @@ public sealed class ComputeWorkgroupTests
     }
 
     [Theory]
+    [InlineData("8", true)]
+    [InlineData("16", true)]
+    [InlineData("4", false)]
+    [InlineData("lane", false)]
+    public void SampledCooperativeTileWeightsRequireAStaticSupportedWidth(string width, bool valid)
+    {
+        string source = $$"""
+            @compute @numthreads(32,1,1)
+            function Main(@builtin(groupIndex) lane: u32,
+                @binding(0) readonly Weights: StorageBuffer<u32>,
+                @binding(1) readwrite Output: StorageBuffer<f32>,
+                @workgroup readwrite A: WorkgroupArray<f32,256>,
+                @workgroup readwrite B: WorkgroupArray<f32,256>): void {
+                CooperativeMatMul(A, Weights, B, lane, 0, {{width}});
+                Output[lane] = B[lane];
+            }
+            """;
+        var module = GpuComputeBinder.Compile(new([new GpuSourceFile("scaled-weights.v.ts", source)]));
+        Assert.Equal(valid, module.Success);
+        if (!valid)
+        {
+            Assert.Contains(module.Diagnostics, diagnostic => diagnostic.Code == "COPE-GPU-COOPERATIVE-0001");
+            return;
+        }
+        var backend = VdMirComputeBackend.Compile(module);
+        Assert.True(backend.SpirvValidated, backend.DxcOutput + backend.SpirvValidationOutput);
+        Assert.Contains("OpCooperativeMatrixMulAddKHR", backend.SpirvDisassembly);
+        Assert.Equal(width == "8", backend.Hlsl.Contains("::DecodeE4M3(code) * weightScale", StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData("CooperativeMatMul(A, B, C, true);", 32, true)]
     [InlineData("CooperativeMatMul(A, B, C, true);", 64, false)]
     [InlineData("CooperativeMatMul(A, B, C, false);", 32, false)]

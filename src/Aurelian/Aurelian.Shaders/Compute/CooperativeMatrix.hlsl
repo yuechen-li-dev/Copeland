@@ -3,6 +3,14 @@ namespace __sdslv_cooperative {
 enum Scope { ScopeWorkgroup = 2, ScopeSubgroup = 3 };
 enum Layout { RowMajor = 0, ColumnMajor = 1 };
 
+// Finite signed E4M3; the input tile format excludes the NaN encodings.
+float DecodeE4M3(uint code) {
+    uint exponent = (code >> 3) & 15u;
+    uint significand = (code & 7u) + (exponent > 0u ? 8u : 0u);
+    uint factorBits = ((code & 128u) << 24) | ((max(exponent, 1u) + 117u) << 23);
+    return float(significand) * asfloat(factorBits);
+}
+
 using MatrixAType = vk::SpirvOpaqueType<
     4456, float16_t, vk::integral_constant<uint, ScopeSubgroup>,
     vk::integral_constant<uint, 16>, vk::integral_constant<uint, 16>,

@@ -159,6 +159,8 @@ public static class BuiltinShaderLibrary
         new("NeuralTextureMaterial.v.ts", ShaderFamily.ComputeMath, ShaderSourceKind.Module),
         new("TextureBcnSample.v.ts", ShaderFamily.ComputeMath, ShaderSourceKind.Compute),
         new("TextureNeuralSample.v.ts", ShaderFamily.ComputeMath, ShaderSourceKind.Compute),
+        new("TextureNeuralWeightFormat.v.ts", ShaderFamily.ComputeMath, ShaderSourceKind.Module),
+        new("TextureNeuralWeightE4M3.v.ts", ShaderFamily.ComputeMath, ShaderSourceKind.Module),
         new("QuantizedLinear.v.ts", ShaderFamily.ComputeMath, ShaderSourceKind.Compute),
         new("QuantizedGemv.v.ts", ShaderFamily.ComputeMath, ShaderSourceKind.Compute),
         new("QuantizedGemv4.v.ts", ShaderFamily.ComputeMath, ShaderSourceKind.Compute),

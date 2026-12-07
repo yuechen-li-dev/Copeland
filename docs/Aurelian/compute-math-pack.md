@@ -182,6 +182,16 @@ launch and before/after barriers apply. The HLSL lowering loads weights directly
 from storage and accumulates two K tiles into one FP32 result tile.
 [HDR bloom comparison](low-precision-bloom.md#visual-typescript-and-glsl)
 
+The sampled-tile overload `CooperativeMatMul(source, weights, result, lane, wordOffset, weightBits)`
+takes two 256-element FP32 workgroup arrays and readonly packed weights.
+`weightBits` is a compile-time constant. The default of 16 loads a 16 × 16
+row-major tile of binary16 weights from 128 words. A width of 8 loads one
+FP32 scale word followed by 64 words with four signed finite E4M3 weights
+per word, low byte first. The shader expands the scaled weights to FP16
+before the same FP16/FP32 cooperative MMA. Host code supplies the full
+weight tile and a uniform word offset.
+[Neural material measurements](rendering-r8-materials.md#fp8-neural-material-weights)
+
 For a 32- or 64-key tile the five-argument packed shared overload also takes
 the subgroup-uniform key width. Left, right and result use 512 u32, 2,048 u32
 and 1,024 f32 entries. The transpose product uses 16 × 64 queries and

@@ -72,3 +72,48 @@ and their shaded PSNR. The earlier fit directories achieved zero or one
 winner with the same cooperative SPIR-V. The review ledgers are under
 `artifacts/local/rendering-review/neural-fp16`, `neural-textures`,
 `neural-refined` and `neural-corpus`.
+
+## FP8 neural material weights
+
+The weight-only experiment reuses the `splitfit2` brick and weathered wood
+models above. One VTS shader samples the same latents and applies the same two
+matrix layers in both precision variants. The E4M3 variant stores each signed
+16 × 16 tile in 256 bytes with a four-byte power-of-two scale. It expands
+the tile on the GPU to the same FP16 inputs and FP32 accumulation used by the
+reference decoder. A CPU-expanded control feeds the identical rounded
+weights to the FP16 shader. Its captured texels and shaded images matched
+the GPU expansion exactly on both materials.
+
+```powershell
+dotnet run -c Release --project tools/Aurelian.LowPrecisionRender -- neural-material artifacts/local/neural-material-fp8/run artifacts/local/rendering-r8-neural-textures/fp16-fitted
+```
+
+The RTX 3070 measurements below are medians from the second run. The shaded pass
+includes sample, decode, lighting, and output writes for a 960 × 540 oblique
+view at mip zero. Each lane uses 31 timestamped batches of 16 synchronized
+dispatches. The shader-only timings omit uploads and readback.
+
+| Material | BC7 + BC5 | FP16 | FP8 expanded on CPU | Packed FP8 expanded on GPU | Shaded PSNR, FP16 → FP8 |
+|---|---:|---:|---:|---:|---:|
+| Brick wall | 0.0230 ms | 0.1278 ms | 0.1148 ms | 0.1339 ms | 46.44 → 35.71 dB |
+| Weathered wood | 0.0220 ms | 0.1147 ms | 0.1141 ms | 0.1328 ms | 45.57 → 39.14 dB |
+
+The expanded control isolates about 0.019 ms per shaded dispatch for decoding
+packed weights, about 17%. Dense and sparse results and their P95 timings are
+in `evidence.json`. The measured allocation saving was 496 bytes out of
+1,836,032 bytes per neural material, or 0.027%, because texture allocations
+dominate. Packed weights occupied 520 payload bytes compared with 1,024.
+
+A 24-step moving-light check used a fixed camera at 480 × 270. The largest
+shaded PSNR loss was 10.99 dB for brick and 6.42 dB for wood. The FP16 and
+FP8 lanes had identical decoded normal channels. The visible error was
+mostly a color shift that persisted as the light moved. The largest adjacent
+frame change in the FP8-versus-FP16 image residual was 0.59 sRGB code RMS for
+brick and 0.48 for wood. The results directory includes PNG frames for both
+neural paths and the BC control.
+
+The local result favors the existing FP16 weights for this model and BC7 +
+BC5 for per-sample speed. The experiment measures post-training weight
+rounding and the software conversion required before the FP16 matrix
+instructions on Ampere. Native FP8 throughput remains a separate hardware
+measurement. [NVIDIA datatype and hardware support](https://nvidia.github.io/TransformerEngine/support_matrix.html)

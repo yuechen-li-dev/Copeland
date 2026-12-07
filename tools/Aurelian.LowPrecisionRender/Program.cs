@@ -12,9 +12,22 @@ using Aurelian.Graphics.Vulkan.Sync;
 using Aurelian.LowPrecisionRender;
 using Aurelian.NativeGraphicsM19;
 
+if (args.Length > 0 && args[0] == "neural-material")
+{
+    if (args.Length is < 3 or > 4)
+    {
+        Console.WriteLine("Usage: Aurelian.LowPrecisionRender neural-material <output-directory> <fixture-directory> [material]");
+        return 2;
+    }
+    RenderingNeuralTextureProof.RunLowPrecision(Path.GetFullPath(args[1]), Path.GetFullPath(args[2]),
+        args.Length == 4 ? args[3] : null);
+    return 0;
+}
+
 if (args.Length == 0 || args[0] == "--help")
 {
     Console.WriteLine("Usage: Aurelian.LowPrecisionRender <output-directory> [width] [height] [samples] [--validation] [--compare-vts]");
+    Console.WriteLine("       Aurelian.LowPrecisionRender neural-material <output-directory> <fixture-directory> [material]");
     return args.Length == 1 && args[0] == "--help" ? 0 : 2;
 }
 
