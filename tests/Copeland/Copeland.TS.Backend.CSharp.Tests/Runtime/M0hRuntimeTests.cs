@@ -32,6 +32,10 @@ public sealed class M0hRuntimeTests
                 }
                 return 0;
             }
+            function readSingle(index: int): int {
+                const values = MutableArray<int>(1);
+                return values[index];
+            }
             """);
         Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
         CSharpCompilation generated = CSharpBackend.Emit(compilation.MirCompilation!.Program!);
@@ -45,6 +49,8 @@ public sealed class M0hRuntimeTests
         Assert.Throws<ArgumentOutOfRangeException>(() => GeneratedModuleInvoker.Invoke(compiled.Assembly!, "sumThrough", int.MaxValue));
         var boundsError = Assert.Throws<IndexOutOfRangeException>(() => GeneratedModuleInvoker.Invoke(compiled.Assembly!, "shortArray", 1));
         Assert.Equal("Copeland array index is out of bounds.", boundsError.Message);
+        Assert.Equal(boundsError.Message, Assert.Throws<IndexOutOfRangeException>(
+            () => GeneratedModuleInvoker.Invoke(compiled.Assembly!, "readSingle", -1)).Message);
     }
 
     [Fact]
