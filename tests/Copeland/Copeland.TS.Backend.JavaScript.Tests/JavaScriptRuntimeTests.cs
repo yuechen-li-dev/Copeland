@@ -10,6 +10,68 @@ namespace Copeland.TS.Backend.JavaScript.Tests;
 public sealed class JavaScriptRuntimeTests
 {
     [Fact]
+    public async Task Production_proves_fixed_array_indices_in_counted_and_descending_loops()
+    {
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir("""
+            function sortDense(size: int): int {
+                const values = MutableArray<int>(size);
+                for (let index: int = 0; index < size; index = index + 1) {
+                    values[index] = size - index;
+                }
+                for (let index: int = 1; index < size; index = index + 1) {
+                    const pivot: int = values[index];
+                    let slot: int = index;
+                    while (slot > 0 && values[slot - 1] > pivot) {
+                        values[slot] = values[slot - 1];
+                        slot = slot - 1;
+                    }
+                    values[slot] = pivot;
+                }
+                let digits: int = 0;
+                for (let index: int = 0; index < size; index = index + 1) {
+                    digits = digits * 10 + values[index];
+                }
+                return digits;
+            }
+            function unsafeCursor(size: int, start: int): int {
+                const values = MutableArray<int>(size);
+                let slot: int = start;
+                while (slot > 0 && values[slot - 1] == 0) {
+                    slot = slot - 1;
+                }
+                return slot;
+            }
+            function reboundLength(): int {
+                let size: int = 1;
+                const values = MutableArray<int>(size);
+                size = 2;
+                for (let index: int = 0; index < size; index = index + 1) {
+                    values[index] = index;
+                }
+                return 0;
+            }
+            """);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        string source = Assert.IsType<string>(emitted.SourceText);
+        string kernel = source[source.IndexOf("function sortDense(", StringComparison.Ordinal)
+            ..source.IndexOf("function unsafeCursor(", StringComparison.Ordinal)];
+        Assert.Contains("(values)[slot] = (values)[", kernel, StringComparison.Ordinal);
+        Assert.DoesNotContain("Copeland array index is out of bounds", kernel, StringComparison.Ordinal);
+        Assert.DoesNotMatch(@"__cope_\w+_(?:get|idx)_", kernel);
+
+        ProcessResult result = await RunNodeAsync(source + """
+
+            console.log(sortDense(0), sortDense(4));
+            try { unsafeCursor(1, 2); } catch (error) { console.log(error instanceof RangeError); }
+            try { reboundLength(); } catch (error) { console.log(error instanceof RangeError); }
+            """);
+        Assert.Equal("0 1234\ntrue\ntrue\n", result.StdOut);
+    }
+
+    [Fact]
     public async Task Production_direct_capture_evaluates_all_factory_arguments_and_preserves_escaping_values()
     {
         const string source = """

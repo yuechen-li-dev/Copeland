@@ -5264,10 +5264,28 @@ public static partial class JavaScriptBackend
     }
 
     private static EmittedExpression EmitMutableArrayElementAccess(MirMutableArrayElementAccessExpression access, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled)
-        => EmitCheckedMutableArrayOperation(access.Receiver, access.Index, null, function, catalog, results, names, flowEnabled);
+        => IsProduction(names) && names.FixedArrayBounds.IsProven(function, access)
+            ? EmitProvenArrayOperation(access.Receiver, access.Index, null, function, catalog, results, names, flowEnabled)
+            : EmitCheckedMutableArrayOperation(access.Receiver, access.Index, null, function, catalog, results, names, flowEnabled);
 
     private static EmittedExpression EmitMutableArrayElementAssignment(MirMutableArrayElementAssignmentExpression assignment, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled, bool discardResult = false)
-        => EmitCheckedMutableArrayOperation(assignment.Receiver, assignment.Index, assignment.Value, function, catalog, results, names, flowEnabled, discardResult);
+        => IsProduction(names) && names.FixedArrayBounds.IsProven(function, assignment)
+            ? EmitProvenArrayOperation(assignment.Receiver, assignment.Index, assignment.Value, function, catalog, results, names, flowEnabled)
+            : EmitCheckedMutableArrayOperation(assignment.Receiver, assignment.Index, assignment.Value, function, catalog, results, names, flowEnabled, discardResult);
+
+    private static EmittedExpression EmitProvenArrayOperation(
+        MirExpression receiver, MirExpression index, MirExpression? value,
+        MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled)
+    {
+        EmittedExpression array = EmitExpression(receiver, function, catalog, results, names, flowEnabled);
+        EmittedExpression position = EmitExpression(index, function, catalog, results, names, flowEnabled);
+        if (value is null)
+        {
+            return CombineOrdered([array, position], names, values => $"({values[0]})[{values[1]}]");
+        }
+        EmittedExpression stored = EmitExpression(value, function, catalog, results, names, flowEnabled);
+        return CombineOrdered([array, position, stored], names, values => $"(({values[0]})[{values[1]}] = {values[2]})");
+    }
 
     private static EmittedExpression EmitCheckedMutableArrayOperation(MirExpression receiverExpression, MirExpression indexExpression, MirExpression? valueExpression, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled, bool discardResult = false)
     {
@@ -7043,6 +7061,7 @@ public static partial class JavaScriptBackend
         public bool UsesTsonTableEncoding { get; }
 
         public JavaScriptEmissionProfile Profile { get; }
+        public MirFixedArrayBounds FixedArrayBounds { get; } = new();
 
         public JavaScriptEmissionDocument Document => allocator.Document;
 

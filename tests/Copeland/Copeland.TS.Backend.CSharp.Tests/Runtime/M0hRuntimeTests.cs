@@ -13,6 +13,41 @@ namespace Copeland.TS.Backend.CSharp.Tests.Runtime;
 public sealed class M0hRuntimeTests
 {
     [Fact]
+    public void Fixed_array_proof_uses_native_indexing_for_a_guarded_inclusive_loop()
+    {
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir("""
+            function sumThrough(limit: int): int {
+                const values = MutableArray<int>(limit + 1);
+                let sum: int = 0;
+                for (let index: int = 0; index <= limit; index = index + 1) {
+                    values[index] = index;
+                    sum = sum + values[index];
+                }
+                return sum;
+            }
+            function shortArray(limit: int): int {
+                const values = MutableArray<int>(limit);
+                for (let index: int = 0; index <= limit; index = index + 1) {
+                    values[index] = index;
+                }
+                return 0;
+            }
+            """);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        CSharpCompilation generated = CSharpBackend.Emit(compilation.MirCompilation!.Program!);
+        Assert.Empty(generated.Diagnostics);
+        Assert.Contains("(values)[index] = index;", generated.SourceText, StringComparison.Ordinal);
+        Assert.Contains("CopeArray.Set(values, index, index);", generated.SourceText, StringComparison.Ordinal);
+        RoslynCompileResult compiled = RoslynCompileHelper.CompileGeneratedSource(generated.SourceText);
+        Assert.True(compiled.Success, string.Join(Environment.NewLine, compiled.Diagnostics));
+        Assert.Equal(10, GeneratedModuleInvoker.Invoke(compiled.Assembly!, "sumThrough", 4));
+        Assert.Equal(0, GeneratedModuleInvoker.Invoke(compiled.Assembly!, "sumThrough", -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => GeneratedModuleInvoker.Invoke(compiled.Assembly!, "sumThrough", int.MaxValue));
+        var boundsError = Assert.Throws<IndexOutOfRangeException>(() => GeneratedModuleInvoker.Invoke(compiled.Assembly!, "shortArray", 1));
+        Assert.Equal("Copeland array index is out of bounds.", boundsError.Message);
+    }
+
+    [Fact]
     public void Executes_Option_optional_fields_chaining_and_coalescing()
     {
         Assembly assembly = CompileCopelandSource("""

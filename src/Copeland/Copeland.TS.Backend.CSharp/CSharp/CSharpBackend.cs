@@ -70,6 +70,7 @@ public static partial class CSharpBackend
         public List<MirNpmCallExpression>? NpmCalls { get; } = npmCalls;
         public bool AutoAttachNpm { get; } = autoAttachNpm;
         public Dictionary<string, string> AsyncBindings { get; } = new(StringComparer.Ordinal);
+        public MirFixedArrayBounds FixedArrayBounds { get; } = new();
         public int TryIndex { get; set; }
     }
 
@@ -1962,6 +1963,12 @@ public static partial class CSharpBackend
             case MirCSharpBlockStatement block:
                 EmitCSharpBlock(writer, block, CurrentSourcePath.Value);
                 break;
+            case MirExpressionStatement { Expression: MirMutableArrayElementAssignmentExpression assignment }
+                when IsFixedArrayAccessProven(function, assignment):
+                string target = EmitFixedArrayIndex(writer, assignment.Receiver, assignment.Index, function, enumNames, ref tempIndex, diagnostics);
+                string stored = EmitExpression(writer, assignment.Value, function, enumNames, ref tempIndex, diagnostics);
+                writer.WriteLine($"{target} = {stored};");
+                break;
             case MirExpressionStatement expression:
                 writer.WriteLine($"{EmitExpression(writer, expression.Expression, function, enumNames, ref tempIndex, diagnostics)};"); break;
             case MirReturnStatement { Expression: null } when function.IsGenerator:
@@ -2205,6 +2212,8 @@ public static partial class CSharpBackend
             MirArrayIterableExpression iterable => EmitExpression(writer, iterable.Receiver, function, enumNames, ref tempIndex, diagnostics),
             MirMutableArrayConstructionExpression construction => $"CopeArray.Create<{MapType(construction.MutableArrayType.ElementType)}>({EmitExpression(writer, construction.Length, function, enumNames, ref tempIndex, diagnostics)})",
             MirMutableArrayLengthExpression length => $"{ParenthesizeAssignmentOperand(length.Receiver, EmitExpression(writer, length.Receiver, function, enumNames, ref tempIndex, diagnostics))}.{MutableCollectionLengthMember(length.Receiver.Type)}",
+            MirMutableArrayElementAccessExpression access when IsFixedArrayAccessProven(function, access)
+                => EmitFixedArrayIndex(writer, access.Receiver, access.Index, function, enumNames, ref tempIndex, diagnostics),
             MirMutableArrayElementAccessExpression access => $"CopeArray.Get({EmitExpression(writer, access.Receiver, function, enumNames, ref tempIndex, diagnostics)}, {EmitExpression(writer, access.Index, function, enumNames, ref tempIndex, diagnostics)})",
             MirMutableArrayElementAssignmentExpression assignment => $"CopeArray.Set({EmitExpression(writer, assignment.Receiver, function, enumNames, ref tempIndex, diagnostics)}, {EmitExpression(writer, assignment.Index, function, enumNames, ref tempIndex, diagnostics)}, {EmitExpression(writer, assignment.Value, function, enumNames, ref tempIndex, diagnostics)})",
             MirMutableArrayIterableExpression iterable => EmitMutableCollectionIteration(iterable, EmitExpression(writer, iterable.Receiver, function, enumNames, ref tempIndex, diagnostics)),
@@ -2280,6 +2289,18 @@ public static partial class CSharpBackend
 
     private static string MutableCollectionLengthMember(MirType type)
         => type is MirMutableArrayType { IsGrowable: true } ? "Count" : "Length";
+
+    private static bool IsFixedArrayAccessProven(MirFunction function, MirExpression expression)
+        => CurrentEmissionState.Value?.FixedArrayBounds.IsProven(function, expression) == true;
+
+    private static string EmitFixedArrayIndex(
+        CSharpTextWriter writer, MirExpression receiver, MirExpression index, MirFunction function,
+        IReadOnlySet<string> enumNames, ref int tempIndex, List<CSharpDiagnostic> diagnostics)
+    {
+        string array = EmitExpression(writer, receiver, function, enumNames, ref tempIndex, diagnostics);
+        string position = EmitExpression(writer, index, function, enumNames, ref tempIndex, diagnostics);
+        return $"({array})[{position}]";
+    }
 
     private static string EmitMutableCollectionIteration(MirMutableArrayIterableExpression iterable, string receiver)
         => iterable.Receiver.Type is MirMutableArrayType { IsGrowable: true } ? $"({receiver}).ToArray()" : receiver;
