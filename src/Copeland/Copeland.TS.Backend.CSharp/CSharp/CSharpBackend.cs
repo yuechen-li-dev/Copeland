@@ -71,6 +71,7 @@ public static partial class CSharpBackend
         public bool AutoAttachNpm { get; } = autoAttachNpm;
         public Dictionary<string, string> AsyncBindings { get; } = new(StringComparer.Ordinal);
         public MirFixedArrayBounds FixedArrayBounds { get; } = new();
+        public BufferedStringAppends? StringAppends { get; set; }
         public int TryIndex { get; set; }
     }
 
@@ -1451,7 +1452,7 @@ public static partial class CSharpBackend
         CurrentEmissionState.Value = new CSharpEmissionState(records);
         try
         {
-            foreach (var statement in function.Body) EmitStatement(writer, statement, function, enumNames, ref tempIndex, diagnostics);
+            EmitFunctionBody(writer, function, enumNames, ref tempIndex, diagnostics);
         }
         finally
         {
@@ -1973,6 +1974,12 @@ public static partial class CSharpBackend
                 string target = EmitFixedArrayIndex(writer, assignment.Receiver, assignment.Index, function, enumNames, ref tempIndex, diagnostics);
                 string stored = EmitExpression(writer, assignment.Value, function, enumNames, ref tempIndex, diagnostics);
                 writer.WriteLine($"{target} = {stored};");
+                break;
+            case MirExpressionStatement expression
+                when CurrentEmissionState.Value?.StringAppends is { } appends
+                    && appends.Values.TryGetValue(expression, out MirExpression? value):
+                string fragment = EmitExpression(writer, value, function, enumNames, ref tempIndex, diagnostics);
+                writer.WriteLine($"{appends.Builder}.Append({fragment});");
                 break;
             case MirExpressionStatement expression:
                 writer.WriteLine($"{EmitExpression(writer, expression.Expression, function, enumNames, ref tempIndex, diagnostics)};"); break;
