@@ -66,12 +66,15 @@ public sealed class MirFixedArrayBounds
         public Dictionary<Binding, Range> Ranges { get; } = [];
         public Dictionary<StableIndex, Limit> CheckedIndices { get; } = [];
 
-        public State Fork()
+        public State Fork(bool includeFacts = true)
         {
             var copy = new State();
             foreach (var (name, binding) in Bindings) copy.Bindings.Add(name, binding);
-            foreach (var (binding, range) in Ranges) copy.Ranges.Add(binding, range);
-            foreach (var (index, length) in CheckedIndices) copy.CheckedIndices.Add(index, length);
+            if (includeFacts)
+            {
+                foreach (var (binding, range) in Ranges) copy.Ranges.Add(binding, range);
+                foreach (var (index, length) in CheckedIndices) copy.CheckedIndices.Add(index, length);
+            }
             return copy;
         }
 
@@ -260,11 +263,12 @@ public sealed class MirFixedArrayBounds
             {
                 AssumeUpperBound(loop.Condition, body);
             }
+            State? incrementBindings = loop.Increment is MirAssignmentExpression ? body.Fork(includeFacts: false) : null;
             VisitBlock(loop.BodyStatements, body);
             if (loop.Increment is MirAssignmentExpression step)
             {
-                // A continue can reach the increment with fewer facts than fallthrough.
-                VisitAssignment(step, new State());
+                // A continue can reach the increment with fewer facts than fallthrough, but in the same loop scope.
+                VisitAssignment(step, incrementBindings!);
             }
             outer.Forget(bodyWrites);
         }

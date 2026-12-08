@@ -111,6 +111,9 @@ public sealed class JavaScriptRuntimeTests
 
             function local(value: int): int {
                 const buffer = MutableArray<Cell>(1, { value: value });
+                for (let index: int = 0; index < buffer.length; index = index + 1) {
+                    buffer[index] = { value: value };
+                }
                 return buffer[0].value;
             }
 
