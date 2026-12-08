@@ -80,6 +80,61 @@ public sealed class JavaScriptRuntimeTests
         Assert.Equal("47 0\n2 12\n", result.StdOut);
     }
 
+    [Theory]
+    [InlineData(JavaScriptEmissionProfile.Diagnostic)]
+    [InlineData(JavaScriptEmissionProfile.Symbolic)]
+    [InlineData(JavaScriptEmissionProfile.Production)]
+    public async Task Discarded_array_assignments_check_bounds_before_evaluating_the_value(JavaScriptEmissionProfile profile)
+    {
+        var compilation = CopelandCompiler.CompileToMir("""
+            record Operand { value: int; }
+
+            function recordOperand(log: MutableArray<int>, digit: int, value: int): Operand {
+                log[0] = log[0] * 10 + digit;
+                return { value };
+            }
+
+            function receiver(log: MutableArray<int>, output: MutableArray<int>): MutableArray<int> {
+                recordOperand(log, 1, 0);
+                return output;
+            }
+
+            function store(log: MutableArray<int>, output: MutableArray<int>, index: int): void {
+                receiver(log, output)[recordOperand(log, 2, index).value] = recordOperand(log, 3, 9).value;
+            }
+
+            function storeInIncrement(log: MutableArray<int>, output: MutableArray<int>, index: int): void {
+                for (let count: int = 0; count < 1; receiver(log, output)[recordOperand(log, 2, index).value] = recordOperand(log, 3, 9).value) {
+                    count = count + 1;
+                    continue;
+                }
+            }
+            """);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions { Profile = profile });
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+
+        ProcessResult result = await RunNodeAsync(emitted.SourceText + """
+
+            for (const write of [store, storeInIncrement]) {
+                for (const index of [0, -1, 1]) {
+                    const log = [0];
+                    const output = [0];
+                    try {
+                        write(log, output, index);
+                        console.log(output[0], log[0]);
+                    } catch (error) {
+                        console.log(error instanceof RangeError, output[0], log[0]);
+                    }
+                }
+            }
+            """);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("9 123\ntrue 0 12\ntrue 0 12\n9 123\ntrue 0 12\ntrue 0 12\n", result.StdOut);
+        Assert.DoesNotMatch(@"return \w*array_value_\d+", emitted.SourceText!);
+    }
+
     [Fact]
     public async Task Node_executes_Option_optional_fields_chaining_and_lazy_coalescing_without_truthiness()
     {
