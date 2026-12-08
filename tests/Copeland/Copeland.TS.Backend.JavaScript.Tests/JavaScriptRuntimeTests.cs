@@ -153,6 +153,11 @@ public sealed class JavaScriptRuntimeTests
     {
         CopelandCompilation compilation = CopelandCompiler.CompileToMir("""
             function residue(value: int): int { return value % 65521; }
+            function advance(value: int): int {
+                let current: int = value;
+                current = (current * 3 + 0) % 65521;
+                return current;
+            }
             function narrowProduct(value: int): int { return value * 4194304; }
             function wideProduct(value: int): int { return value * 4194305; }
             """);
@@ -161,17 +166,19 @@ public sealed class JavaScriptRuntimeTests
         JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
             new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
         Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
-        Assert.Contains("((value % 65521) || 0)", emitted.SourceText, StringComparison.Ordinal);
+        Assert.Contains("((value % 65521) | 0)", emitted.SourceText, StringComparison.Ordinal);
+        Assert.Contains("% 65521) || 0", emitted.SourceText, StringComparison.Ordinal);
         Assert.Contains("((value * 4194304) | 0)", emitted.SourceText, StringComparison.Ordinal);
         Assert.Contains("Math.imul(value, 4194305)", emitted.SourceText, StringComparison.Ordinal);
         ProcessResult result = await RunNodeAsync(emitted.SourceText + """
 
             console.log(Object.is(residue(-65521), 0), residue(-65522), residue(65522), residue(-2147483648));
             const extreme = 2147483647;
+            console.log(Object.is(advance(-65521), 0), advance(extreme) === ((Math.imul(extreme, 3) % 65521) | 0));
             console.log(narrowProduct(extreme) === Math.imul(extreme, 4194304),
                 wideProduct(extreme) === Math.imul(extreme, 4194305), Object.is(narrowProduct(-2147483648), 0));
             """);
-        Assert.Equal("true -1 1 -32873\ntrue true true\n", result.StdOut);
+        Assert.Equal("true -1 1 -32873\ntrue true\ntrue true true\n", result.StdOut);
     }
 
     [Fact]

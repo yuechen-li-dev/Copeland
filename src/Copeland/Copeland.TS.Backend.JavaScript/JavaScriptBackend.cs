@@ -5042,7 +5042,9 @@ public static partial class JavaScriptBackend
         return arrays;
     }
 
-    private static EmittedExpression EmitBinary(MirBinaryExpression binary, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled)
+    private static EmittedExpression EmitBinary(
+        MirBinaryExpression binary, MirFunction function, EnumCatalog catalog, ResultCatalog results,
+        GeneratedNames names, bool flowEnabled, bool normalizeRemainderZero = false)
     {
         EmittedExpression left = EmitExpression(binary.Left, function, catalog, results, names, flowEnabled);
         EmittedExpression right = EmitExpression(binary.Right, function, catalog, results, names, flowEnabled);
@@ -5054,7 +5056,9 @@ public static partial class JavaScriptBackend
         return CombineOrdered(
             [left, right],
             names,
-            values => BinaryText(binary, values[0], values[1], IsProduction(names)));
+            values => normalizeRemainderZero
+                ? $"(({values[0]} % {values[1]}) || 0)"
+                : BinaryText(binary, values[0], values[1], IsProduction(names)));
     }
 
     private static EmittedExpression EmitLogicalBinary(
@@ -5088,7 +5092,9 @@ public static partial class JavaScriptBackend
 
     private static EmittedExpression EmitAssignment(MirAssignmentExpression assignment, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled)
     {
-        EmittedExpression value = EmitExpression(assignment.Expression, function, catalog, results, names, flowEnabled);
+        EmittedExpression value = IsProduction(names) && MultiplyAddRemainderUpdate(assignment) is { } remainder
+            ? EmitBinary(remainder, function, catalog, results, names, flowEnabled, normalizeRemainderZero: true)
+            : EmitExpression(assignment.Expression, function, catalog, results, names, flowEnabled);
         string target = JavaScriptIdentifierEncoder.Encode(assignment.Name);
         if (!assignment.ReturnsPreviousValue) return new EmittedExpression(value.Prelude, $"({target} = {value.Value})");
         string previous = names.NextTemporary("previous_value");
@@ -5097,6 +5103,29 @@ public static partial class JavaScriptBackend
         prelude.Add(new EmittedLine($"{target} = {value.Value};", 0));
         return new EmittedExpression(prelude, previous);
     }
+
+    private static MirBinaryExpression? MultiplyAddRemainderUpdate(MirAssignmentExpression assignment)
+    {
+        // In an integer multiply-add recurrence, the remainder already fits int32. Normalize its negative zero.
+        if (assignment.Expression is MirBinaryExpression
+            {
+                Operator: "%",
+                Type.Identifier: "int",
+                Left: MirBinaryExpression { Operator: "+", Type.Identifier: "int" } sum,
+            } remainder
+            && MirIntegerArithmetic.HasSafeConstantDivisor(remainder)
+            && (IsLiteralProductOf(sum.Left, assignment.Name) || IsLiteralProductOf(sum.Right, assignment.Name)))
+        {
+            return remainder;
+        }
+
+        return null;
+    }
+
+    private static bool IsLiteralProductOf(MirExpression expression, string name)
+        => expression is MirBinaryExpression { Operator: "*", Type.Identifier: "int" } product
+            && (product.Left is MirVariableExpression left && left.Name == name && IsExactIntegerFactor(product.Right)
+                || product.Right is MirVariableExpression right && right.Name == name && IsExactIntegerFactor(product.Left));
 
     private static string AsyncAssignmentText(MirAssignmentExpression assignment, string target, string value)
     {
@@ -5129,11 +5158,6 @@ public static partial class JavaScriptBackend
         {
             if (production && MirIntegerArithmetic.HasSafeConstantDivisor(binary))
             {
-                if (binary.Operator == "%")
-                {
-                    // The remainder is already an int. Only JavaScript's negative zero needs normalization.
-                    return $"({expression} || 0)";
-                }
                 return $"({expression} | 0)";
             }
             UsesIntegerRuntime.Value = true;
