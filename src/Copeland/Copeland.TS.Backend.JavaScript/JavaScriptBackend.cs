@@ -3780,7 +3780,7 @@ public static partial class JavaScriptBackend
                 writer.WriteLine(flowEnabled ? $"return {names.FlowValue}({returned.Value});" : $"return {returned.Value};");
                 break;
             case MirExpressionStatement expressionStatement:
-                EmittedExpression expression = EmitExpression(expressionStatement.Expression, function, catalog, results, names, flowEnabled);
+                EmittedExpression expression = EmitDiscardedExpression(expressionStatement.Expression, function, catalog, results, names, flowEnabled);
                 WritePrelude(writer, expression.Prelude);
                 writer.WriteLine($"{expression.Value};");
                 break;
@@ -3819,8 +3819,13 @@ public static partial class JavaScriptBackend
                     && continueIncrements.TryPeek(out EmittedExpression? increment)
                     && increment is not null)
                 {
+                    // The loop tail also declares the increment's temporaries.
+                    writer.WriteLine("{");
+                    writer.Indent();
                     WritePrelude(writer, increment.Prelude);
                     writer.WriteLine($"{increment.Value};");
+                    writer.Unindent();
+                    writer.WriteLine("}");
                 }
                 writer.WriteLine("continue;");
                 break;
@@ -3917,7 +3922,7 @@ public static partial class JavaScriptBackend
             EmitStatement(writer, loop.Initializer, function, catalog, results, names, flowEnabled);
         }
         EmittedExpression? condition = loop.Condition is null ? null : EmitExpression(loop.Condition, function, catalog, results, names, flowEnabled);
-        EmittedExpression? increment = loop.Increment is null ? null : EmitExpression(loop.Increment, function, catalog, results, names, flowEnabled);
+        EmittedExpression? increment = loop.Increment is null ? null : EmitDiscardedExpression(loop.Increment, function, catalog, results, names, flowEnabled);
         bool requiresStaging = (condition?.Prelude.Count ?? 0) > 0 || (increment?.Prelude.Count ?? 0) > 0;
         if (!requiresStaging)
         {
@@ -3976,6 +3981,13 @@ public static partial class JavaScriptBackend
         {
             stack.Pop();
         }
+    }
+
+    private static EmittedExpression EmitDiscardedExpression(MirExpression expression, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled)
+    {
+        return expression is MirMutableArrayElementAssignmentExpression assignment
+            ? EmitMutableArrayElementAssignment(assignment, function, catalog, results, names, flowEnabled, discardResult: true)
+            : EmitExpression(expression, function, catalog, results, names, flowEnabled);
     }
 
     private static EmittedExpression EmitExpression(MirExpression expression, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled)
@@ -5242,10 +5254,10 @@ public static partial class JavaScriptBackend
     private static EmittedExpression EmitMutableArrayElementAccess(MirMutableArrayElementAccessExpression access, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled)
         => EmitCheckedMutableArrayOperation(access.Receiver, access.Index, null, function, catalog, results, names, flowEnabled);
 
-    private static EmittedExpression EmitMutableArrayElementAssignment(MirMutableArrayElementAssignmentExpression assignment, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled)
-        => EmitCheckedMutableArrayOperation(assignment.Receiver, assignment.Index, assignment.Value, function, catalog, results, names, flowEnabled);
+    private static EmittedExpression EmitMutableArrayElementAssignment(MirMutableArrayElementAssignmentExpression assignment, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled, bool discardResult = false)
+        => EmitCheckedMutableArrayOperation(assignment.Receiver, assignment.Index, assignment.Value, function, catalog, results, names, flowEnabled, discardResult);
 
-    private static EmittedExpression EmitCheckedMutableArrayOperation(MirExpression receiverExpression, MirExpression indexExpression, MirExpression? valueExpression, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled)
+    private static EmittedExpression EmitCheckedMutableArrayOperation(MirExpression receiverExpression, MirExpression indexExpression, MirExpression? valueExpression, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled, bool discardResult = false)
     {
         EmittedExpression receiver = EmitExpression(receiverExpression, function, catalog, results, names, flowEnabled);
         EmittedExpression index = EmitExpression(indexExpression, function, catalog, results, names, flowEnabled);
@@ -5267,18 +5279,34 @@ public static partial class JavaScriptBackend
             }
         }
 
+        string arrayTemporary = names.NextTemporary("mutable_array");
+        string indexTemporary = names.NextTemporary("array_index");
+        string boundsCheck = $"if ({indexTemporary} < 0 || {indexTemporary} >= {arrayTemporary}.length) throw new RangeError(\"Copeland array index is out of bounds.\");";
+        if (discardResult && value is not null)
+        {
+            // Stage each operand at its evaluation point, including any
+            // statements it needs to produce its value.
+            var statements = new List<EmittedLine>(receiver.Prelude)
+            {
+                new($"const {arrayTemporary} = {receiver.Value};", 0),
+            };
+            statements.AddRange(index.Prelude);
+            statements.Add(new EmittedLine($"const {indexTemporary} = {index.Value};", 0));
+            statements.Add(new EmittedLine(boundsCheck, 0));
+            statements.AddRange(value.Prelude);
+            return new EmittedExpression(statements, $"{arrayTemporary}[{indexTemporary}] = {value.Value}");
+        }
+
         var prelude = new List<EmittedLine>(receiver.Prelude);
         prelude.AddRange(index.Prelude);
         if (value is not null) prelude.AddRange(value.Prelude);
-        string arrayTemporary = names.NextTemporary("mutable_array");
-        string indexTemporary = names.NextTemporary("array_index");
         string operation = $"return {arrayTemporary}[{indexTemporary}]";
         if (value is not null)
         {
             string valueTemporary = names.NextTemporary("array_value");
             operation = $"const {valueTemporary} = {value.Value}; {arrayTemporary}[{indexTemporary}] = {valueTemporary}; return {valueTemporary}";
         }
-        string expression = $"(() => {{ const {arrayTemporary} = {receiver.Value}; const {indexTemporary} = {index.Value}; if ({indexTemporary} < 0 || {indexTemporary} >= {arrayTemporary}.length) throw new RangeError(\"Copeland array index is out of bounds.\"); {operation}; }})()";
+        string expression = $"(() => {{ const {arrayTemporary} = {receiver.Value}; const {indexTemporary} = {index.Value}; {boundsCheck} {operation}; }})()";
         return new EmittedExpression(prelude, expression);
     }
 
@@ -5820,7 +5848,7 @@ public static partial class JavaScriptBackend
                     lines.Add(new EmittedLine($"{declarationKeyword} {JavaScriptIdentifierEncoder.Encode(declaration.Local.Name)} = {initializer.Value};", 0));
                     break;
                 case MirExpressionStatement expression:
-                    EmittedExpression emitted = EmitExpression(expression.Expression, function, catalog, results, names, flowEnabled: true);
+                    EmittedExpression emitted = EmitDiscardedExpression(expression.Expression, function, catalog, results, names, flowEnabled: true);
                     lines.AddRange(emitted.Prelude);
                     lines.Add(new EmittedLine($"{emitted.Value};", 0));
                     break;
