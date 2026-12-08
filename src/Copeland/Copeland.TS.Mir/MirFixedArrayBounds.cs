@@ -15,7 +15,9 @@ public sealed class MirFixedArrayBounds
     private sealed record Proof(
         Dictionary<MirExpression, Bounds> ArrayBounds,
         HashSet<MirExpression> PrivateBooleanStorage,
-        bool RecordsRemainLocal);
+        bool RecordsRemainLocal,
+        HashSet<MirVariableDeclarationStatement> ScalarRecordLocals,
+        Dictionary<MirRecordFieldAccessExpression, MirVariableDeclarationStatement> ScalarRecordReads);
 
     private readonly Dictionary<MirFunction, Proof?> _proofs = new(ReferenceEqualityComparer.Instance);
 
@@ -30,6 +32,12 @@ public sealed class MirFixedArrayBounds
 
     public bool RecordsRemainLocal(MirFunction function)
         => GetProof(function)?.RecordsRemainLocal == true;
+
+    public bool IsScalarRecordLocal(MirFunction function, MirVariableDeclarationStatement declaration)
+        => GetProof(function)?.ScalarRecordLocals.Contains(declaration) == true;
+
+    public MirVariableDeclarationStatement? ScalarRecordOwner(MirFunction function, MirRecordFieldAccessExpression read)
+        => GetProof(function)?.ScalarRecordReads.GetValueOrDefault(read);
 
     private Bounds GetBounds(MirFunction function, MirExpression access)
         => GetProof(function)?.ArrayBounds.GetValueOrDefault(access) ?? Bounds.None;
@@ -54,6 +62,7 @@ public sealed class MirFixedArrayBounds
         public Limit? ArrayLength { get; init; }
         public MirMutableArrayConstructionExpression? BooleanAllocation { get; init; }
         public IReadOnlyDictionary<MirRecordFieldId, Range>? RecordFields { get; init; }
+        public MirVariableDeclarationStatement? ScalarRecordDeclaration { get; init; }
     }
 
     private readonly record struct Limit(Binding? Variable, int Offset);
@@ -98,6 +107,10 @@ public sealed class MirFixedArrayBounds
         private readonly HashSet<MirExpression> _exposedAllocations = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<MirMutableArrayElementAccessExpression, MirMutableArrayConstructionExpression?> _booleanReads =
             new(ReferenceEqualityComparer.Instance);
+        private readonly HashSet<MirVariableDeclarationStatement> _scalarRecords = new(ReferenceEqualityComparer.Instance);
+        private readonly HashSet<MirVariableDeclarationStatement> _exposedRecords = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<MirRecordFieldAccessExpression, MirVariableDeclarationStatement?> _recordReads =
+            new(ReferenceEqualityComparer.Instance);
         private readonly HashSet<string> _assigned = new(StringComparer.Ordinal);
         private bool _unsupported;
         private bool _recordsRemainLocal;
@@ -125,7 +138,16 @@ public sealed class MirFixedArrayBounds
                     privateStorage.Add(read);
                 }
             }
-            return new Proof(_bounds, privateStorage, _recordsRemainLocal);
+            _scalarRecords.ExceptWith(_exposedRecords);
+            var scalarReads = new Dictionary<MirRecordFieldAccessExpression, MirVariableDeclarationStatement>(ReferenceEqualityComparer.Instance);
+            foreach (var (read, owner) in _recordReads)
+            {
+                if (owner is not null && _scalarRecords.Contains(owner))
+                {
+                    scalarReads.Add(read, owner);
+                }
+            }
+            return new Proof(_bounds, privateStorage, _recordsRemainLocal, _scalarRecords, scalarReads);
         }
 
         private void VisitBlock(IReadOnlyList<MirStatement> statements, State state)
@@ -159,10 +181,18 @@ public sealed class MirFixedArrayBounds
                         RecordFields = stable && declaration.Initializer is MirRecordConstructionExpression record
                             ? record.Initializers.ToDictionary(field => field.FieldId, field => GetRange(field.Value, state))
                             : null,
+                        ScalarRecordDeclaration = stable && declaration.Initializer is MirRecordConstructionExpression scalar
+                            && scalar.Initializers.All(field => IsScalar(field.Value.Type))
+                            ? declaration
+                            : null,
                     };
                     if (binding.BooleanAllocation is { } localArray)
                     {
                         _booleanAllocations.Add(localArray);
+                    }
+                    if (binding.ScalarRecordDeclaration is { } localRecord && !_scalarRecords.Add(localRecord))
+                    {
+                        _exposedRecords.Add(localRecord);
                     }
                     Range initial = GetRange(declaration.Initializer, state);
                     state.Bindings[declaration.Local.Name] = binding;
@@ -310,9 +340,14 @@ public sealed class MirFixedArrayBounds
                 case MirLiteralExpression or MirUnitExpression:
                     break;
                 case MirVariableExpression variable:
-                    if (FindBinding(variable.Name, state)?.BooleanAllocation is { } exposed)
+                    Binding? binding = FindBinding(variable.Name, state);
+                    if (binding?.BooleanAllocation is { } exposed)
                     {
                         _exposedAllocations.Add(exposed);
+                    }
+                    if (binding?.ScalarRecordDeclaration is { } record)
+                    {
+                        _exposedRecords.Add(record);
                     }
                     break;
                 case MirUnaryExpression unary:
@@ -357,7 +392,7 @@ public sealed class MirFixedArrayBounds
                     }
                     break;
                 case MirRecordFieldAccessExpression field:
-                    VisitExpression(field.Receiver, state);
+                    VisitRecordField(field, state);
                     break;
                 case MirMutableArrayLengthExpression length:
                     VisitArrayReceiver(length.Receiver, state);
@@ -387,6 +422,25 @@ public sealed class MirFixedArrayBounds
                     _unsupported = true;
                     break;
             }
+        }
+
+        private void VisitRecordField(MirRecordFieldAccessExpression field, State state)
+        {
+            // A field read observes the initialized value without exposing its record.
+            MirVariableDeclarationStatement? owner = field.Receiver is MirVariableExpression local
+                ? FindBinding(local.Name, state)?.ScalarRecordDeclaration
+                : null;
+            if (owner is null)
+            {
+                VisitExpression(field.Receiver, state);
+            }
+            if (_recordReads.TryGetValue(field, out MirVariableDeclarationStatement? previous) && !ReferenceEquals(previous, owner))
+            {
+                if (previous is not null) _exposedRecords.Add(previous);
+                if (owner is not null) _exposedRecords.Add(owner);
+                owner = null;
+            }
+            _recordReads[field] = owner;
         }
 
         private Binding? VisitAccess(MirExpression operation, MirExpression receiver, MirExpression index, State state)

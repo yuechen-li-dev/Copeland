@@ -71,6 +71,8 @@ public static partial class CSharpBackend
         public bool AutoAttachNpm { get; } = autoAttachNpm;
         public Dictionary<string, string> AsyncBindings { get; } = new(StringComparer.Ordinal);
         public MirFixedArrayBounds FixedArrayBounds { get; } = new();
+        public Dictionary<MirVariableDeclarationStatement, Dictionary<MirRecordFieldId, string>> RecordScalars { get; } =
+            new(ReferenceEqualityComparer.Instance);
         public BufferedStringAppends? StringAppends { get; set; }
         public int TryIndex { get; set; }
     }
@@ -83,6 +85,7 @@ public static partial class CSharpBackend
     private static readonly AsyncLocal<bool> UsesTensorMatMul = new();
     private static readonly AsyncLocal<bool> UsesWebSleep = new();
     private static readonly AsyncLocal<bool> UsesIntegerRuntime = new();
+    private static readonly AsyncLocal<bool> UsesConstantRemainder = new();
 
     /// <summary>The module class name used when no host-specific name is requested.</summary>
     public const string DefaultModuleClassName = "CopelandModule";
@@ -225,6 +228,8 @@ public static partial class CSharpBackend
         UsesWebSleep.Value = false;
         bool previousIntegerRuntime = UsesIntegerRuntime.Value;
         UsesIntegerRuntime.Value = false;
+        bool previousConstantRemainder = UsesConstantRemainder.Value;
+        UsesConstantRemainder.Value = false;
         try
         {
             var enumNames = program.Enums.Select(@enum => @enum.Name).ToHashSet(StringComparer.Ordinal);
@@ -345,6 +350,7 @@ public static partial class CSharpBackend
             if (UsesNativeStrings.Value) NativeStringRuntime.Emit(writer);
             if (UsesTensorMatMul.Value) TensorMatMulRuntime.Emit(writer);
             if (UsesIntegerRuntime.Value) IntegerRuntime.Emit(writer);
+            if (UsesConstantRemainder.Value) IntegerRuntime.EmitConstantRemainder(writer);
             writer.Unindent(); writer.WriteLine("}");
             if (usesWebSleep && !usesAsync) EmitAsyncRuntime(writer);
             if (usesWebSleep && !needsUnit) EmitUnit(writer);
@@ -371,6 +377,7 @@ public static partial class CSharpBackend
             UsesTensorMatMul.Value = previousTensorMatMul;
             UsesWebSleep.Value = previousWebSleep;
             UsesIntegerRuntime.Value = previousIntegerRuntime;
+            UsesConstantRemainder.Value = previousConstantRemainder;
         }
     }
 
@@ -1961,6 +1968,10 @@ public static partial class CSharpBackend
     {
         switch (statement)
         {
+            case MirVariableDeclarationStatement { Initializer: MirRecordConstructionExpression record } declaration
+                when CurrentEmissionState.Value is { } state && state.FixedArrayBounds.IsScalarRecordLocal(function, declaration):
+                state.RecordScalars[declaration] = EmitRecordInitializers(writer, record, function, enumNames, ref tempIndex, diagnostics);
+                break;
             case MirVariableDeclarationStatement declaration:
                 writer.WriteLine($"{MapValueStorageType(declaration.Local.Type)} {CSharpNameMangler.Mangle(declaration.Local.Name)} = {EmitExpression(writer, declaration.Initializer, function, enumNames, ref tempIndex, diagnostics)};"); break;
             case MirResourceUsingDeclarationStatement declaration:
@@ -2285,6 +2296,13 @@ public static partial class CSharpBackend
             return $"checked({expression})";
         }
         if (binary.Type.Identifier != "int") return expression;
+        if (binary.Operator == "%" && binary.Right is MirLiteralExpression { Value: int divisor }
+            && divisor > 1 && !int.IsPow2(divisor))
+        {
+            UsesConstantRemainder.Value = true;
+            string owner = flow ? ModuleClassName + "." : string.Empty;
+            return $"{owner}__cope_int_ConstantRemainder({left}, {right})";
+        }
         if (binary.Operator is "/" or "%")
         {
             if (MirIntegerArithmetic.HasSafeConstantDivisor(binary))
@@ -2869,6 +2887,20 @@ public static partial class CSharpBackend
         List<CSharpDiagnostic> diagnostics)
     {
         MirRecordDefinition record = GetRecordDefinition(construction.RecordTypeId);
+        Dictionary<MirRecordFieldId, string> valuesByField = EmitRecordInitializers(
+            writer, construction, function, enumNames, ref tempIndex, diagnostics);
+        string arguments = string.Join(", ", record.Fields.Select(field => valuesByField[field.Id]));
+        return $"new {RecordTypeName(record.Id)}({arguments})";
+    }
+
+    private static Dictionary<MirRecordFieldId, string> EmitRecordInitializers(
+        CSharpTextWriter writer,
+        MirRecordConstructionExpression construction,
+        MirFunction function,
+        IReadOnlySet<string> enumNames,
+        ref int tempIndex,
+        List<CSharpDiagnostic> diagnostics)
+    {
         var valuesByField = new Dictionary<MirRecordFieldId, string>();
 
         foreach (var initializer in construction.Initializers)
@@ -2879,8 +2911,7 @@ public static partial class CSharpBackend
             valuesByField.Add(initializer.FieldId, temporary);
         }
 
-        string arguments = string.Join(", ", record.Fields.Select(field => valuesByField[field.Id]));
-        return $"new {RecordTypeName(record.Id)}({arguments})";
+        return valuesByField;
     }
 
     private static string EmitRecordFieldAccess(
@@ -2891,6 +2922,12 @@ public static partial class CSharpBackend
         ref int tempIndex,
         List<CSharpDiagnostic> diagnostics)
     {
+        if (CurrentEmissionState.Value is { } state
+            && state.FixedArrayBounds.ScalarRecordOwner(function, access) is { } owner
+            && state.RecordScalars.TryGetValue(owner, out var fields))
+        {
+            return fields[access.FieldId];
+        }
         string receiver = EmitExpression(writer, access.Receiver, function, enumNames, ref tempIndex, diagnostics);
         return $"({receiver}).{RecordFieldName(access.FieldId)}";
     }
