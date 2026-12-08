@@ -58,3 +58,25 @@ M0 fixed-length mutable storage supports Copeland's existing `int`,
 values. Strings, records, and enums require a future initializer-taking
 constructor rather than hidden host defaults. Narrow numeric and byte types are
 not yet part of the language and are not simulated.
+
+## Dense integer matrix multiplication
+
+`Tensor.MatMul(left, right, rows, inner, columns)` contracts a row-major
+`rows × inner` matrix with a row-major `inner × columns` matrix. Each operand
+can be an `int[]` or a fixed `MutableArray<int>`. The result is a fresh,
+row-major `int[]` with `rows × columns` elements.
+
+```ts
+const product: int[] = Tensor.MatMul([1, 2, 3, 4, 5, 6], [7, 8, 9, 10, 11, 12], 2, 3, 2);
+const embedded: int[] = static Tensor.MatMul([1, 2], [3, 4], 1, 2, 1);
+```
+
+Dimensions are nonnegative and the two input lengths must match their shapes
+exactly. Copeland reports violations it can prove from literals during binding
+and guards dynamic shapes before running the contraction. A zero inner extent
+produces a zero-filled result. Products and sums use wrapping `int` arithmetic.
+Explicit `static` uses the ordinary compile-time evaluation budget.
+
+Both backends transpose the right operand to read contiguous values in the
+dot products. The .NET backend uses hardware SIMD where available, with scalar
+code for any remainder and for platforms without acceleration.

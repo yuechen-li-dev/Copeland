@@ -79,6 +79,7 @@ public static partial class CSharpBackend
     private static readonly AsyncLocal<string?> CurrentSourcePath = new();
     private static readonly AsyncLocal<CSharpEmissionOptions?> CurrentOptions = new();
     private static readonly AsyncLocal<bool> UsesNativeStrings = new();
+    private static readonly AsyncLocal<bool> UsesTensorMatMul = new();
     private static readonly AsyncLocal<bool> UsesWebSleep = new();
     private static readonly AsyncLocal<bool> UsesIntegerRuntime = new();
 
@@ -217,6 +218,8 @@ public static partial class CSharpBackend
         CurrentTables.Value = program.Tables.ToDictionary(table => table.Id);
         bool previousNativeStrings = UsesNativeStrings.Value;
         UsesNativeStrings.Value = false;
+        bool previousTensorMatMul = UsesTensorMatMul.Value;
+        UsesTensorMatMul.Value = false;
         bool previousWebSleep = UsesWebSleep.Value;
         UsesWebSleep.Value = false;
         bool previousIntegerRuntime = UsesIntegerRuntime.Value;
@@ -339,6 +342,7 @@ public static partial class CSharpBackend
             bool usesWebSleep = UsesWebSleep.Value;
             if (usesWebSleep) EmitWebSleep(writer);
             if (UsesNativeStrings.Value) NativeStringRuntime.Emit(writer);
+            if (UsesTensorMatMul.Value) TensorMatMulRuntime.Emit(writer);
             if (UsesIntegerRuntime.Value) IntegerRuntime.Emit(writer);
             writer.Unindent(); writer.WriteLine("}");
             if (usesWebSleep && !usesAsync) EmitAsyncRuntime(writer);
@@ -363,6 +367,7 @@ public static partial class CSharpBackend
             CurrentOptions.Value = previousOptions;
             CurrentNugetProjection.Value = previousProjection;
             UsesNativeStrings.Value = previousNativeStrings;
+            UsesTensorMatMul.Value = previousTensorMatMul;
             UsesWebSleep.Value = previousWebSleep;
             UsesIntegerRuntime.Value = previousIntegerRuntime;
         }
@@ -2313,7 +2318,14 @@ public static partial class CSharpBackend
     private static string? NativeCallName(MirCallExpression call)
     {
         if (call.NativeOperation is null) return null;
-        UsesNativeStrings.Value = true;
+        if (call.NativeOperation == MirNativeOperation.TensorMatMul)
+        {
+            UsesTensorMatMul.Value = true;
+        }
+        else
+        {
+            UsesNativeStrings.Value = true;
+        }
         if (call.NativeOperation == MirNativeOperation.MutableListCreate && call.Type is MirMutableArrayType list)
         {
             return $"__cope_native_MutableListCreate<{MapType(list.ElementType)}>";

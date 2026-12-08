@@ -8703,6 +8703,15 @@ public static partial class Binder
                 return BindClrMethodCall(c, staticType!, receiver: null, staticMember.NameToken);
             }
 
+            if (c.Target is MemberAccessExpressionSyntax
+                { Target: NameExpressionSyntax { IdentifierToken.Text: "Tensor" }, NameToken.Text: "MatMul" } matMul
+                && !_scope.TryLookup("Tensor", out _)
+                && !_classTypes.ContainsKey("Tensor")
+                && !_enumTypes.ContainsKey("Tensor"))
+            {
+                return BindTensorMatMul(c, matMul);
+            }
+
             if (_projectTypes == CopelandProjectTypeSet.ReactComponents
                 && c.Target is MemberAccessExpressionSyntax reactMember
                 && (reactMember.Target is not NameExpressionSyntax reactTarget

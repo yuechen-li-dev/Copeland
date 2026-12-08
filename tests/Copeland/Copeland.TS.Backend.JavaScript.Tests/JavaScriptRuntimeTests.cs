@@ -10,6 +10,45 @@ namespace Copeland.TS.Backend.JavaScript.Tests;
 public sealed class JavaScriptRuntimeTests
 {
     [Fact]
+    public async Task TensorMatMul_preserves_wrapping_shape_guards_and_argument_order()
+    {
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir("""
+            function dimension(log: MutableArray<int>, digit: int, value: int): int {
+                log[0] = log[0] * 10 + digit;
+                return value;
+            }
+            function run(left: MutableArray<int>, right: int[], rows: int, inner: int, columns: int): int[] {
+                return Tensor.MatMul(left, right, rows, inner, columns);
+            }
+            function ordered(log: MutableArray<int>): int[] {
+                return Tensor.MatMul([3], [7],
+                    dimension(log, 1, 1), dimension(log, 2, 1), dimension(log, 3, 1));
+            }
+            """);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        ProcessResult result = await RunNodeAsync(emitted.SourceText + """
+
+            const left = [2147483647, 2, 3, 4, 5, 6];
+            const right = [7, 8, 9, 10, 11, 12];
+            console.log(run(left, right, 2, 3, 2).join(","));
+            console.log(left.join(","), right.join(","));
+            const log = [0];
+            console.log(ordered(log)[0], log[0]);
+            console.log(run([], [], 1, 0, 3).join(","));
+            console.log(run([], [], 2147483647, 0, 0).length);
+            for (const shape of [[65536, 0, 65536], [-1, 0, 0], [1, 1, 1]]) {
+                try { run([], [], ...shape); }
+                catch (error) { console.log(error instanceof RangeError); }
+            }
+            """);
+        Assert.Equal("-2147483604,48,139,154\n2147483647,2,3,4,5,6 7,8,9,10,11,12\n21 123\n0,0,0\n0\ntrue\ntrue\ntrue\n",
+            result.StdOut);
+    }
+
+    [Fact]
     public async Task Production_proves_fixed_array_indices_in_counted_and_descending_loops()
     {
         CopelandCompilation compilation = CopelandCompiler.CompileToMir("""

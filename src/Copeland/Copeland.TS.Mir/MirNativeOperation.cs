@@ -17,6 +17,7 @@ public enum MirNativeOperation
     WebLog,
     WebSleep,
     WebRandomUuid,
+    TensorMatMul,
 }
 
 public static class MirNativeOperations
@@ -45,11 +46,23 @@ public static class MirNativeOperations
         };
     }
 
+    private static bool IsIntTensorStorage(MirType type)
+        => type is MirArrayType { ElementType.Identifier: "int" }
+            or MirMutableArrayType { IsGrowable: false, ElementType.Identifier: "int" };
+
     public static bool IsValid(MirCallExpression call)
     {
         if (call.NativeOperation is not MirNativeOperation operation || !Enum.IsDefined(operation))
         {
             return false;
+        }
+        if (operation == MirNativeOperation.TensorMatMul)
+        {
+            return call.Type is MirArrayType { ElementType.Identifier: "int" }
+                && call.Arguments.Count == 5
+                && IsIntTensorStorage(call.Arguments[0].Type)
+                && IsIntTensorStorage(call.Arguments[1].Type)
+                && call.Arguments.Skip(2).All(argument => argument.Type.Identifier == "int");
         }
         if (operation == MirNativeOperation.MutableArrayFilled)
         {

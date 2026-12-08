@@ -52,6 +52,7 @@ public static partial class JavaScriptBackend
     private static readonly AsyncLocal<Stack<EmittedExpression?>?> ContinueIncrements = new();
     private static readonly AsyncLocal<bool> ModuleFactoryEmission = new();
     private static readonly AsyncLocal<bool> UsesNativeStrings = new();
+    private static readonly AsyncLocal<bool> UsesTensorMatMul = new();
     private static readonly AsyncLocal<bool> UsesIntegerRuntime = new();
 
     public static string GetEnumFactoryName(string enumName, string caseName)
@@ -189,6 +190,8 @@ public static partial class JavaScriptBackend
             || program.NpmImports.Any(import => import.IsFallible);
         bool previousNativeStrings = UsesNativeStrings.Value;
         UsesNativeStrings.Value = false;
+        bool previousTensorMatMul = UsesTensorMatMul.Value;
+        UsesTensorMatMul.Value = false;
         bool previousIntegerRuntime = UsesIntegerRuntime.Value;
         UsesIntegerRuntime.Value = false;
         bool previousModuleFactoryEmission = ModuleFactoryEmission.Value;
@@ -342,6 +345,7 @@ public static partial class JavaScriptBackend
                 """);
         }
         if (UsesNativeStrings.Value) NativeStringRuntime.Emit(writer);
+        if (UsesTensorMatMul.Value) TensorMatMulRuntime.Emit(writer);
         if (UsesIntegerRuntime.Value) IntegerRuntime.Emit(writer);
         if (!usesValueRuntime && names.UsesBoundaryPanic)
         {
@@ -380,6 +384,7 @@ public static partial class JavaScriptBackend
         {
             ModuleFactoryEmission.Value = previousModuleFactoryEmission;
             UsesNativeStrings.Value = previousNativeStrings;
+            UsesTensorMatMul.Value = previousTensorMatMul;
             UsesIntegerRuntime.Value = previousIntegerRuntime;
         }
     }
@@ -5128,7 +5133,14 @@ public static partial class JavaScriptBackend
     private static string? NativeCallName(MirCallExpression call)
     {
         if (call.NativeOperation is null) return null;
-        UsesNativeStrings.Value = true;
+        if (call.NativeOperation == MirNativeOperation.TensorMatMul)
+        {
+            UsesTensorMatMul.Value = true;
+        }
+        else
+        {
+            UsesNativeStrings.Value = true;
+        }
         return "__cope_native_" + call.NativeOperation.Value;
     }
 

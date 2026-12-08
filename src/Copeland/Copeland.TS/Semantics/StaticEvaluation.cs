@@ -1,5 +1,6 @@
 using System.Globalization;
 using Copeland.TS.Diagnostics;
+using Copeland.TS.Mir;
 using Copeland.TS.Semantics.Bound;
 using Copeland.TS.Syntax;
 
@@ -751,6 +752,10 @@ internal sealed class StaticEvaluator
 
     private StaticValue EvaluateCall(BoundCallExpression call, StaticEnvironment callingEnvironment)
     {
+        if (call.Function.NativeOperation == MirNativeOperation.TensorMatMul)
+        {
+            return EvaluateTensorMatMul(call, callingEnvironment);
+        }
         if (!_summaries.TryGetValue(call.Function, out FunctionEffectSummary? summary))
         {
             throw StaticEvaluationException.Ineligible(
@@ -1002,6 +1007,51 @@ internal sealed class StaticEvaluator
             throw StaticEvaluationException.Failure("Immutable array index was out of bounds during static evaluation.");
         }
         return array.Elements[index];
+    }
+
+    private StaticValue EvaluateTensorMatMul(BoundCallExpression call, StaticEnvironment environment)
+    {
+        static IReadOnlyList<StaticValue> GetElements(StaticValue value) => value switch
+        {
+            StaticArrayValue array => array.Elements,
+            StaticMutableArrayValue array => array.Elements,
+            _ => throw StaticEvaluationException.Failure("Tensor.MatMul requires fixed int arrays."),
+        };
+
+        StaticValue[] arguments = call.Arguments.Select(argument => EvaluateExpression(argument, environment)).ToArray();
+        IReadOnlyList<StaticValue> left = GetElements(arguments[0]);
+        IReadOnlyList<StaticValue> right = GetElements(arguments[1]);
+        int rows = AsInt(arguments[2]);
+        int inner = AsInt(arguments[3]);
+        int columns = AsInt(arguments[4]);
+        long length = (long)rows * columns;
+        if (rows < 0 || inner < 0 || columns < 0 || length > int.MaxValue
+            || left.Count != (long)rows * inner || right.Count != (long)inner * columns)
+        {
+            throw StaticEvaluationException.Failure("Tensor.MatMul received invalid dimensions or storage lengths.");
+        }
+        if (length > _limits.MaximumArrayLength)
+        {
+            throw StaticEvaluationException.Budget(
+                $"Tensor.MatMul result exceeds the M1 array limit of {_limits.MaximumArrayLength}.");
+        }
+
+        AllocateValues((int)length);
+        var result = new StaticValue[(int)length];
+        for (int output = 0; output < result.Length; output++)
+        {
+            Step();
+            int row = output / columns;
+            int column = output % columns;
+            int sum = 0;
+            for (int k = 0; k < inner; k++)
+            {
+                Step();
+                sum = unchecked(sum + AsInt(left[row * inner + k]) * AsInt(right[k * columns + column]));
+            }
+            result[output] = Allocate(new StaticPrimitiveValue(sum, PrimitiveTypeSymbol.Int));
+        }
+        return Allocate(new StaticArrayValue(result, (ArrayTypeSymbol)call.Type));
     }
 
     private StaticValue EvaluateMutableArrayConstruction(
