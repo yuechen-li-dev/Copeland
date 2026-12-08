@@ -203,6 +203,7 @@ public static partial class CSharpBackend
         {
             return new CSharpCompilation(string.Empty, diagnostics);
         }
+        program = MirDirectCaptureLowering.Apply(program);
         var writer = new CSharpTextWriter();
         string? previousSourcePath = CurrentSourcePath.Value;
         CurrentSourcePath.Value = program.CSharpSourcePath;
@@ -2265,6 +2266,10 @@ public static partial class CSharpBackend
         if (binary.Type.Identifier != "int") return expression;
         if (binary.Operator is "/" or "%")
         {
+            if (MirIntegerArithmetic.HasSafeConstantDivisor(binary))
+            {
+                return expression;
+            }
             UsesIntegerRuntime.Value = true;
             string operation = binary.Operator == "/" ? "Divide" : "Remainder";
             string owner = flow ? ModuleClassName + "." : string.Empty;
@@ -2517,6 +2522,10 @@ public static partial class CSharpBackend
         ref int tempIndex,
         List<CSharpDiagnostic> diagnostics)
     {
+        if (MirIntegerArithmetic.LowerExactTruncation(conversion) is { } integer)
+        {
+            return EmitExpression(writer, integer, function, enumNames, ref tempIndex, diagnostics);
+        }
         string operand = EmitExpression(writer, conversion.Operand, function, enumNames, ref tempIndex, diagnostics);
         return conversion.Kind switch
         {

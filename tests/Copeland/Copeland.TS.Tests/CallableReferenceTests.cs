@@ -59,6 +59,28 @@ public sealed class CallableReferenceTests
     }
 
     [Fact]
+    public void Direct_capture_lowering_preserves_boundaries_and_validates_the_rewritten_mir()
+    {
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir("""
+            type Operation = (value: int) => int;
+            function make(base: int): Operation { return capture { base } (value: int) => base + value; }
+            function run(base: int): int {
+                const operation = make(base);
+                return operation(3);
+            }
+            """);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        MirProgram original = compilation.MirCompilation!.Program!;
+
+        MirProgram lowered = MirDirectCaptureLowering.Apply(original);
+        Assert.Empty(MirValidator.Validate(lowered));
+        MirFunction run = Assert.Single(lowered.Functions, function => function.Name == "run");
+        Assert.IsType<MirCallExpression>(Assert.IsType<MirReturnStatement>(run.Body[^1]).Expression);
+        Assert.DoesNotContain(run.Locals, local => local.Type is MirCallableType);
+        Assert.Same(original, MirDirectCaptureLowering.Apply(original, new HashSet<string> { "make" }));
+    }
+
+    [Fact]
     public void Named_and_closed_generic_function_values_lower_to_distinct_reference_and_invoke_nodes()
     {
         const string source = """

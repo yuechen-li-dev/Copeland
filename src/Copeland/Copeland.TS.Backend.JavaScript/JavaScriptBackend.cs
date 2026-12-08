@@ -163,6 +163,10 @@ public static partial class JavaScriptBackend
         {
             return new JavaScriptCompilation(null, diagnostics);
         }
+        if (effectiveOptions.Profile == JavaScriptEmissionProfile.Production)
+        {
+            program = MirDirectCaptureLowering.Apply(program, effectiveOptions.BoundaryFunctionNames);
+        }
         EnumCatalog catalog = ValidateProgram(program, diagnostics);
         if (diagnostics.Count > 0)
         {
@@ -4468,6 +4472,10 @@ public static partial class JavaScriptBackend
         GeneratedNames names,
         bool flowEnabled)
     {
+        if (IsProduction(names) && MirIntegerArithmetic.LowerExactTruncation(conversion) is { } integer)
+        {
+            return EmitExpression(integer, function, catalog, results, names, flowEnabled);
+        }
         EmittedExpression operand = EmitExpression(conversion.Operand, function, catalog, results, names, flowEnabled);
         string value = conversion.Kind switch
         {
@@ -5041,7 +5049,7 @@ public static partial class JavaScriptBackend
         return CombineOrdered(
             [left, right],
             names,
-            values => BinaryText(binary, values[0], values[1]));
+            values => BinaryText(binary, values[0], values[1], IsProduction(names)));
     }
 
     private static EmittedExpression EmitLogicalBinary(
@@ -5099,13 +5107,17 @@ public static partial class JavaScriptBackend
             : expression;
     }
 
-    private static string BinaryText(MirBinaryExpression binary, string left, string right)
+    private static string BinaryText(MirBinaryExpression binary, string left, string right, bool production = false)
     {
         string expression = $"({left} {MapBinaryOperator(binary.Operator)} {right})";
         if (binary.Type.Identifier != "int") return expression;
         if (binary.Operator == "*") return $"Math.imul({left}, {right})";
         if (binary.Operator is "/" or "%")
         {
+            if (production && MirIntegerArithmetic.HasSafeConstantDivisor(binary))
+            {
+                return $"({expression} | 0)";
+            }
             UsesIntegerRuntime.Value = true;
             string operation = binary.Operator == "/" ? "Divide" : "Remainder";
             return $"__cope_int_{operation}({left}, {right})";
@@ -5423,19 +5435,17 @@ public static partial class JavaScriptBackend
         MirRecordDefinition record = catalog.GetRecord(access.RecordTypeId);
         MirRecordFieldDefinition field = record.Fields.Single(candidate => candidate.Id == access.FieldId);
         EmittedExpression receiver = EmitExpression(access.Receiver, function, catalog, results, names, flowEnabled);
+        if (IsProduction(names))
+        {
+            return new EmittedExpression(receiver.Prelude, $"({receiver.Value}).{ProductionRecordFieldName(record, field)}");
+        }
         var temporary = names.NextTemporary("record_receiver");
         var prelude = new List<EmittedLine>(receiver.Prelude)
         {
             new($"const {temporary} = {receiver.Value};", 0),
         };
-        if (!IsProduction(names))
-        {
-            prelude.Add(new EmittedLine($"{names.RecordValidator(record)}({temporary});", 0));
-        }
-        string fieldAccess = IsProduction(names)
-            ? $"{temporary}.{ProductionRecordFieldName(record, field)}"
-            : $"{temporary}[{names.RecordFieldSlot(field)}]";
-        return new EmittedExpression(prelude, fieldAccess);
+        prelude.Add(new EmittedLine($"{names.RecordValidator(record)}({temporary});", 0));
+        return new EmittedExpression(prelude, $"{temporary}[{names.RecordFieldSlot(field)}]");
     }
 
     private static EmittedExpression EmitTableColumnAccess(

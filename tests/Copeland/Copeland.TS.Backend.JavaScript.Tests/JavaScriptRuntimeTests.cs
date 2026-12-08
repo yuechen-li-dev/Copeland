@@ -10,6 +10,72 @@ namespace Copeland.TS.Backend.JavaScript.Tests;
 public sealed class JavaScriptRuntimeTests
 {
     [Fact]
+    public async Task Production_direct_capture_evaluates_all_factory_arguments_and_preserves_escaping_values()
+    {
+        const string source = """
+            type Operation = (value: int) => int;
+
+            function mark(log: MutableArray<int>, digit: int, value: int): int {
+                log[0] = log[0] * 10 + digit;
+                return value;
+            }
+            function make(left: int, unused: int, right: int): Operation {
+                return capture { right, left } (value: int) => left * 100 + right * 10 + value;
+            }
+            function run(log: MutableArray<int>): int {
+                let left: int = 2;
+                const operation = make(mark(log, 1, left), mark(log, 2, 0), mark(log, 3, 4));
+                left = 9;
+                return operation(mark(log, 4, 5));
+            }
+            function escape(): Operation {
+                const exposed = make(3, 0, 7);
+                return exposed;
+            }
+            function useEscaped(): int { return escape()(8); }
+            """;
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir(source);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        Assert.DoesNotContain("const operation = make(", emitted.SourceText, StringComparison.Ordinal);
+        Assert.Contains("const exposed = make(", emitted.SourceText, StringComparison.Ordinal);
+
+        ProcessResult result = await RunNodeAsync(emitted.SourceText + """
+
+            const log = [0];
+            console.log(run(log), log[0], useEscaped());
+            """);
+        Assert.Equal("245 1234 378\n", result.StdOut);
+    }
+
+    [Fact]
+    public async Task Production_exact_integer_arithmetic_keeps_signed_truncation_and_unproven_traps()
+    {
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir("""
+            function half(value: int): int { return Int.Truncate(Float.From(value) / 2.0); }
+            function modSeven(value: int): int { return value % 7; }
+            function overflow(value: int): int { return Int.Truncate(Float.From(value) / -1.0); }
+            function divide(value: int, divisor: int): int { return value / divisor; }
+            """);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        Assert.Contains("(value / 2)", emitted.SourceText, StringComparison.Ordinal);
+        Assert.Contains("(value % 7)", emitted.SourceText, StringComparison.Ordinal);
+
+        ProcessResult result = await RunNodeAsync(emitted.SourceText + """
+
+            console.log(half(-2147483648), half(-7), half(2147483647), modSeven(-12));
+            try { overflow(-2147483648); } catch (error) { console.log(error instanceof RangeError); }
+            try { divide(1, 0); } catch (error) { console.log(error.message); }
+            """);
+        Assert.Equal("-1073741824 -3 1073741823 -5\ntrue\nInteger division by zero.\n", result.StdOut);
+    }
+
+    [Fact]
     public async Task Production_array_checks_preserve_operand_order_and_assignment_value()
     {
         var compilation = CopelandCompiler.CompileToMir("""
