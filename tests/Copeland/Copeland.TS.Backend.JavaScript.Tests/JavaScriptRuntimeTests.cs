@@ -10,6 +10,168 @@ namespace Copeland.TS.Backend.JavaScript.Tests;
 public sealed class JavaScriptRuntimeTests
 {
     [Fact]
+    public async Task Production_proves_filled_array_slots_and_reuses_a_dominating_check()
+    {
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir("""
+            record Key { index: int; }
+
+            function ring(count: int): int {
+                const values = MutableArray<int>(8, 7);
+                let digest: int = 0;
+                for (let index: int = 0; index < count; index = index + 1) {
+                    const slot: int = index % 8;
+                    digest = digest + values[slot];
+                    values[slot] = 9;
+                }
+                return digest;
+            }
+
+            function checkedWrite(raw: int): int {
+                const key: Key = { index: raw % 8 };
+                const small = MutableArray<int>(8, 0);
+                const large = MutableArray<int>(10, 0);
+                small[key.index] = 4;
+                large[key.index] = 7;
+                return small[key.index] + large[key.index];
+            }
+
+            function conditional(raw: int, skip: boolean): int {
+                const small = MutableArray<int>(2);
+                const large = MutableArray<int>(3);
+                if (skip || small[raw] == 0) {
+                    return large[raw];
+                }
+                return 1;
+            }
+            """);
+
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        string source = Assert.IsType<string>(emitted.SourceText);
+        string ring = source[source.IndexOf("function ring(", StringComparison.Ordinal)
+            ..source.IndexOf("function checkedWrite(", StringComparison.Ordinal)];
+        Assert.Contains("(values)[slot]", ring, StringComparison.Ordinal);
+        Assert.DoesNotMatch(@"__cope_\w+_(?:get|idx)_", ring);
+        string guarded = source[source.IndexOf("function checkedWrite(", StringComparison.Ordinal)
+            ..source.IndexOf("function conditional(", StringComparison.Ordinal)];
+        Assert.Matches(@"small\[__cope_\w+_nonnegative_idx_\d+\(", guarded);
+        Assert.Contains("(large)[(key).$f0] = 7", guarded, StringComparison.Ordinal);
+        ProcessResult result = await RunNodeAsync(source + """
+
+            console.log(ring(9), checkedWrite(13), checkedWrite(-8), conditional(2, true));
+            try { checkedWrite(-1); } catch (error) { console.log(error instanceof RangeError); }
+            try { conditional(3, true); } catch (error) { console.log(error instanceof RangeError); }
+            """);
+        Assert.Equal("65 11 11 0\ntrue\ntrue\n", result.StdOut);
+    }
+
+    [Fact]
+    public async Task Production_preserves_boolean_values_and_negative_checks_with_private_byte_storage()
+    {
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir("""
+            function flags(limit: int, start: int, step: int): boolean {
+                const values = MutableArray<boolean>(limit + 1);
+                for (let index: int = start; index <= limit; index = index + step) {
+                    values[index] = true;
+                }
+                return values[0];
+            }
+
+            function snapshot(): boolean[] {
+                const values = MutableArray<boolean>(2);
+                values[1] = true;
+                return values.freeze();
+            }
+            """);
+
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        string source = Assert.IsType<string>(emitted.SourceText);
+        Assert.Contains("new globalThis.Uint8Array(length)", source, StringComparison.Ordinal);
+        Assert.Matches(@"values\[__cope_\w+_nonnegative_idx_\d+\(index\)\]", source);
+        ProcessResult result = await RunNodeAsync(source + """
+
+            console.log(flags(2, 0, 2), typeof flags(2, 0, 2), flags(2, 1, 2));
+            const data = snapshot();
+            console.log(Array.isArray(data), data[0], data[1], Object.isFrozen(data));
+            try { flags(2, 1, 2147483647); } catch (error) { console.log(error instanceof RangeError); }
+            """);
+        Assert.Equal("true boolean false\ntrue false true true\ntrue\n", result.StdOut);
+    }
+
+    [Fact]
+    public async Task Production_uses_plain_records_only_inside_functions_where_they_stay_local()
+    {
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir("""
+            record Cell { value: int; }
+
+            function local(value: int): int {
+                const buffer = MutableArray<Cell>(1, { value: value });
+                return buffer[0].value;
+            }
+
+            function store(value: int, output: MutableArray<Cell>): int {
+                const buffer = MutableArray<Cell>(1, { value: value });
+                output[0] = buffer[0];
+                return value;
+            }
+
+            function returned(value: int): Cell {
+                const buffer = MutableArray<Cell>(1, { value: value });
+                return buffer[0];
+            }
+            """);
+
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        string source = Assert.IsType<string>(emitted.SourceText);
+        string local = source[source.IndexOf("function local(", StringComparison.Ordinal)
+            ..source.IndexOf("function store(", StringComparison.Ordinal)];
+        Assert.Contains("({ $f0: value })", local, StringComparison.Ordinal);
+        Assert.DoesNotContain("record_make", local, StringComparison.Ordinal);
+
+        ProcessResult result = await RunNodeAsync(source + """
+
+            const output = [null];
+            console.log(local(7), store(11, output), output[0].$f0);
+            console.log(Object.getOwnPropertySymbols(output[0]).length, Object.getOwnPropertySymbols(returned(13)).length);
+            """);
+        Assert.Equal("7 11 11\n1 1\n", result.StdOut);
+    }
+
+    [Fact]
+    public async Task Production_constant_arithmetic_preserves_wrapping_and_canonical_zero()
+    {
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir("""
+            function residue(value: int): int { return value % 65521; }
+            function narrowProduct(value: int): int { return value * 4194304; }
+            function wideProduct(value: int): int { return value * 4194305; }
+            """);
+
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        Assert.Contains("((value % 65521) || 0)", emitted.SourceText, StringComparison.Ordinal);
+        Assert.Contains("((value * 4194304) | 0)", emitted.SourceText, StringComparison.Ordinal);
+        Assert.Contains("Math.imul(value, 4194305)", emitted.SourceText, StringComparison.Ordinal);
+        ProcessResult result = await RunNodeAsync(emitted.SourceText + """
+
+            console.log(Object.is(residue(-65521), 0), residue(-65522), residue(65522), residue(-2147483648));
+            const extreme = 2147483647;
+            console.log(narrowProduct(extreme) === Math.imul(extreme, 4194304),
+                wideProduct(extreme) === Math.imul(extreme, 4194305), Object.is(narrowProduct(-2147483648), 0));
+            """);
+        Assert.Equal("true -1 1 -32873\ntrue true true\n", result.StdOut);
+    }
+
+    [Fact]
     public async Task TensorMatMul_preserves_wrapping_shape_guards_and_argument_order()
     {
         CopelandCompilation compilation = CopelandCompiler.CompileToMir("""

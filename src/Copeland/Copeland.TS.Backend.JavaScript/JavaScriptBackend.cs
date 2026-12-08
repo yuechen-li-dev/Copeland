@@ -5116,11 +5116,24 @@ public static partial class JavaScriptBackend
     {
         string expression = $"({left} {MapBinaryOperator(binary.Operator)} {right})";
         if (binary.Type.Identifier != "int") return expression;
-        if (binary.Operator == "*") return $"Math.imul({left}, {right})";
+        if (binary.Operator == "*")
+        {
+            // A signed int times a literal of magnitude at most 2^22 is exact in binary64 before wrapping.
+            if (production && (IsExactIntegerFactor(binary.Left) || IsExactIntegerFactor(binary.Right)))
+            {
+                return $"({expression} | 0)";
+            }
+            return $"Math.imul({left}, {right})";
+        }
         if (binary.Operator is "/" or "%")
         {
             if (production && MirIntegerArithmetic.HasSafeConstantDivisor(binary))
             {
+                if (binary.Operator == "%")
+                {
+                    // The remainder is already an int. Only JavaScript's negative zero needs normalization.
+                    return $"({expression} || 0)";
+                }
                 return $"({expression} | 0)";
             }
             UsesIntegerRuntime.Value = true;
@@ -5129,6 +5142,9 @@ public static partial class JavaScriptBackend
         }
         return binary.Operator is "+" or "-" ? $"({expression} | 0)" : expression;
     }
+
+    private static bool IsExactIntegerFactor(MirExpression expression)
+        => expression is MirLiteralExpression { Value: int and >= -4194304 and <= 4194304 };
 
     private static string? NativeCallName(MirCallExpression call)
     {
@@ -5260,6 +5276,10 @@ public static partial class JavaScriptBackend
         EmittedExpression length = EmitExpression(construction.Length, function, catalog, results, names, flowEnabled);
         if (IsProduction(names))
         {
+            if (names.FixedArrayBounds.UsesPrivateBooleanStorage(function, construction))
+            {
+                return new EmittedExpression(length.Prelude, $"{names.BooleanArrayAllocationHelper()}({length.Value})");
+            }
             return new EmittedExpression(length.Prelude,
                 $"{names.ArrayAllocationHelper()}({length.Value}, {DefaultJavaScriptValue(construction.MutableArrayType.ElementType)})");
         }
@@ -5276,14 +5296,24 @@ public static partial class JavaScriptBackend
     }
 
     private static EmittedExpression EmitMutableArrayElementAccess(MirMutableArrayElementAccessExpression access, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled)
-        => IsProduction(names) && names.FixedArrayBounds.IsProven(function, access)
+    {
+        bool production = IsProduction(names);
+        EmittedExpression read = production && names.FixedArrayBounds.IsProven(function, access)
             ? EmitProvenArrayOperation(access.Receiver, access.Index, null, function, catalog, results, names, flowEnabled)
-            : EmitCheckedMutableArrayOperation(access.Receiver, access.Index, null, function, catalog, results, names, flowEnabled);
+            : EmitCheckedMutableArrayOperation(access.Receiver, access.Index, null, function, catalog, results, names, flowEnabled,
+                upperBoundProven: production && names.FixedArrayBounds.IsUpperBoundProven(function, access));
+        if (production && names.FixedArrayBounds.UsesPrivateBooleanStorage(function, access))
+        {
+            return new EmittedExpression(read.Prelude, $"({read.Value} !== 0)");
+        }
+        return read;
+    }
 
     private static EmittedExpression EmitMutableArrayElementAssignment(MirMutableArrayElementAssignmentExpression assignment, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled, bool discardResult = false)
         => IsProduction(names) && names.FixedArrayBounds.IsProven(function, assignment)
             ? EmitProvenArrayOperation(assignment.Receiver, assignment.Index, assignment.Value, function, catalog, results, names, flowEnabled)
-            : EmitCheckedMutableArrayOperation(assignment.Receiver, assignment.Index, assignment.Value, function, catalog, results, names, flowEnabled, discardResult);
+            : EmitCheckedMutableArrayOperation(assignment.Receiver, assignment.Index, assignment.Value, function, catalog, results, names, flowEnabled,
+                discardResult, upperBoundProven: IsProduction(names) && names.FixedArrayBounds.IsUpperBoundProven(function, assignment));
 
     private static EmittedExpression EmitProvenArrayOperation(
         MirExpression receiver, MirExpression index, MirExpression? value,
@@ -5299,7 +5329,7 @@ public static partial class JavaScriptBackend
         return CombineOrdered([array, position, stored], names, values => $"(({values[0]})[{values[1]}] = {values[2]})");
     }
 
-    private static EmittedExpression EmitCheckedMutableArrayOperation(MirExpression receiverExpression, MirExpression indexExpression, MirExpression? valueExpression, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled, bool discardResult = false)
+    private static EmittedExpression EmitCheckedMutableArrayOperation(MirExpression receiverExpression, MirExpression indexExpression, MirExpression? valueExpression, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled, bool discardResult = false, bool upperBoundProven = false)
     {
         EmittedExpression receiver = EmitExpression(receiverExpression, function, catalog, results, names, flowEnabled);
         EmittedExpression index = EmitExpression(indexExpression, function, catalog, results, names, flowEnabled);
@@ -5308,6 +5338,11 @@ public static partial class JavaScriptBackend
         {
             if (value is null)
             {
+                if (upperBoundProven)
+                {
+                    string helper = names.CheckedLowerIndexHelper();
+                    return CombineOrdered([receiver, index], names, operands => $"({operands[0]})[{helper}({operands[1]})]");
+                }
                 return EmitOutlinedArrayRead(receiver, index, names);
             }
 
@@ -5316,14 +5351,20 @@ public static partial class JavaScriptBackend
             if (receiverExpression is MirVariableExpression
                 && index.Prelude.Count == 0 && value.Prelude.Count == 0)
             {
+                string checkedIndex = upperBoundProven
+                    ? $"{names.CheckedLowerIndexHelper()}({index.Value})"
+                    : $"{names.CheckedIndexHelper()}({receiver.Value}, {index.Value})";
                 return EmittedExpression.ValueOnly(
-                    $"({receiver.Value}[{names.CheckedIndexHelper()}({receiver.Value}, {index.Value})] = {value.Value})");
+                    $"({receiver.Value}[{checkedIndex}] = {value.Value})");
             }
         }
 
         string arrayTemporary = names.NextTemporary("mutable_array");
         string indexTemporary = names.NextTemporary("array_index");
-        string boundsCheck = $"if ({indexTemporary} < 0 || {indexTemporary} >= {arrayTemporary}.length) throw new RangeError(\"Copeland array index is out of bounds.\");";
+        string outOfBounds = upperBoundProven
+            ? $"{indexTemporary} < 0"
+            : $"{indexTemporary} < 0 || {indexTemporary} >= {arrayTemporary}.length";
+        string boundsCheck = $"if ({outOfBounds}) throw new RangeError(\"Copeland array index is out of bounds.\");";
         if (discardResult && value is not null)
         {
             // Stage each operand at its evaluation point, including any
@@ -5436,6 +5477,15 @@ public static partial class JavaScriptBackend
             EmittedExpression[] ordered = construction.Initializers
                 .Select(initializer => EmitExpression(initializer.Value, function, catalog, results, names, flowEnabled))
                 .ToArray();
+            if (names.FixedArrayBounds.RecordsRemainLocal(function))
+            {
+                return CombineOrdered(ordered, names, values =>
+                {
+                    IEnumerable<string> properties = record.Fields.Select((field, index) =>
+                        $"{ProductionRecordFieldName(record, field)}: {values[index]}");
+                    return $"({{ {string.Join(", ", properties)} }})";
+                });
+            }
             return CombineOrdered(ordered, names,
                 values => $"{RecordConstructionName(record, names)}({string.Join(", ", values)})");
         }
@@ -6953,7 +7003,9 @@ public static partial class JavaScriptBackend
         private readonly JavaScriptGeneratedDefinitionGraph generatedDefinitions;
         private string? arrayReadHelper;
         private string? checkedIndexHelper;
+        private string? checkedLowerIndexHelper;
         private string? arrayAllocationHelper;
+        private string? booleanArrayAllocationHelper;
         private readonly Dictionary<(string Signature, int Arity), string> fixedCallableHelpers = [];
         public string? NodeArraySnapshotHelper { get; private set; }
         public HashSet<string> NodeArraySnapshotFunctions { get; } = new(StringComparer.Ordinal);
@@ -7083,7 +7135,12 @@ public static partial class JavaScriptBackend
 
         public string CheckedIndexHelper() => checkedIndexHelper ??= allocator.AllocateRuntimeHelper("idx");
 
+        public string CheckedLowerIndexHelper() => checkedLowerIndexHelper ??= allocator.AllocateRuntimeHelper("nonnegative_idx");
+
         public string ArrayAllocationHelper() => arrayAllocationHelper ??= allocator.AllocateRuntimeHelper("array");
+
+        public string BooleanArrayAllocationHelper()
+            => booleanArrayAllocationHelper ??= allocator.AllocateRuntimeHelper("boolean_array");
 
         public string RegisterNodeArraySnapshot(string functionName)
         {
@@ -7116,6 +7173,7 @@ public static partial class JavaScriptBackend
         public void EmitArrayHelpers(JavaScriptTextWriter writer)
         {
             const string check = "if (index < 0 || index >= array.length) throw new RangeError(\"Copeland array index is out of bounds.\");";
+            const string checkLength = "if (length < 0) throw new RangeError(\"Copeland mutable array length cannot be negative.\");";
             if (arrayReadHelper is not null)
             {
                 writer.WriteLine();
@@ -7136,13 +7194,33 @@ public static partial class JavaScriptBackend
                 writer.Unindent();
                 writer.WriteLine("}");
             }
+            if (checkedLowerIndexHelper is not null)
+            {
+                writer.WriteLine();
+                writer.WriteLine($"function {checkedLowerIndexHelper}(index) {{");
+                writer.Indent();
+                writer.WriteLine("if (index < 0) throw new RangeError(\"Copeland array index is out of bounds.\");");
+                writer.WriteLine("return index;");
+                writer.Unindent();
+                writer.WriteLine("}");
+            }
             if (arrayAllocationHelper is not null)
             {
                 writer.WriteLine();
                 writer.WriteLine($"function {arrayAllocationHelper}(length, initial) {{");
                 writer.Indent();
-                writer.WriteLine("if (length < 0) throw new RangeError(\"Copeland mutable array length cannot be negative.\");");
+                writer.WriteLine(checkLength);
                 writer.WriteLine("return Array(length).fill(initial);");
+                writer.Unindent();
+                writer.WriteLine("}");
+            }
+            if (booleanArrayAllocationHelper is not null)
+            {
+                writer.WriteLine();
+                writer.WriteLine($"function {booleanArrayAllocationHelper}(length) {{");
+                writer.Indent();
+                writer.WriteLine(checkLength);
+                writer.WriteLine("return new globalThis.Uint8Array(length);");
                 writer.Unindent();
                 writer.WriteLine("}");
             }
