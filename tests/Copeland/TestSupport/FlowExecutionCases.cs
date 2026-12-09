@@ -8,11 +8,13 @@ internal static class FlowExecutionCases
         yield return [Failure, 108];
         yield return [Overflow, 12];
         yield return [Transition, 7];
+        yield return [TransitionMatch, 127];
         yield return [VoidChild, 7];
         yield return [InvalidDepth, 2];
     }
 
     private const string Nested = """
+        enum Launch { Start, Stop }
         flow Leaf(count: int) -> int {
             board { remaining: int = count; }
             state Work initial {
@@ -31,7 +33,12 @@ internal static class FlowExecutionCases
         }
         flow Root(count: int) -> int {
             stack 3;
-            state Begin initial { push Middle(count) -> Accept; }
+            state Begin initial {
+                transition match Launch.Start {
+                    Start => { push Middle(count) -> Accept; },
+                    Stop => yield,
+                }
+            }
             state Accept(value: int) { finish value + 10; }
         }
         function main(): int {
@@ -106,6 +113,38 @@ internal static class FlowExecutionCases
                 case OnceOutcome.Active => 100,
                 case OnceOutcome.Yielded => 200,
                 case OnceOutcome.Completed(value) => value,
+            };
+        }
+        """;
+
+    private const string TransitionMatch = """
+        enum Signal { Tick, Alert(strength: int), Reset }
+        flow Guard(signal: Signal) -> int {
+            board { score: int = 0; }
+            state Wait initial {
+                transition match signal {
+                    Tick => yield,
+                    Alert(strength) => { board.score = strength; transition Alerted; },
+                    Reset => Done,
+                }
+            }
+            state Alerted { finish board.score; }
+            state Done { finish 20; }
+        }
+        function main(): int {
+            let tick = Guard.step(Guard.start(Signal.Tick));
+            let alert = Guard.step(Guard.start(Signal.Alert(7)));
+            let reset = Guard.step(Guard.start(Signal.Reset));
+            alert = Guard.step(alert);
+            reset = Guard.step(reset);
+            const idle: int = match tick.outcome {
+                Active => 0, Yielded => 100, Completed(value) => 0,
+            };
+            const score: int = match alert.outcome {
+                Active => 0, Yielded => 0, Completed(value) => value,
+            };
+            return idle + score + match reset.outcome {
+                Active => 0, Yielded => 0, Completed(value) => value,
             };
         }
         """;

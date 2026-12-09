@@ -59,6 +59,30 @@ Each step advances one active state body; entering even a terminal execution
 state runs that body on the next step. Reaction-only terminal normalization is
 unchanged.
 
+An execution state can dispatch on an enum with `transition match`. The
+subject is evaluated once, every case must be covered, and the selected arm
+may bind the case payload. A bare state name sets the next state to execute.
+`yield` keeps the current state. A block can update the board or branch on a
+payload, and every path through it must end in flow control. Payload bindings
+must leave `board`, `__frame`, and `__machine` available to flow execution.
+Visual TS uses its usual qualified cases, such as `Signal.Tick`.
+
+```typescript
+enum Signal { Tick, Alert(strength: int), Reset }
+
+flow Guard(signal: Signal) -> int {
+    board { lastAlert: int = 0; }
+    state Patrol initial {
+        transition match signal {
+            Tick => yield,
+            Alert(strength) => { board.lastAlert = strength; transition Chase; },
+            Reset => Patrol,
+        }
+    }
+    state Chase { finish board.lastAlert; }
+}
+```
+
 Host child graphs are closed over statically named flows in the same source module,
 including recursive calls; default capacity is 8, explicit capacities are 1–64,
 and at most 16 different flow declarations inhabit a root stack. Capacity is

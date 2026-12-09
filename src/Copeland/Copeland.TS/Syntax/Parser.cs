@@ -1766,6 +1766,8 @@ public sealed class Parser
     private StatementSyntax ParseStatement()
         => Current.Kind switch
         {
+            SyntaxKind.IdentifierToken when _flowStateDepth > 0 && Current.Text == "transition"
+                && Peek(1).Kind == SyntaxKind.MatchKeyword => ParseTransitionMatchStatement(),
             SyntaxKind.IdentifierToken when _flowStateDepth > 0 && Current.Text is "transition" or "push" or "run" or "finish" or "fail" => ParseFlowControl(),
             SyntaxKind.StaticKeyword when Peek(1).Kind is SyntaxKind.IfKeyword or SyntaxKind.ForKeyword or SyntaxKind.MatchKeyword or SyntaxKind.SwitchKeyword => ParseStaticStatement(),
             SyntaxKind.OpenBraceToken => ParseBlockStatement(),
@@ -2036,7 +2038,15 @@ public sealed class Parser
         return false;
     }
 
-    private RuntimeMatchStatementSyntax ParseRuntimeMatchStatement()
+    private TransitionMatchStatementSyntax ParseTransitionMatchStatement()
+    {
+        SyntaxToken transition = NextToken();
+        RuntimeMatchStatementSyntax match = ParseRuntimeMatchStatement(transitionArms: true);
+        SyntaxToken? semicolon = Current.Kind == SyntaxKind.SemicolonToken ? NextToken() : null;
+        return new(transition, match, semicolon);
+    }
+
+    private RuntimeMatchStatementSyntax ParseRuntimeMatchStatement(bool transitionArms = false)
     {
         SyntaxToken keyword = NextToken();
         ExpressionSyntax expression = ParseExpression();
@@ -2044,14 +2054,31 @@ public sealed class Parser
         var arms = new List<StaticMatchArmSyntax>();
         while (Current.Kind is not SyntaxKind.CloseBraceToken and not SyntaxKind.EndOfFileToken)
         {
+            SyntaxToken start = Current;
             SyntaxToken? caseKeyword = IsCasePrefix() ? NextToken() : null;
             MatchPatternSyntax pattern = ParseMatchPattern();
             SyntaxToken arrow = Match(SyntaxKind.ArrowToken);
-            StatementSyntax body = ParseBlockStatement();
+            StatementSyntax body = transitionArms && Current.Kind != SyntaxKind.OpenBraceToken
+                ? ParseTransitionMatchArm()
+                : ParseBlockStatement();
             SyntaxToken? comma = Current.Kind == SyntaxKind.CommaToken ? NextToken() : null;
             arms.Add(new(pattern, arrow, body, comma, caseKeyword));
+            if (Current == start) NextToken();
         }
         return new(keyword, expression, openBrace, arms, Match(SyntaxKind.CloseBraceToken));
+    }
+
+    private StatementSyntax ParseTransitionMatchArm()
+    {
+        if (Current.Kind == SyntaxKind.YieldKeyword)
+        {
+            SyntaxToken yielded = NextToken();
+            return new YieldStatementSyntax(yielded, null, null, null, null,
+                new SyntaxToken(SyntaxKind.SemicolonToken, Current.Position, string.Empty, null));
+        }
+        SyntaxToken state = Match(SyntaxKind.IdentifierToken);
+        return new ExpressionStatementSyntax(new NameExpressionSyntax(state),
+            new SyntaxToken(SyntaxKind.SemicolonToken, Current.Position, string.Empty, null));
     }
 
     private CSharpBlockStatementSyntax ParseCSharpBlockStatement()

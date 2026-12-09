@@ -268,4 +268,5 @@ public enum SyntaxKind
     LocalContributionStreamStatement,
     ClassContributionStream,
     ContributionBindingExpression,
+    TransitionMatchStatement,
 }
