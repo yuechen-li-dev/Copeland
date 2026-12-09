@@ -2413,6 +2413,10 @@ public static partial class CSharpBackend
             enumNames,
             ref tempIndex,
             diagnostics).ToArray();
+        if (call.NativeOperation == MirNativeOperation.ArrayRangeIndex && IsFixedArrayAccessProven(function, call))
+        {
+            return $"({arguments[0]} + {arguments[2]})";
+        }
         return EmitNativeOrDirectCall(call, arguments, owner);
     }
 
