@@ -37,6 +37,7 @@ public static class JavaScriptProjectEmitter
             EmitModuleFactories = true,
             EmitModuleInitializers = false,
             BoundaryFunctionNames = boundaryFunctions,
+            KnownModuleExports = boundaryFunctions,
             CaptureProjectSections = shareRuntime,
             NodeArraySnapshotCandidates = effectiveOptions.EmitNodeInterop
                 ? NodeInteropEmitter.FindArraySnapshotCandidates(program, boundaryFunctions)
