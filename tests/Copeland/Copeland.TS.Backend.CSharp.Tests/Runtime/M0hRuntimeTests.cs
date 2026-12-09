@@ -54,6 +54,42 @@ public sealed class M0hRuntimeTests
     }
 
     [Fact]
+    public void Array_ranges_use_the_backing_array_and_guard_relative_writes()
+    {
+        Assembly assembly = CompileCopelandSource("""
+            function mark(log: MutableArray<int>): int {
+                log[0] = log[0] + 1;
+                return 7;
+            }
+            function store(values: MutableArray<int>, log: MutableArray<int>, index: int): int {
+                const view = values[1..2];
+                return view[index] = mark(log);
+            }
+            function sum(values: int[], first: int, last: int): int {
+                const view = values[first .. last];
+                let result: int = 0;
+                for (const index of 0 .. view.length) {
+                    result = result + view[index];
+                }
+                return result;
+            }
+            function staticWindow(): int {
+                return static sum([7, 9], 0, 2);
+            }
+            """);
+        int[] values = [1, 2, 3];
+        int[] log = [0];
+        Assert.Equal(7, GeneratedModuleInvoker.Invoke(assembly, "store", values, log, 0));
+        Assert.Equal([1, 7, 3], values);
+        Assert.Throws<IndexOutOfRangeException>(() => GeneratedModuleInvoker.Invoke(assembly, "store", values, log, 1));
+        Assert.Equal(1, log[0]);
+        Assert.Equal(10, GeneratedModuleInvoker.Invoke(assembly, "sum", values, 1, 3));
+        Assert.Equal(0, GeneratedModuleInvoker.Invoke(assembly, "sum", values, 3, 3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => GeneratedModuleInvoker.Invoke(assembly, "sum", values, 0, 4));
+        Assert.Equal(16, GeneratedModuleInvoker.Invoke(assembly, "staticWindow"));
+    }
+
+    [Fact]
     public void Executes_Option_optional_fields_chaining_and_coalescing()
     {
         Assembly assembly = CompileCopelandSource("""

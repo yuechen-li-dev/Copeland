@@ -52,6 +52,7 @@ public static partial class JavaScriptBackend
     private static readonly AsyncLocal<Stack<EmittedExpression?>?> ContinueIncrements = new();
     private static readonly AsyncLocal<bool> ModuleFactoryEmission = new();
     private static readonly AsyncLocal<bool> UsesNativeStrings = new();
+    private static readonly AsyncLocal<bool> UsesArrayRanges = new();
     private static readonly AsyncLocal<bool> UsesTensorMatMul = new();
     private static readonly AsyncLocal<bool> UsesIntegerRuntime = new();
 
@@ -190,6 +191,8 @@ public static partial class JavaScriptBackend
             || program.NpmImports.Any(import => import.IsFallible);
         bool previousNativeStrings = UsesNativeStrings.Value;
         UsesNativeStrings.Value = false;
+        bool previousArrayRanges = UsesArrayRanges.Value;
+        UsesArrayRanges.Value = false;
         bool previousTensorMatMul = UsesTensorMatMul.Value;
         UsesTensorMatMul.Value = false;
         bool previousIntegerRuntime = UsesIntegerRuntime.Value;
@@ -345,6 +348,7 @@ public static partial class JavaScriptBackend
                 """);
         }
         if (UsesNativeStrings.Value) NativeStringRuntime.Emit(writer);
+        if (UsesArrayRanges.Value) ArrayRangeRuntime.Emit(writer);
         if (UsesTensorMatMul.Value) TensorMatMulRuntime.Emit(writer);
         if (UsesIntegerRuntime.Value) IntegerRuntime.Emit(writer);
         if (!usesValueRuntime && names.UsesBoundaryPanic)
@@ -384,6 +388,7 @@ public static partial class JavaScriptBackend
         {
             ModuleFactoryEmission.Value = previousModuleFactoryEmission;
             UsesNativeStrings.Value = previousNativeStrings;
+            UsesArrayRanges.Value = previousArrayRanges;
             UsesTensorMatMul.Value = previousTensorMatMul;
             UsesIntegerRuntime.Value = previousIntegerRuntime;
         }
@@ -4441,6 +4446,10 @@ public static partial class JavaScriptBackend
         GeneratedNames names,
         bool flowEnabled)
     {
+        if (MirNativeOperations.IsArrayRangeIndex(access.Index))
+        {
+            return EmitProvenArrayOperation(access.Receiver, access.Index, null, function, catalog, results, names, flowEnabled);
+        }
         if (IsProduction(names)
             && access.Receiver is MirArrayExpression { Counts: null } array
             && access.Index is MirLiteralExpression { Value: int position }
@@ -4459,6 +4468,10 @@ public static partial class JavaScriptBackend
         EmittedExpression index = EmitExpression(access.Index, function, catalog, results, names, flowEnabled);
         if (IsProduction(names))
         {
+            if (InlineLoopArrayChecks(names))
+            {
+                return EmitStagedCheckedArrayOperation(receiver, index, names);
+            }
             return EmitOutlinedArrayRead(receiver, index, names);
         }
         var prelude = new List<EmittedLine>(receiver.Prelude);
@@ -5182,6 +5195,10 @@ public static partial class JavaScriptBackend
         {
             UsesTensorMatMul.Value = true;
         }
+        else if (call.NativeOperation is MirNativeOperation.ArrayRangeLength or MirNativeOperation.ArrayRangeIndex)
+        {
+            UsesArrayRanges.Value = true;
+        }
         else
         {
             UsesNativeStrings.Value = true;
@@ -5191,6 +5208,10 @@ public static partial class JavaScriptBackend
 
     private static string EmitNativeOrDirectCall(MirCallExpression call, IReadOnlyList<string> arguments, GeneratedNames names)
     {
+        if (call.NativeOperation == MirNativeOperation.ArrayRangeProvenIndex)
+        {
+            return $"({arguments[0]} + {arguments[1]})";
+        }
         if (call.NativeOperation == MirNativeOperation.WebLog)
         {
             return $"globalThis.console.log({arguments[0]})";
@@ -5335,7 +5356,7 @@ public static partial class JavaScriptBackend
     private static EmittedExpression EmitMutableArrayElementAccess(MirMutableArrayElementAccessExpression access, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled)
     {
         bool production = IsProduction(names);
-        EmittedExpression read = production && names.FixedArrayBounds.IsProven(function, access)
+        EmittedExpression read = MirNativeOperations.IsArrayRangeIndex(access.Index) || (production && names.FixedArrayBounds.IsProven(function, access))
             ? EmitProvenArrayOperation(access.Receiver, access.Index, null, function, catalog, results, names, flowEnabled)
             : EmitCheckedMutableArrayOperation(access.Receiver, access.Index, null, function, catalog, results, names, flowEnabled,
                 upperBoundProven: production && names.FixedArrayBounds.IsUpperBoundProven(function, access));
@@ -5347,7 +5368,7 @@ public static partial class JavaScriptBackend
     }
 
     private static EmittedExpression EmitMutableArrayElementAssignment(MirMutableArrayElementAssignmentExpression assignment, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled, bool discardResult = false)
-        => IsProduction(names) && names.FixedArrayBounds.IsProven(function, assignment)
+        => MirNativeOperations.IsArrayRangeIndex(assignment.Index) || (IsProduction(names) && names.FixedArrayBounds.IsProven(function, assignment))
             ? EmitProvenArrayOperation(assignment.Receiver, assignment.Index, assignment.Value, function, catalog, results, names, flowEnabled)
             : EmitCheckedMutableArrayOperation(assignment.Receiver, assignment.Index, assignment.Value, function, catalog, results, names, flowEnabled,
                 discardResult, upperBoundProven: IsProduction(names) && names.FixedArrayBounds.IsUpperBoundProven(function, assignment));
@@ -5371,7 +5392,7 @@ public static partial class JavaScriptBackend
         EmittedExpression receiver = EmitExpression(receiverExpression, function, catalog, results, names, flowEnabled);
         EmittedExpression index = EmitExpression(indexExpression, function, catalog, results, names, flowEnabled);
         EmittedExpression? value = valueExpression is null ? null : EmitExpression(valueExpression, function, catalog, results, names, flowEnabled);
-        if (IsProduction(names))
+        if (IsProduction(names) && (upperBoundProven || !InlineLoopArrayChecks(names)))
         {
             if (value is null)
             {
@@ -5396,38 +5417,43 @@ public static partial class JavaScriptBackend
             }
         }
 
-        string arrayTemporary = names.NextTemporary("mutable_array");
+        return EmitStagedCheckedArrayOperation(receiver, index, names, value, discardResult, upperBoundProven);
+    }
+
+    // Keep the checks beside the indexed operation in hot loops so the JS engine
+    // can optimize them using the array and index information at the access site.
+    private static bool InlineLoopArrayChecks(GeneratedNames names)
+        => IsProduction(names) && ContinueIncrements.Value is { Count: > 0 };
+
+    private static EmittedExpression EmitStagedCheckedArrayOperation(
+        EmittedExpression receiver, EmittedExpression index, GeneratedNames names,
+        EmittedExpression? value = null, bool discardResult = false, bool upperBoundProven = false)
+    {
+        string arrayTemporary = names.NextTemporary("array_receiver");
         string indexTemporary = names.NextTemporary("array_index");
         string outOfBounds = upperBoundProven
             ? $"{indexTemporary} < 0"
             : $"{indexTemporary} < 0 || {indexTemporary} >= {arrayTemporary}.length";
-        string boundsCheck = $"if ({outOfBounds}) throw new RangeError(\"Copeland array index is out of bounds.\");";
-        if (discardResult && value is not null)
+        // Capture the receiver before evaluating the index. A failing check
+        // must also precede the assignment value and any statements it needs.
+        var statements = new List<EmittedLine>(receiver.Prelude)
         {
-            // Stage each operand at its evaluation point, including any
-            // statements it needs to produce its value.
-            var statements = new List<EmittedLine>(receiver.Prelude)
-            {
-                new($"const {arrayTemporary} = {receiver.Value};", 0),
-            };
-            statements.AddRange(index.Prelude);
-            statements.Add(new EmittedLine($"const {indexTemporary} = {index.Value};", 0));
-            statements.Add(new EmittedLine(boundsCheck, 0));
-            statements.AddRange(value.Prelude);
-            return new EmittedExpression(statements, $"{arrayTemporary}[{indexTemporary}] = {value.Value}");
-        }
-
-        var prelude = new List<EmittedLine>(receiver.Prelude);
-        prelude.AddRange(index.Prelude);
-        if (value is not null) prelude.AddRange(value.Prelude);
-        string operation = $"return {arrayTemporary}[{indexTemporary}]";
+            new($"const {arrayTemporary} = {receiver.Value};", 0),
+        };
+        statements.AddRange(index.Prelude);
+        statements.Add(new EmittedLine($"const {indexTemporary} = {index.Value};", 0));
+        statements.Add(new EmittedLine($"if ({outOfBounds}) throw new RangeError(\"Copeland array index is out of bounds.\");", 0));
+        string operation = $"{arrayTemporary}[{indexTemporary}]";
         if (value is not null)
         {
-            string valueTemporary = names.NextTemporary("array_value");
-            operation = $"const {valueTemporary} = {value.Value}; {arrayTemporary}[{indexTemporary}] = {valueTemporary}; return {valueTemporary}";
+            statements.AddRange(value.Prelude);
+            operation += $" = {value.Value}";
+            if (!discardResult)
+            {
+                operation = $"({operation})";
+            }
         }
-        string expression = $"(() => {{ const {arrayTemporary} = {receiver.Value}; const {indexTemporary} = {index.Value}; {boundsCheck} {operation}; }})()";
-        return new EmittedExpression(prelude, expression);
+        return new EmittedExpression(statements, operation);
     }
 
     private static EmittedExpression EmitOutlinedArrayRead(

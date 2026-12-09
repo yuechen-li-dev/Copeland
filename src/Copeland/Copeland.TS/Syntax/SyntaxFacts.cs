@@ -90,6 +90,7 @@ public static class SyntaxFacts
             SyntaxKind.CommaToken => ",",
             SyntaxKind.DotToken => ".",
             SyntaxKind.EllipsisToken => "...",
+            SyntaxKind.RangeToken => "..",
             SyntaxKind.ColonToken => ":",
             SyntaxKind.SemicolonToken => ";",
             SyntaxKind.QuestionToken => "?",

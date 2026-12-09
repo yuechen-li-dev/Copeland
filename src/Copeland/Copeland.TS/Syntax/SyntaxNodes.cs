@@ -2132,6 +2132,18 @@ public sealed record ContinueStatementSyntax(
     }
 }
 
+public sealed record RangeExpressionSyntax(ExpressionSyntax Start, SyntaxToken OperatorToken, ExpressionSyntax End) : ExpressionSyntax
+{
+    public override SyntaxKind Kind => SyntaxKind.RangeExpression;
+
+    public override IEnumerable<object> GetChildren()
+    {
+        yield return Start;
+        yield return OperatorToken;
+        yield return End;
+    }
+}
+
 public sealed record IndexExpressionSyntax(ExpressionSyntax Target, SyntaxToken OpenBracketToken, ExpressionSyntax Index, SyntaxToken CloseBracketToken) : ExpressionSyntax
 {
     public override SyntaxKind Kind => SyntaxKind.IndexExpression;

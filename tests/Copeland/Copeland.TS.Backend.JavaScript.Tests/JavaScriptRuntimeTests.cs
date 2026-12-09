@@ -642,6 +642,145 @@ public sealed class JavaScriptRuntimeTests
     }
 
     [Fact]
+    public async Task Production_inlines_loop_array_checks_and_preserves_operand_order()
+    {
+        var compilation = CopelandCompiler.CompileToMir("""
+            function tick(log: MutableArray<int>, digit: int, value: int): int {
+                log[0] = log[0] * 10 + digit;
+                return value;
+            }
+            function target(log: MutableArray<int>, output: MutableArray<int>): MutableArray<int> {
+                tick(log, 1, 0);
+                return output;
+            }
+            function store(output: MutableArray<int>, input: int[], log: MutableArray<int>, index: int, enabled: boolean): int {
+                while (enabled) {
+                    return target(log, output)[tick(log, 2, index)] = input[tick(log, 3, 0)];
+                }
+                return -1;
+            }
+            function hasValue(input: int[], index: int, enabled: boolean): boolean {
+                for (let iteration: int = 0; iteration < 1; iteration = iteration + 1) {
+                    if (enabled && input[index] != 0) { return true; }
+                }
+                return false;
+            }
+            """);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        string source = Assert.IsType<string>(emitted.SourceText);
+        string store = source[source.IndexOf("function store(", StringComparison.Ordinal)
+            ..source.IndexOf("function hasValue(", StringComparison.Ordinal)];
+        Assert.Contains("Copeland array index is out of bounds.", store, StringComparison.Ordinal);
+        Assert.DoesNotMatch(@"__cope_\w+_(?:get|idx)_", store);
+
+        ProcessResult result = await RunNodeAsync(source + """
+
+            for (const [index, input, enabled] of [[0, [7], true], [-1, [], true], [1, [], true], [0, [], true], [-1, [], false]]) {
+                const output = [0];
+                const log = [0];
+                try {
+                    console.log(store(output, input, log, index, enabled), output[0], log[0]);
+                } catch (error) {
+                    console.log(error instanceof RangeError, output[0], log[0]);
+                }
+            }
+            console.log(hasValue([], 0, false), hasValue([7], 0, true));
+            try { hasValue([], 0, true); } catch (error) { console.log(error instanceof RangeError); }
+            """);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("7 7 123\ntrue 0 12\ntrue 0 12\ntrue 0 123\n-1 0 0\nfalse true\ntrue\n", result.StdOut);
+    }
+
+    [Fact]
+    public async Task Array_ranges_lower_without_a_view_allocation_or_proven_index_checks()
+    {
+        var compilation = CopelandCompiler.CompileToMir("""
+            function stamp(log: MutableArray<int>, digit: int, value: int): int {
+                log[0] = log[0] * 10 + digit;
+                return value;
+            }
+            function receiver(values: MutableArray<int>, log: MutableArray<int>): MutableArray<int> {
+                stamp(log, 1, 0);
+                return values;
+            }
+            function write(values: MutableArray<int>, log: MutableArray<int>, end: int, index: int): int {
+                const view = receiver(values, log)[stamp(log, 2, 1)..stamp(log, 3, end)];
+                return view[index] = stamp(log, 4, 9);
+            }
+            function sum(values: int[], begin: int, end: int): int {
+                const view = values[begin .. end];
+                let result: int = 0;
+                for (const index of 0 .. view.length) {
+                    result = result + view[index];
+                }
+                return result;
+            }
+            function offsets(values: int[], begin: int): int {
+                const base: int = begin;
+                const view = values[base .. base + 4];
+                let result: int = 0;
+                for (const index of 0 .. 2) {
+                    result = result + view[index + 2];
+                }
+                return result;
+            }
+            function count(log: MutableArray<int>, first: int, last: int): int {
+                let count: int = 0;
+                for (const index of stamp(log, 1, first) .. stamp(log, 2, last)) {
+                    if (index < 0) { continue; }
+                    count = count + 1;
+                    if (index == 1) { break; }
+                }
+                return count;
+            }
+            """);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        string source = Assert.IsType<string>(emitted.SourceText);
+        string loops = source[source.IndexOf("function sum(", StringComparison.Ordinal)
+            ..source.IndexOf("function count(", StringComparison.Ordinal)];
+        Assert.Contains("__cope_native_ArrayRangeLength(", loops, StringComparison.Ordinal);
+        Assert.DoesNotContain("__cope_native_ArrayRangeIndex(", loops, StringComparison.Ordinal);
+        Assert.DoesNotContain(".slice(", loops, StringComparison.Ordinal);
+
+        ProcessResult result = await RunNodeAsync(source + """
+
+            for (const [end, index] of [[3, 1], [3, -1], [3, 2], [4, 0], [0, 0], [1, 0]]) {
+                const values = [1, 2, 3];
+                const log = [0];
+                try { console.log(write(values, log, end, index), log[0], values.join(',')); }
+                catch (error) { console.log(error instanceof RangeError, log[0], values.join(',')); }
+            }
+            console.log(sum([1, 2, 3], 1, 3), sum([1, 2, 3], 3, 3), offsets([1, 2, 3, 4, 5], 1));
+            for (const [first, last] of [[-1, 3], [3, 1], [2, 2], [2147483646, 2147483647]]) {
+                const log = [0];
+                console.log(count(log, first, last), log[0]);
+            }
+            """);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("9 1234 1,2,9\ntrue 123 1,2,3\ntrue 123 1,2,3\ntrue 123 1,2,3\n"
+            + "true 123 1,2,3\ntrue 123 1,2,3\n5 0 9\n2 12\n0 12\n0 12\n1 12\n", result.StdOut);
+    }
+
+    [Theory]
+    [InlineData("const view = data[0..1]; return view;", "COPE-RANGE-0006")]
+    [InlineData("let view = data[0..1]; return data;", "COPE-RANGE-0003")]
+    [InlineData("const view = data[0.5..1]; return data;", "COPE-RANGE-0001")]
+    [InlineData("const view = data[0..1]; view[0] = 7; return data;", "COPE-ARRAY-0004")]
+    [InlineData("const list = MutableList<int>(); const view = list[0..0]; return data;", "COPE-RANGE-0004")]
+    [InlineData("for (const view = data[0..1]; false;) { } return data;", "COPE-RANGE-0003")]
+    public void Array_ranges_enforce_local_fixed_storage(string body, string diagnostic)
+    {
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir("function check(data: int[]): int[] { " + body + " }");
+        Assert.Contains(compilation.Diagnostics, item => item.Id == diagnostic);
+    }
+
+    [Fact]
     public async Task Production_folds_constant_branches_and_proven_array_reads()
     {
         var compilation = CopelandCompiler.CompileToMir("""

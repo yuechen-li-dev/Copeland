@@ -59,6 +59,34 @@ values. Strings, records, and enums require a future initializer-taking
 constructor rather than hidden host defaults. Narrow numeric and byte types are
 not yet part of the language and are not simulated.
 
+## Half-open ranges
+
+`for (const index of start .. end)` evaluates its `int` endpoints once, from
+left to right. It visits the integers from `start` up to but excluding `end`.
+An equal or descending pair produces zero iterations.
+
+```ts
+function sumWindow(values: int[], start: int, end: int): int {
+    const window = values[start .. end];
+    let total: int = 0;
+    for (const index of 0 .. window.length) {
+        total = total + window[index];
+    }
+    return total;
+}
+```
+
+An array range evaluates the receiver and endpoints in source order, then checks
+`0 <= start <= end <= values.length`. It creates a local view that uses the
+backing storage directly. Indexes are relative to `start`. A range over a fixed
+`MutableArray<T>` also supports indexed assignment through the view. An invalid
+assignment index traps before evaluating the value.
+
+Declare a view as an inferred `const` in a synchronous function. Read its
+`.length` or access its elements inside that function. Empty views are valid.
+The compiler can eliminate relative bounds checks for a loop over
+`0 .. window.length` and for proven offsets within a fixed-width view.
+
 ## Dense integer matrix multiplication
 
 `Tensor.MatMul(left, right, rows, inner, columns)` contracts a row-major
