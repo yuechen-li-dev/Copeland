@@ -18,6 +18,7 @@ public enum MirNativeOperation
     WebSleep,
     WebRandomUuid,
     TensorMatMul,
+    StringIndexOfFrom,
 }
 
 public static class MirNativeOperations
@@ -35,6 +36,7 @@ public static class MirNativeOperations
         {
             MirNativeOperation.StringSplit => ([text, text], texts),
             MirNativeOperation.StringIndexOf => ([text, text], integer),
+            MirNativeOperation.StringIndexOfFrom => ([text, text, integer], integer),
             MirNativeOperation.StringCodeAt => ([text, integer], integer),
             MirNativeOperation.StringFromCode => ([integer], text),
             MirNativeOperation.StringSlice => ([text, integer, integer], text),

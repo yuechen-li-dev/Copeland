@@ -14450,6 +14450,7 @@ public static partial class Binder
             Copeland.TS.Mir.MirNativeOperation? operation = member.NameToken.Text switch
             {
                 "Split" => Copeland.TS.Mir.MirNativeOperation.StringSplit,
+                "IndexOf" when call.Arguments.Count == 3 => Copeland.TS.Mir.MirNativeOperation.StringIndexOfFrom,
                 "IndexOf" => Copeland.TS.Mir.MirNativeOperation.StringIndexOf,
                 "CodeAt" => Copeland.TS.Mir.MirNativeOperation.StringCodeAt,
                 "FromCode" => Copeland.TS.Mir.MirNativeOperation.StringFromCode,
@@ -14472,7 +14473,10 @@ public static partial class Binder
             }
             if (call.Arguments.Count != signature.Parameters.Count)
             {
-                Report("COPE-STRING-0002", $"String.{member.NameToken.Text} expects {signature.Parameters.Count} arguments.", member.NameToken);
+                string count = operation == Copeland.TS.Mir.MirNativeOperation.StringIndexOf
+                    ? "2 or 3"
+                    : signature.Parameters.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                Report("COPE-STRING-0002", $"String.{member.NameToken.Text} expects {count} arguments.", member.NameToken);
                 result = new BoundErrorExpression();
                 return true;
             }
