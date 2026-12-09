@@ -54,6 +54,7 @@ public static partial class JavaScriptBackend
     private static readonly AsyncLocal<bool> UsesNativeStrings = new();
     private static readonly AsyncLocal<bool> UsesArrayRanges = new();
     private static readonly AsyncLocal<bool> UsesTensorMatMul = new();
+    private static readonly AsyncLocal<bool> UsesTensorCsrMatVec = new();
     private static readonly AsyncLocal<bool> UsesIntegerRuntime = new();
 
     public static string GetEnumFactoryName(string enumName, string caseName)
@@ -195,6 +196,8 @@ public static partial class JavaScriptBackend
         UsesArrayRanges.Value = false;
         bool previousTensorMatMul = UsesTensorMatMul.Value;
         UsesTensorMatMul.Value = false;
+        bool previousTensorCsrMatVec = UsesTensorCsrMatVec.Value;
+        UsesTensorCsrMatVec.Value = false;
         bool previousIntegerRuntime = UsesIntegerRuntime.Value;
         UsesIntegerRuntime.Value = false;
         bool previousModuleFactoryEmission = ModuleFactoryEmission.Value;
@@ -350,6 +353,7 @@ public static partial class JavaScriptBackend
         if (UsesNativeStrings.Value) NativeStringRuntime.Emit(writer);
         if (UsesArrayRanges.Value) ArrayRangeRuntime.Emit(writer);
         if (UsesTensorMatMul.Value) TensorMatMulRuntime.Emit(writer);
+        if (UsesTensorCsrMatVec.Value) TensorCsrMatVecRuntime.Emit(writer);
         if (UsesIntegerRuntime.Value) IntegerRuntime.Emit(writer);
         if (!usesValueRuntime && names.UsesBoundaryPanic)
         {
@@ -390,6 +394,7 @@ public static partial class JavaScriptBackend
             UsesNativeStrings.Value = previousNativeStrings;
             UsesArrayRanges.Value = previousArrayRanges;
             UsesTensorMatMul.Value = previousTensorMatMul;
+            UsesTensorCsrMatVec.Value = previousTensorCsrMatVec;
             UsesIntegerRuntime.Value = previousIntegerRuntime;
         }
     }
@@ -5194,6 +5199,10 @@ public static partial class JavaScriptBackend
         if (call.NativeOperation == MirNativeOperation.TensorMatMul)
         {
             UsesTensorMatMul.Value = true;
+        }
+        else if (call.NativeOperation == MirNativeOperation.TensorCsrMatVec)
+        {
+            UsesTensorCsrMatVec.Value = true;
         }
         else if (call.NativeOperation is MirNativeOperation.ArrayRangeLength or MirNativeOperation.ArrayRangeIndex)
         {

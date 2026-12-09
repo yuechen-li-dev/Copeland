@@ -83,6 +83,71 @@ public static partial class Binder
             return new BoundCallExpression(function, arguments);
         }
 
+        private BoundExpression BindTensorCsrMatVec(CallExpressionSyntax call, MemberAccessExpressionSyntax member)
+        {
+            if (call.Arguments.Count != 6)
+            {
+                return Fail("COPE-TENSOR-0001",
+                    "Tensor.CsrMatVec expects rowOffsets, columnIndices, values, vectors, columns, and vectorCount.", member.NameToken);
+            }
+
+            var indexArray = new ArrayTypeSymbol(PrimitiveTypeSymbol.Int);
+            var floatArray = new ArrayTypeSymbol(PrimitiveTypeSymbol.Float);
+            (string Name, TypeSymbol Type)[] parameters =
+            [
+                ("rowOffsets", indexArray), ("columnIndices", indexArray),
+                ("values", floatArray), ("vectors", floatArray),
+                ("columns", PrimitiveTypeSymbol.Int), ("vectorCount", PrimitiveTypeSymbol.Int),
+            ];
+            var arguments = new BoundExpression[parameters.Length];
+            for (int index = 0; index < arguments.Length; index++)
+            {
+                ExpressionSyntax syntax = call.Arguments[index];
+                TypeSymbol expected = parameters[index].Type;
+                BoundExpression argument = BindExpression(syntax, expected);
+                if (argument.Type == PrimitiveTypeSymbol.Error)
+                {
+                    return new BoundErrorExpression();
+                }
+
+                if (expected is ArrayTypeSymbol array)
+                {
+                    TypeSymbol? element = argument.Type switch
+                    {
+                        ArrayTypeSymbol readOnly => readOnly.ElementType,
+                        MutableArrayTypeSymbol { IsGrowable: false } mutable => mutable.ElementType,
+                        _ => null,
+                    };
+                    if (element != array.ElementType)
+                    {
+                        string message = index < 2
+                            ? "Tensor.CsrMatVec row offsets and column indices must be int[] or MutableArray<int>."
+                            : "Tensor.CsrMatVec values and vectors must be float[] or MutableArray<float>.";
+                        return Fail("COPE-TENSOR-0002", message, InferenceAnchor(syntax));
+                    }
+                }
+                else if (argument.Type != PrimitiveTypeSymbol.Int)
+                {
+                    ReportTypeMismatch("COPE-TYPE-0005", PrimitiveTypeSymbol.Int, argument.Type, InferenceAnchor(syntax));
+                    return new BoundErrorExpression();
+                }
+                else if (TensorIntLiteral(argument) is < 0)
+                {
+                    return Fail("COPE-TENSOR-0003", "Tensor.CsrMatVec dimensions must be nonnegative.", InferenceAnchor(syntax));
+                }
+
+                arguments[index] = argument;
+            }
+
+            var function = new FunctionSymbol("Tensor.CsrMatVec",
+                parameters.Select((parameter, index) => new ParameterSymbol(parameter.Name, arguments[index].Type)).ToArray(),
+                floatArray)
+            {
+                NativeOperation = MirNativeOperation.TensorCsrMatVec,
+            };
+            return new BoundCallExpression(function, arguments);
+        }
+
         private bool CheckTensorStorage(BoundExpression storage, long? expectedLength, ExpressionSyntax syntax)
         {
             int? length = storage switch

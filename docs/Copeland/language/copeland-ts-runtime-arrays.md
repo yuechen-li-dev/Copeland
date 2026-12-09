@@ -108,3 +108,26 @@ Explicit `static` uses the ordinary compile-time evaluation budget.
 Both backends transpose the right operand to read contiguous values in the
 dot products. The .NET backend uses hardware SIMD where available, with scalar
 code for any remainder and for platforms without acceleration.
+
+## Sparse floating-point matrix–vector multiplication
+
+`Tensor.CsrMatVec(rowOffsets, columnIndices, values, vectors, columns, vectorCount)`
+multiplies a compressed sparse row matrix by a batch of dense vectors. The
+matrix has `rowOffsets.length - 1` rows and `columns` columns. Offsets and
+indices accept `int[]` or fixed `MutableArray<int>`. Values and vectors accept
+`float[]` or fixed `MutableArray<float>`.
+
+```ts
+const product: float[] = Tensor.CsrMatVec([0, 2, 3], [0, 2, 1],
+    [2.0, -1.0, 4.0], [1.0, 2.0, 3.0, 7.0, 11.0, 13.0], 3, 2);
+// [-1.0, 8.0, 1.0, 44.0]
+```
+
+Each input vector occupies `columns` consecutive elements. The fresh result
+stores `rows` elements per vector in the same order. Each dot product accumulates
+in stored entry order using double precision. Empty rows produce zero. Unsorted
+and repeated columns contribute in the order supplied.
+
+The runtime validates dimensions and buffer lengths, checks that offsets
+start at zero and increase monotonically to the number of entries, and checks
+every column against the matrix width once before multiplying the vectors.

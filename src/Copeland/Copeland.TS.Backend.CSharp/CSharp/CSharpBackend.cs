@@ -84,6 +84,7 @@ public static partial class CSharpBackend
     private static readonly AsyncLocal<bool> UsesNativeStrings = new();
     private static readonly AsyncLocal<bool> UsesArrayRanges = new();
     private static readonly AsyncLocal<bool> UsesTensorMatMul = new();
+    private static readonly AsyncLocal<bool> UsesTensorCsrMatVec = new();
     private static readonly AsyncLocal<bool> UsesWebSleep = new();
     private static readonly AsyncLocal<bool> UsesIntegerRuntime = new();
     private static readonly AsyncLocal<bool> UsesConstantRemainder = new();
@@ -227,6 +228,8 @@ public static partial class CSharpBackend
         UsesArrayRanges.Value = false;
         bool previousTensorMatMul = UsesTensorMatMul.Value;
         UsesTensorMatMul.Value = false;
+        bool previousTensorCsrMatVec = UsesTensorCsrMatVec.Value;
+        UsesTensorCsrMatVec.Value = false;
         bool previousWebSleep = UsesWebSleep.Value;
         UsesWebSleep.Value = false;
         bool previousIntegerRuntime = UsesIntegerRuntime.Value;
@@ -353,6 +356,7 @@ public static partial class CSharpBackend
             if (UsesNativeStrings.Value) NativeStringRuntime.Emit(writer);
             if (UsesArrayRanges.Value) ArrayRangeRuntime.Emit(writer);
             if (UsesTensorMatMul.Value) TensorMatMulRuntime.Emit(writer);
+            if (UsesTensorCsrMatVec.Value) TensorCsrMatVecRuntime.Emit(writer);
             if (UsesIntegerRuntime.Value) IntegerRuntime.Emit(writer);
             if (UsesConstantRemainder.Value) IntegerRuntime.EmitConstantRemainder(writer);
             writer.Unindent(); writer.WriteLine("}");
@@ -380,6 +384,7 @@ public static partial class CSharpBackend
             UsesNativeStrings.Value = previousNativeStrings;
             UsesArrayRanges.Value = previousArrayRanges;
             UsesTensorMatMul.Value = previousTensorMatMul;
+            UsesTensorCsrMatVec.Value = previousTensorCsrMatVec;
             UsesWebSleep.Value = previousWebSleep;
             UsesIntegerRuntime.Value = previousIntegerRuntime;
             UsesConstantRemainder.Value = previousConstantRemainder;
@@ -2376,6 +2381,10 @@ public static partial class CSharpBackend
         if (call.NativeOperation == MirNativeOperation.TensorMatMul)
         {
             UsesTensorMatMul.Value = true;
+        }
+        else if (call.NativeOperation == MirNativeOperation.TensorCsrMatVec)
+        {
+            UsesTensorCsrMatVec.Value = true;
         }
         else if (call.NativeOperation is MirNativeOperation.ArrayRangeLength or MirNativeOperation.ArrayRangeIndex)
         {
