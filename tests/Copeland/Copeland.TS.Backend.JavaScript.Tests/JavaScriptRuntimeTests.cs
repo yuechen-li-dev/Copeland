@@ -642,6 +642,59 @@ public sealed class JavaScriptRuntimeTests
     }
 
     [Fact]
+    public async Task Production_inlines_loop_array_checks_and_preserves_operand_order()
+    {
+        var compilation = CopelandCompiler.CompileToMir("""
+            function tick(log: MutableArray<int>, digit: int, value: int): int {
+                log[0] = log[0] * 10 + digit;
+                return value;
+            }
+            function target(log: MutableArray<int>, output: MutableArray<int>): MutableArray<int> {
+                tick(log, 1, 0);
+                return output;
+            }
+            function store(output: MutableArray<int>, input: int[], log: MutableArray<int>, index: int, enabled: boolean): int {
+                while (enabled) {
+                    return target(log, output)[tick(log, 2, index)] = input[tick(log, 3, 0)];
+                }
+                return -1;
+            }
+            function hasValue(input: int[], index: int, enabled: boolean): boolean {
+                for (let iteration: int = 0; iteration < 1; iteration = iteration + 1) {
+                    if (enabled && input[index] != 0) { return true; }
+                }
+                return false;
+            }
+            """);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        string source = Assert.IsType<string>(emitted.SourceText);
+        string store = source[source.IndexOf("function store(", StringComparison.Ordinal)
+            ..source.IndexOf("function hasValue(", StringComparison.Ordinal)];
+        Assert.Contains("Copeland array index is out of bounds.", store, StringComparison.Ordinal);
+        Assert.DoesNotMatch(@"__cope_\w+_(?:get|idx)_", store);
+
+        ProcessResult result = await RunNodeAsync(source + """
+
+            for (const [index, input, enabled] of [[0, [7], true], [-1, [], true], [1, [], true], [0, [], true], [-1, [], false]]) {
+                const output = [0];
+                const log = [0];
+                try {
+                    console.log(store(output, input, log, index, enabled), output[0], log[0]);
+                } catch (error) {
+                    console.log(error instanceof RangeError, output[0], log[0]);
+                }
+            }
+            console.log(hasValue([], 0, false), hasValue([7], 0, true));
+            try { hasValue([], 0, true); } catch (error) { console.log(error instanceof RangeError); }
+            """);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("7 7 123\ntrue 0 12\ntrue 0 12\ntrue 0 123\n-1 0 0\nfalse true\ntrue\n", result.StdOut);
+    }
+
+    [Fact]
     public async Task Production_folds_constant_branches_and_proven_array_reads()
     {
         var compilation = CopelandCompiler.CompileToMir("""

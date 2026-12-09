@@ -4459,6 +4459,10 @@ public static partial class JavaScriptBackend
         EmittedExpression index = EmitExpression(access.Index, function, catalog, results, names, flowEnabled);
         if (IsProduction(names))
         {
+            if (InlineLoopArrayChecks(names))
+            {
+                return EmitStagedCheckedArrayOperation(receiver, index, names);
+            }
             return EmitOutlinedArrayRead(receiver, index, names);
         }
         var prelude = new List<EmittedLine>(receiver.Prelude);
@@ -5371,7 +5375,7 @@ public static partial class JavaScriptBackend
         EmittedExpression receiver = EmitExpression(receiverExpression, function, catalog, results, names, flowEnabled);
         EmittedExpression index = EmitExpression(indexExpression, function, catalog, results, names, flowEnabled);
         EmittedExpression? value = valueExpression is null ? null : EmitExpression(valueExpression, function, catalog, results, names, flowEnabled);
-        if (IsProduction(names))
+        if (IsProduction(names) && (upperBoundProven || !InlineLoopArrayChecks(names)))
         {
             if (value is null)
             {
@@ -5396,38 +5400,43 @@ public static partial class JavaScriptBackend
             }
         }
 
-        string arrayTemporary = names.NextTemporary("mutable_array");
+        return EmitStagedCheckedArrayOperation(receiver, index, names, value, discardResult, upperBoundProven);
+    }
+
+    // Keep the checks beside the indexed operation in hot loops so the JS engine
+    // can optimize them using the array and index information at the access site.
+    private static bool InlineLoopArrayChecks(GeneratedNames names)
+        => IsProduction(names) && ContinueIncrements.Value is { Count: > 0 };
+
+    private static EmittedExpression EmitStagedCheckedArrayOperation(
+        EmittedExpression receiver, EmittedExpression index, GeneratedNames names,
+        EmittedExpression? value = null, bool discardResult = false, bool upperBoundProven = false)
+    {
+        string arrayTemporary = names.NextTemporary("array_receiver");
         string indexTemporary = names.NextTemporary("array_index");
         string outOfBounds = upperBoundProven
             ? $"{indexTemporary} < 0"
             : $"{indexTemporary} < 0 || {indexTemporary} >= {arrayTemporary}.length";
-        string boundsCheck = $"if ({outOfBounds}) throw new RangeError(\"Copeland array index is out of bounds.\");";
-        if (discardResult && value is not null)
+        // Capture the receiver before evaluating the index. A failing check
+        // must also precede the assignment value and any statements it needs.
+        var statements = new List<EmittedLine>(receiver.Prelude)
         {
-            // Stage each operand at its evaluation point, including any
-            // statements it needs to produce its value.
-            var statements = new List<EmittedLine>(receiver.Prelude)
-            {
-                new($"const {arrayTemporary} = {receiver.Value};", 0),
-            };
-            statements.AddRange(index.Prelude);
-            statements.Add(new EmittedLine($"const {indexTemporary} = {index.Value};", 0));
-            statements.Add(new EmittedLine(boundsCheck, 0));
-            statements.AddRange(value.Prelude);
-            return new EmittedExpression(statements, $"{arrayTemporary}[{indexTemporary}] = {value.Value}");
-        }
-
-        var prelude = new List<EmittedLine>(receiver.Prelude);
-        prelude.AddRange(index.Prelude);
-        if (value is not null) prelude.AddRange(value.Prelude);
-        string operation = $"return {arrayTemporary}[{indexTemporary}]";
+            new($"const {arrayTemporary} = {receiver.Value};", 0),
+        };
+        statements.AddRange(index.Prelude);
+        statements.Add(new EmittedLine($"const {indexTemporary} = {index.Value};", 0));
+        statements.Add(new EmittedLine($"if ({outOfBounds}) throw new RangeError(\"Copeland array index is out of bounds.\");", 0));
+        string operation = $"{arrayTemporary}[{indexTemporary}]";
         if (value is not null)
         {
-            string valueTemporary = names.NextTemporary("array_value");
-            operation = $"const {valueTemporary} = {value.Value}; {arrayTemporary}[{indexTemporary}] = {valueTemporary}; return {valueTemporary}";
+            statements.AddRange(value.Prelude);
+            operation += $" = {value.Value}";
+            if (!discardResult)
+            {
+                operation = $"({operation})";
+            }
         }
-        string expression = $"(() => {{ const {arrayTemporary} = {receiver.Value}; const {indexTemporary} = {index.Value}; {boundsCheck} {operation}; }})()";
-        return new EmittedExpression(prelude, expression);
+        return new EmittedExpression(statements, operation);
     }
 
     private static EmittedExpression EmitOutlinedArrayRead(
