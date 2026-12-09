@@ -4500,23 +4500,43 @@ public static partial class JavaScriptBackend
             return EmitExpression(integer, function, catalog, results, names, flowEnabled);
         }
         EmittedExpression operand = EmitExpression(conversion.Operand, function, catalog, results, names, flowEnabled);
-        string value = conversion.Kind switch
+        if (conversion.Kind == MirNumericConversionKind.StringFrom)
         {
-            MirNumericConversionKind.StringFrom when conversion.Operand.Type is MirType { Identifier: "boolean" }
-                => $"({operand.Value} ? \"true\" : \"false\")",
-            MirNumericConversionKind.StringFrom => $"String({operand.Value})",
-            MirNumericConversionKind.IntToFloat => operand.Value,
-            MirNumericConversionKind.IntFloor => EmitCheckedIntConversion($"Math.floor({operand.Value})"),
-            MirNumericConversionKind.IntCeil => EmitCheckedIntConversion($"Math.ceil({operand.Value})"),
-            MirNumericConversionKind.IntTruncate => EmitCheckedIntConversion($"Math.trunc({operand.Value})"),
-            MirNumericConversionKind.IntRound => EmitCheckedIntConversion($"({operand.Value} < 0 ? Math.ceil({operand.Value} - 0.5) : Math.floor({operand.Value} + 0.5))"),
+            string value = conversion.Operand.Type.Identifier == "boolean"
+                ? $"({operand.Value} ? \"true\" : \"false\")"
+                : $"String({operand.Value})";
+            return new EmittedExpression(operand.Prelude, value);
+        }
+        if (conversion.Kind == MirNumericConversionKind.IntToFloat)
+        {
+            return operand;
+        }
+
+        var prelude = new List<EmittedLine>(operand.Prelude);
+        string input = operand.Value;
+        if (conversion.Kind == MirNumericConversionKind.IntRound)
+        {
+            // The sign test and selected rounding operation must share one operand evaluation.
+            input = names.NextTemporary("round_operand");
+            prelude.Add(new EmittedLine($"const {input} = {operand.Value};", 0));
+        }
+        string rounded = conversion.Kind switch
+        {
+            MirNumericConversionKind.IntFloor => $"Math.floor({input})",
+            MirNumericConversionKind.IntCeil => $"Math.ceil({input})",
+            MirNumericConversionKind.IntTruncate => $"Math.trunc({input})",
+            MirNumericConversionKind.IntRound => $"({input} < 0 ? Math.ceil({input} - 0.5) : Math.floor({input} + 0.5))",
             _ => throw new InvalidOperationException($"Unsupported numeric conversion {conversion.Kind}."),
         };
-        return new EmittedExpression(operand.Prelude, value);
-    }
 
-    private static string EmitCheckedIntConversion(string value)
-        => $"(() => {{ const __cope_int = {value}; if (!Number.isFinite(__cope_int) || !Number.isInteger(__cope_int) || __cope_int < -2147483648 || __cope_int > 2147483647) throw new RangeError(\"Copeland int conversion overflow\"); return __cope_int; }})()";
+        // Math's rounding operations already return integers, NaN, or infinities.
+        // Test the inclusive range so NaN and both infinities trap as well.
+        string result = names.NextTemporary("converted_int");
+        prelude.Add(new EmittedLine($"const {result} = {rounded};", 0));
+        prelude.Add(new EmittedLine(
+            $"if (!({result} >= -2147483648 && {result} <= 2147483647)) throw new RangeError(\"Copeland int conversion overflow\");", 0));
+        return new EmittedExpression(prelude, result);
+    }
 
     private static EmittedExpression EmitUnary(
         MirUnaryExpression unary,
