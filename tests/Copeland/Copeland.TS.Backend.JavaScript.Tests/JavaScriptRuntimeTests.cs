@@ -530,6 +530,65 @@ public sealed class JavaScriptRuntimeTests
     }
 
     [Fact]
+    public async Task BoundsVerdict_proves_only_guarded_regions_in_production()
+    {
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir("""
+            function read(length: int, index: int): int {
+                const values: MutableArray<int> = MutableArray<int>(length);
+                if (index >= 0 && index < values.length) {
+                    values[index] = 11;
+                    return values[index];
+                }
+                return -1;
+            }
+
+            function afterGuard(length: int, index: int): int {
+                const values: MutableArray<int> = MutableArray<int>(length);
+                if (index < 0 || index >= values.length) {
+                    return -1;
+                }
+                values[index] = 29;
+                return values[index];
+            }
+
+            function outside(length: int, index: int): int {
+                const values: MutableArray<int> = MutableArray<int>(length);
+                if (index >= 0 && index < values.length) {
+                    values[index] = 7;
+                }
+                return values[index];
+            }
+
+            function disproven(): int {
+                const values: MutableArray<int> = MutableArray<int>(4);
+                return values[-1];
+            }
+            """);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+
+        string source = Assert.IsType<string>(emitted.SourceText);
+        string proven = source[source.IndexOf("function read(", StringComparison.Ordinal)
+            ..source.IndexOf("function outside(", StringComparison.Ordinal)];
+        Assert.Contains("((values)[index] = 11)", proven, StringComparison.Ordinal);
+        Assert.Contains("((values)[index] = 29)", proven, StringComparison.Ordinal);
+        Assert.DoesNotContain("Verdict", source, StringComparison.Ordinal);
+
+        ProcessResult result = await RunNodeAsync(source + """
+
+            console.log(read(4, 0), read(4, -1), read(0, 0));
+            console.log(afterGuard(4, 3), afterGuard(4, 4), afterGuard(0, 0));
+            console.log(outside(4, 3));
+            for (const read of [() => outside(4, 4), () => outside(4, -1), disproven]) {
+                try { read(); } catch (error) { console.log(error instanceof RangeError); }
+            }
+            """);
+        Assert.Equal("11 -1 -1\n29 -1 -1\n7\ntrue\ntrue\ntrue\n", result.StdOut);
+    }
+
+    [Fact]
     public async Task TensorCsrMatVec_preserves_entry_order_checks_storage_and_evaluates_arguments_once()
     {
         CopelandCompilation compilation = CopelandCompiler.CompileToMir("""
