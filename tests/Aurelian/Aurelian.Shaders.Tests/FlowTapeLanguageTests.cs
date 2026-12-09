@@ -47,8 +47,8 @@ public sealed class FlowTapeLanguageTests
             flow Parent(count: u32) -> u32 {
                 state Begin initial {
                     transition match Launch.Start {
-                        Start => { run Child(count) -> Accept; },
-                        Stop => Done,
+                        Launch.Start => { run Child(count) -> Accept; },
+                        Launch.Stop => Done,
                     }
                 }
                 state Accept(value: u32) { finish value; }

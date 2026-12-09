@@ -65,6 +65,7 @@ may bind the case payload. A bare state name sets the next state to execute.
 `yield` keeps the current state. A block can update the board or branch on a
 payload, and every path through it must end in flow control. Payload bindings
 must leave `board`, `__frame`, and `__machine` available to flow execution.
+Visual TS uses its usual qualified cases, such as `Signal.Tick`.
 
 ```typescript
 enum Signal { Tick, Alert(strength: int), Reset }
