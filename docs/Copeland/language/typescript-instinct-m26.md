@@ -15,13 +15,13 @@ These calls are typed native operations in MIR and have matching C# and JavaScri
 | Form | Semantics |
 | --- | --- |
 | `String.Split(value, separator)` | Ordinal separator, preserves empty fields. Empty separator splits UTF-16 code units; empty input then gives an empty array. |
-| `String.IndexOf(value, search)` | First ordinal UTF-16 offset, or `-1`; empty search gives `0`. |
+| `String.IndexOf(value, search, start?)` | First ordinal UTF-16 offset at or after `start`, or `-1`. The default start is `0`. The start is clamped to `[0, value.length]`. An empty search returns the clamped start. |
 | `String.CodeAt(value, index)` | UTF-16 code unit as `int`. Negative or upper-bound index traps with `String index is out of bounds.` |
 | `String.FromCode(code)` | Constructs one exact UTF-16 code unit, including a surrogate. Values outside 0–65535 trap with `Invalid UTF-16 code unit.` |
 | `String.Slice(value, start, end)` | End exclusive. Negative offsets count from the end; both bounds clamp to the string. Reversed bounds give an empty string. |
 | `String.Join(parts, separator)` | Joins a `string[]` in order. |
 
-There are no optional search positions, regular-expression separators, locale rules, or arbitrary CLR string methods in this surface. Strings remain immutable. `text.split(",")` receives the exact repair `String.Split(text, ",")`. `text.slice(start)` is repaired to `String.Slice(text, start, text.length)`. `.Length` is repaired to `.length`.
+Strings remain immutable. `text.split(",")` receives the exact repair `String.Split(text, ",")`. `text.slice(start)` is repaired to `String.Slice(text, start, text.length)`. `.Length` is repaired to `.length`.
 
 ## Numeric and mutation policy
 

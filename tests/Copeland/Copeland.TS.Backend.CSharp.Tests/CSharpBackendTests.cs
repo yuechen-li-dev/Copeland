@@ -14,6 +14,39 @@ namespace Copeland.TS.Backend.CSharp.Tests;
 public sealed class CSharpBackendTests
 {
     [Fact]
+    public void String_index_of_accepts_a_clamped_utf16_start()
+    {
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir("""
+            function find(value: string, needle: string, start: int): int {
+                return String.IndexOf(value, needle, start);
+            }
+
+            function findFirst(value: string, needle: string): int {
+                return String.IndexOf(value, needle);
+            }
+            """);
+        Assert.Empty(compilation.Diagnostics);
+        CSharpCompilation emitted = CSharpBackend.Emit(compilation.MirCompilation!.Program!);
+        Assert.Empty(emitted.Diagnostics);
+        var generated = RoslynCompileHelper.CompileGeneratedSource(emitted.SourceText);
+        Assert.True(generated.Success, string.Join(Environment.NewLine, generated.Diagnostics));
+
+        const string value = "a\uD83D\uDE00a\0A";
+        int Find(string text, string needle, int start)
+            => Assert.IsType<int>(GeneratedModuleInvoker.Invoke(generated.Assembly!, "find", text, needle, start));
+
+        Assert.Equal(0, Find(value, "a", int.MinValue));
+        Assert.Equal(3, Find(value, "a", 1));
+        Assert.Equal(-1, Find(value, "a", 4));
+        Assert.Equal(2, Find(value, "\uDE00", 2));
+        Assert.Equal(4, Find(value, "\0", 3));
+        Assert.Equal(6, Find(value, "", int.MaxValue));
+        Assert.Equal(-1, Find(value, "A", 6));
+        Assert.Equal(0, Find("", "", -1));
+        Assert.Equal(0, Assert.IsType<int>(GeneratedModuleInvoker.Invoke(generated.Assembly!, "findFirst", value, "a")));
+    }
+
+    [Fact]
     public void Text_document_slots_materialize_as_ordered_immutable_nodes()
     {
         CopelandCompilation compilation = CopelandCompiler.CompileToMir("""

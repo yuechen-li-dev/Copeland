@@ -42,6 +42,12 @@ internal static int __cope_native_StringIndexOf(string value, string search)
     return value.IndexOf(search, global::System.StringComparison.Ordinal);
 }
 
+internal static int __cope_native_StringIndexOfFrom(string value, string search, int start)
+{
+    start = global::System.Math.Clamp(start, 0, value.Length);
+    return value.IndexOf(search, start, global::System.StringComparison.Ordinal);
+}
+
 internal static int __cope_native_StringCodeAt(string value, int index)
 {
     if (unchecked((uint)index) >= (uint)value.Length)

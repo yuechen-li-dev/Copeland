@@ -10,6 +10,29 @@ namespace Copeland.TS.Backend.JavaScript.Tests;
 public sealed class JavaScriptRuntimeTests
 {
     [Fact]
+    public async Task String_index_of_accepts_a_clamped_utf16_start()
+    {
+        JavaScriptCompilation emitted = Emit("""
+            function find(value: string, needle: string, start: int): int {
+                return String.IndexOf(value, needle, start);
+            }
+
+            function findFirst(value: string, needle: string): int {
+                return String.IndexOf(value, needle);
+            }
+            """);
+        ProcessResult result = await RunNodeAsync(emitted.SourceText + """
+
+            const value = "a" + String.fromCharCode(0xd83d, 0xde00) + "a" + String.fromCharCode(0) + "A";
+            console.log(find(value, "a", -2147483648), find(value, "a", 1), find(value, "a", 4));
+            console.log(find(value, String.fromCharCode(0xde00), 2), find(value, String.fromCharCode(0), 3));
+            console.log(find(value, "", 2147483647), find(value, "A", 6), find("", "", -1), findFirst(value, "a"));
+            """);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("0 3 -1\n2 4\n6 -1 0 0\n", result.StdOut);
+    }
+
+    [Fact]
     public async Task Production_proves_private_array_parameters_from_all_direct_callers()
     {
         CopelandCompilation compilation = CopelandCompiler.CompileToMir("""

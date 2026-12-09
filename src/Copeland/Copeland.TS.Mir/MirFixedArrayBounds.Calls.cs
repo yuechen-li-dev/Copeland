@@ -10,7 +10,8 @@ public sealed partial class MirFixedArrayBounds
 
     private static bool IsClosedNativeCall(MirCallExpression call)
         => call.NativeOperation is (MirNativeOperation.StringSplit
-            or MirNativeOperation.StringIndexOf or MirNativeOperation.StringCodeAt
+            or MirNativeOperation.StringIndexOf or MirNativeOperation.StringIndexOfFrom
+            or MirNativeOperation.StringCodeAt
             or MirNativeOperation.StringSlice or MirNativeOperation.StringJoin
             or MirNativeOperation.StringFromCode)
             && MirNativeOperations.IsValid(call);

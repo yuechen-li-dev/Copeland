@@ -26,6 +26,10 @@ function __cope_native_StringIndexOf(value, search) {
     return value.indexOf(search);
 }
 
+function __cope_native_StringIndexOfFrom(value, search, start) {
+    return value.indexOf(search, start);
+}
+
 function __cope_native_StringCodeAt(value, index) {
     // charCodeAt returns NaN when an integer index is out of bounds.
     const code = value.charCodeAt(index);
