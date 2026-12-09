@@ -175,7 +175,7 @@ public sealed class NumericConversionTests
 
         Assert.Contains("CultureInfo.InvariantCulture", csharp, StringComparison.Ordinal);
         Assert.Contains("Math.Ceiling", csharp, StringComparison.Ordinal);
-        Assert.Contains("Number.isFinite", javascript, StringComparison.Ordinal);
+        Assert.Matches(@"!\((\w+) >= -2147483648 && \1 <= 2147483647\)", javascript);
         Assert.Contains("Math.floor", javascript, StringComparison.Ordinal);
     }
 }
