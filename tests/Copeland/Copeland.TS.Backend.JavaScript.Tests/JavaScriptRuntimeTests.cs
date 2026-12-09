@@ -622,6 +622,22 @@ public sealed class JavaScriptRuntimeTests
             console.log(run([0, 0, 0], [], [], [], 0, 2).join(","));
             console.log(run([0], [], [], [], 0, 2147483647).length);
             console.log(run([0, 1], [0], [1], [], 1, 0).length);
+            const tiledRows = 20;
+            const tiledEntries = 97;
+            const tiledOffsets = new Array(tiledRows + 1).fill(tiledEntries);
+            tiledOffsets.splice(0, 4, 0, 3, 5, 6);
+            const tiledIndices = [0, 0, 0, 1, 2, 0, 3, ...new Array(90).fill(0)];
+            const epsilon = 2 ** -27;
+            const tiledWeights = [1e16, 1, -1e16, -1, 1 + epsilon, -0, 2, ...new Array(90).fill(0)];
+            for (const [count, tile] of [[5, 4], [9, 8]]) {
+                const tiledVectors = Array.from({ length: count }, (_, vector) => [1, 1, 1 - epsilon, vector + 1]).flat();
+                const actual = run(tiledOffsets, tiledIndices, tiledWeights, tiledVectors, 4, count);
+                const matches = actual.length === count * tiledRows && actual.every((value, index) => {
+                    const expected = index % tiledRows === 3 ? 2 * (Math.floor(index / tiledRows) + 1) : 0;
+                    return Object.is(value, expected);
+                });
+                console.log(__cope_native_csrTile(tiledRows, tiledEntries, count) === tile && matches);
+            }
             const invalid = [
                 [[], [], [], [], 0, 0],
                 [[1, 1], [0], [1], [1], 1, 1],
@@ -642,7 +658,7 @@ public sealed class JavaScriptRuntimeTests
                 catch (error) { return error instanceof RangeError; }
             }));
             """);
-        Assert.Equal("0,0,-4,0,0,6\n0,3,3,5 0,3,0,1,0 10000000000000000,1,-10000000000000000,-2,2 1,3,4,1,2,-1,5,0.5\n21 12\n0,0,0,0\n0\n0\ntrue\n",
+        Assert.Equal("0,0,-4,0,0,6\n0,3,3,5 0,3,0,1,0 10000000000000000,1,-10000000000000000,-2,2 1,3,4,1,2,-1,5,0.5\n21 12\n0,0,0,0\n0\n0\ntrue\ntrue\ntrue\n",
             result.StdOut);
     }
 

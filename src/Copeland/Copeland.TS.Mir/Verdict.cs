@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Copeland.TS.Mir;
 
 internal enum VerdictKind : byte
@@ -32,13 +30,13 @@ internal readonly struct Verdict<TEvidence, TRefutation>
     public static Verdict<TEvidence, TRefutation> Disproven(TRefutation refutation)
         => new(VerdictKind.Disproven, default!, refutation);
 
-    public bool TryGetEvidence([MaybeNullWhen(false)] out TEvidence evidence)
+    public bool TryGetEvidence([global::System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out TEvidence evidence)
     {
         evidence = _evidence;
         return Kind == VerdictKind.Proven;
     }
 
-    public bool TryGetRefutation([MaybeNullWhen(false)] out TRefutation refutation)
+    public bool TryGetRefutation([global::System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out TRefutation refutation)
     {
         refutation = _refutation;
         return Kind == VerdictKind.Disproven;

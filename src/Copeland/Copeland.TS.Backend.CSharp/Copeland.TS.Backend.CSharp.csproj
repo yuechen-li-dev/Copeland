@@ -6,6 +6,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="../Copeland.TS.Mir/Verdict.cs" LogicalName="Copeland.Mir.Verdict.cs" />
     <EmbeddedResource Include="CSharp/NpmSidecarGuest.mjs" LogicalName="Copeland.NpmSidecarGuest.mjs" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <ProjectReference Include="../Copeland.TS.Mir/Copeland.TS.Mir.csproj" />
