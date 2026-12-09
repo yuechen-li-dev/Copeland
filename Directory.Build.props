@@ -9,7 +9,7 @@
     <Deterministic>true</Deterministic>
     <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
     <!-- Public Copeland TS release authority. Packaging validation enforces all copies. -->
-    <CopelandToolchainVersion>0.1.0-preview.1</CopelandToolchainVersion>
+    <CopelandToolchainVersion>0.1.0-preview.2</CopelandToolchainVersion>
     <Version Condition="'$(Version)' == ''">$(CopelandToolchainVersion)</Version>
     <PackageVersion Condition="'$(PackageVersion)' == ''">$(CopelandToolchainVersion)</PackageVersion>
   </PropertyGroup>
