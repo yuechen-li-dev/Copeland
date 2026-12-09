@@ -589,6 +589,118 @@ public sealed class JavaScriptRuntimeTests
     }
 
     [Fact]
+    public async Task TensorCsrMatVec_preserves_entry_order_checks_storage_and_evaluates_arguments_once()
+    {
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir("""
+            function dimension(log: MutableArray<int>, digit: int, extent: int): int {
+                log[0] = log[0] * 10 + digit;
+                return extent;
+            }
+            function run(offsets: int[], indices: MutableArray<int>, values: float[],
+                vectors: MutableArray<float>, columns: int, count: int): float[] {
+                return Tensor.CsrMatVec(offsets, indices, values, vectors, columns, count);
+            }
+            function ordered(log: MutableArray<int>): float[] {
+                return Tensor.CsrMatVec([0, 1], [0], [3.0], [7.0],
+                    dimension(log, 1, 1), dimension(log, 2, 1));
+            }
+            """);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        ProcessResult result = await RunNodeAsync(emitted.SourceText + """
+
+            const offsets = [0, 3, 3, 5];
+            const indices = [0, 3, 0, 1, 0];
+            const values = [1e16, 1, -1e16, -2, 2];
+            const vectors = [1, 3, 4, 1, 2, -1, 5, 0.5];
+            console.log(run(offsets, indices, values, vectors, 4, 2).join(","));
+            console.log(offsets.join(","), indices.join(","), values.join(","), vectors.join(","));
+            const log = [0];
+            console.log(ordered(log)[0], log[0]);
+            console.log(run([0, 0, 0], [], [], [], 0, 2).join(","));
+            console.log(run([0], [], [], [], 0, 2147483647).length);
+            console.log(run([0, 1], [0], [1], [], 1, 0).length);
+            const invalid = [
+                [[], [], [], [], 0, 0],
+                [[1, 1], [0], [1], [1], 1, 1],
+                [[0, 0], [0], [1], [1], 1, 1],
+                [[0, 1, 0, 1], [0], [1], [1], 1, 1],
+                [[0, 2, 1], [0], [1], [1], 1, 1],
+                [[0, 0.5, 1], [0], [1], [1], 1, 1],
+                [[0, 1], [-1], [1], [1], 1, 1],
+                [[0, 1], [1], [1], [], 1, 0],
+                [[0, 1], [0.5], [1], [1], 1, 1],
+                [[0, 1], [0], [], [1], 1, 1],
+                [[0, 1], [0], [1], [], 1, 1],
+                [[0], [], [], [], 2147483647, 2],
+                [[0, 0, 0], [], [], [], 0, 2147483647],
+            ];
+            console.log(invalid.every(args => {
+                try { run(...args); return false; }
+                catch (error) { return error instanceof RangeError; }
+            }));
+            """);
+        Assert.Equal("0,0,-4,0,0,6\n0,3,3,5 0,3,0,1,0 10000000000000000,1,-10000000000000000,-2,2 1,3,4,1,2,-1,5,0.5\n21 12\n0,0,0,0\n0\n0\ntrue\n",
+            result.StdOut);
+    }
+
+    [Fact]
+    public async Task Checked_float_conversions_preserve_traps_and_evaluation_order_in_node()
+    {
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir("""
+            function floorValue(value: float): int { return Int.Floor(value); }
+            function ceilValue(value: float): int { return Int.Ceil(value); }
+            function truncValue(value: float): int { return Int.Truncate(value); }
+            function roundValue(value: float): int { return Int.Round(value); }
+            function tick(log: MutableArray<int>, digit: int, value: float): float {
+                log[0] = log[0] * 10 + digit;
+                return value;
+            }
+            function convert(log: MutableArray<int>): int {
+                return Int.Floor(tick(log, 1, 2.75)) + Int.Round(tick(log, 2, -4.5));
+            }
+            function afterTrap(log: MutableArray<int>, value: float): int {
+                return Int.Floor(tick(log, 3, value)) + Int.Ceil(tick(log, 4, 8.5));
+            }
+            function shortCircuit(log: MutableArray<int>, enabled: boolean, value: float): boolean {
+                return enabled && Int.Truncate(tick(log, 5, value)) == 0;
+            }
+            """);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+
+        string source = Assert.IsType<string>(emitted.SourceText);
+        string floor = source[source.IndexOf("function floorValue(", StringComparison.Ordinal)
+            ..source.IndexOf("function ceilValue(", StringComparison.Ordinal)];
+        Assert.Contains("= Math.floor(value);", floor, StringComparison.Ordinal);
+        Assert.DoesNotContain("=>", floor, StringComparison.Ordinal);
+
+        ProcessResult result = await RunNodeAsync(source + """
+
+            const conversions = [floorValue, ceilValue, truncValue, roundValue];
+            console.log(conversions.map(fn => fn(-2.5)).join(","));
+            console.log(floorValue(2147483647.75), ceilValue(-2147483648.75), truncValue(-2147483648.75));
+            console.log(conversions.map(fn => Object.is(fn(-0), -0)).join(","));
+            const bad = [NaN, Infinity, -Infinity, 2147483648, -2147483649];
+            console.log(conversions.every(fn => bad.every(value => {
+                try { fn(value); return false; }
+                catch (error) { return error instanceof RangeError; }
+            })));
+            const log = [0];
+            console.log(convert(log), log[0]);
+            try { afterTrap(log, Infinity); } catch (error) { console.log(error instanceof RangeError, log[0]); }
+            console.log(shortCircuit(log, false, NaN), log[0]);
+            console.log(shortCircuit(log, true, 0.75), log[0]);
+            """);
+        Assert.Equal("-3,-2,-2,-3\n2147483647 -2147483648 -2147483648\ntrue,true,true,false\ntrue\n-3 12\ntrue 123\nfalse 123\ntrue 1235\n",
+            result.StdOut);
+    }
+
+    [Fact]
     public async Task Production_proves_fixed_array_indices_in_counted_and_descending_loops()
     {
         CopelandCompilation compilation = CopelandCompiler.CompileToMir("""

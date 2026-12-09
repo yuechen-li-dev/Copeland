@@ -8735,12 +8735,12 @@ public static partial class Binder
             }
 
             if (c.Target is MemberAccessExpressionSyntax
-                { Target: NameExpressionSyntax { IdentifierToken.Text: "Tensor" }, NameToken.Text: "MatMul" } matMul
+                { Target: NameExpressionSyntax { IdentifierToken.Text: "Tensor" }, NameToken.Text: "MatMul" or "CsrMatVec" } tensor
                 && !_scope.TryLookup("Tensor", out _)
                 && !_classTypes.ContainsKey("Tensor")
                 && !_enumTypes.ContainsKey("Tensor"))
             {
-                return BindTensorMatMul(c, matMul);
+                return tensor.NameToken.Text == "MatMul" ? BindTensorMatMul(c, tensor) : BindTensorCsrMatVec(c, tensor);
             }
 
             if (_projectTypes == CopelandProjectTypeSet.ReactComponents
