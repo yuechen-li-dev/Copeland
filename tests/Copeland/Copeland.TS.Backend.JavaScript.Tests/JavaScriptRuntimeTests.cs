@@ -231,6 +231,61 @@ public sealed class JavaScriptRuntimeTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Production_preserves_private_array_facts_across_appends_to_owned_lists(bool ownedByCallers)
+    {
+        string caller = ownedByCallers
+            ? "return emit(scratch, local, index) + local.length;"
+            : "if (index < 0) { return emit(scratch, local, index); } return emit(scratch, supplied, index) + supplied.length;";
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir($$"""
+            function emit(scratch: MutableArray<int>, output: MutableList<int>, index: int): int {
+                for (let i: int = 0; i < 4; i = i + 1) { scratch[i] = i + 10; }
+                output.append(scratch[3]);
+                return scratch[index];
+            }
+
+            export function run(index: int, supplied: MutableList<int>): int {
+                const scratch = MutableArray<int>(4);
+                const local = MutableList<int>();
+                {{caller}}
+            }
+            """);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions
+            {
+                Profile = JavaScriptEmissionProfile.Production,
+                KnownModuleExports = new HashSet<string>(StringComparer.Ordinal) { "run" },
+            });
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        string source = Assert.IsType<string>(emitted.SourceText);
+        string helper = source[source.IndexOf("function emit(", StringComparison.Ordinal)
+            ..source.IndexOf("function run(", StringComparison.Ordinal)];
+        if (ownedByCallers)
+        {
+            Assert.Contains("(scratch)[3]", helper, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.DoesNotContain("(scratch)[3]", helper, StringComparison.Ordinal);
+        }
+
+        ProcessResult result = await RunNodeAsync(source + """
+
+            const supplied = [];
+            console.log(run(1, supplied));
+            try {
+                run(4, supplied);
+            } catch (error) {
+                console.log(error instanceof RangeError);
+            }
+            """);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("12\ntrue\n", result.StdOut);
+    }
+
+    [Theory]
     [InlineData(JavaScriptEmissionProfile.Diagnostic)]
     [InlineData(JavaScriptEmissionProfile.Symbolic)]
     [InlineData(JavaScriptEmissionProfile.Production)]
