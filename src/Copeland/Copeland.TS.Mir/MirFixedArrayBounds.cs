@@ -81,7 +81,9 @@ public sealed partial class MirFixedArrayBounds
                 proof = Analyze(function, lengths);
             }
             else if (IsSynchronous(function)
-                && function.Locals.Any(local => local.Type is MirMutableArrayType { IsGrowable: false }))
+                && (function.Locals.Any(local => local.Type is MirMutableArrayType { IsGrowable: false }
+                    || local.Type.Identifier == MirNativeOperations.CsrBatchType)
+                    || function.Parameters.Any(parameter => parameter.Type.Identifier == MirNativeOperations.CsrBatchType)))
             {
                 proof = Analyze(function);
             }
@@ -105,6 +107,8 @@ public sealed partial class MirFixedArrayBounds
         public Limit? ArrayLength { get; init; }
         public bool StableFixedArray { get; init; }
         public Limit? ScalarAlias { get; init; }
+        public CsrLimit? CsrUpperBound { get; init; }
+        public Binding? CsrVectorBaseOwner { get; init; }
         public int? MinimumArrayLength { get; init; }
         public ParameterSlot? ArrayParameter { get; init; }
         public bool LocalList { get; init; }
@@ -249,6 +253,8 @@ public sealed partial class MirFixedArrayBounds
                         ScalarAlias = stable && declaration.Local.Type.Identifier == "int"
                             ? StableScalarAlias(declaration.Initializer, state)
                             : null,
+                        CsrUpperBound = stable ? EstablishCsrLimit(declaration.Initializer, state) : null,
+                        CsrVectorBaseOwner = stable ? GetCsrVectorBaseOwner(declaration.Initializer, state) : null,
                         LocalList = stable && IsLocalListAllocation(declaration.Initializer),
                         BooleanAllocation = stable && declaration.Initializer is MirMutableArrayConstructionExpression
                             { MutableArrayType: { IsGrowable: false, ElementType.Identifier: "boolean" } } booleanAllocation
@@ -490,6 +496,11 @@ public sealed partial class MirFixedArrayBounds
                     when MirNativeOperations.IsValid(rangeIndex):
                     foreach (MirExpression argument in rangeIndex.Arguments) VisitExpression(argument, state);
                     VisitRelativeIndex(rangeIndex, state);
+                    break;
+                case MirCallExpression csr when MirNativeOperations.IsCsrBatchOperation(csr.NativeOperation)
+                    && MirNativeOperations.IsValid(csr):
+                    foreach (MirExpression argument in csr.Arguments) VisitExpression(argument, state);
+                    VisitCsrRead(csr, state);
                     break;
                 case MirCallExpression { NativeOperation: MirNativeOperation.StringCodeAt or MirNativeOperation.StringSlice } text
                     when MirNativeOperations.IsValid(text):
@@ -876,6 +887,11 @@ public sealed partial class MirFixedArrayBounds
             {
                 int minimum = GetRange(remainder.Left, state).Minimum is >= 0 ? 0 : 1 - modulus;
                 return new Range(minimum, new Limit(null, modulus));
+            }
+            if (expression is MirCallExpression { NativeOperation: MirNativeOperation.CsrRowStart } csr
+                && MirNativeOperations.IsValid(csr))
+            {
+                return new Range(0, null, IsIntegral: true);
             }
             if (expression is MirCallExpression { NativeOperation: MirNativeOperation.StringCodeAt })
             {

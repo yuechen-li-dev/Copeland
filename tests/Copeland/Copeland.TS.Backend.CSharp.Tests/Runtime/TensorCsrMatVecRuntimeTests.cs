@@ -1,11 +1,38 @@
 using Copeland.TS.Backend.CSharp;
 using Copeland.TS.Compiler;
+using Copeland.TS.Tests.TestSupport;
 using Xunit;
 
 namespace Copeland.TS.Backend.CSharp.Tests.Runtime;
 
 public sealed class TensorCsrMatVecRuntimeTests
 {
+    [Fact]
+    public void Sealed_csr_reads_follow_the_matching_batch_and_keep_the_checked_fallbacks()
+    {
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir(CsrBatchCases.Source);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        CSharpCompilation emitted = CSharpBackend.Emit(compilation.MirCompilation!.Program!);
+        Assert.Empty(emitted.Diagnostics);
+        Assert.Contains("batch.WeightProven(entry)", emitted.SourceText);
+        Assert.Contains("batch.ValueProven(start, entry)", emitted.SourceText);
+        Assert.Contains("__cope_native_CsrWeight(other, entry)", emitted.SourceText);
+        Assert.Contains("__cope_native_CsrValue(other, start, entry)", emitted.SourceText);
+        RoslynCompileResult compiled = RoslynCompileHelper.CompileGeneratedSource(emitted.SourceText);
+        Assert.True(compiled.Success, string.Join(Environment.NewLine, compiled.Diagnostics));
+        object? Run(string function, params object?[] args)
+            => GeneratedModuleInvoker.Invoke(compiled.Assembly!, function, args);
+
+        object? batch = Run("make");
+        object? other = Run("tiny");
+        Assert.Equal(33.0, Assert.IsType<double>(Run("sum", batch)));
+        Assert.False(Assert.IsType<bool>(Run("missVector")));
+        Assert.False(Assert.IsType<bool>(Run("invalidColumn")));
+        Assert.Throws<InvalidOperationException>(() => Run("appendAgain", batch));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Run("mismatched", batch, other));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Run("mismatchedBase", batch, other));
+    }
+
     [Fact]
     public void Multiplies_rectangular_csr_in_entry_order_and_rejects_invalid_storage()
     {

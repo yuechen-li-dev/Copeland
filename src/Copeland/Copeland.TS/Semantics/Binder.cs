@@ -8735,12 +8735,18 @@ public static partial class Binder
             }
 
             if (c.Target is MemberAccessExpressionSyntax
-                { Target: NameExpressionSyntax { IdentifierToken.Text: "Tensor" }, NameToken.Text: "MatMul" or "CsrMatVec" } tensor
+                { Target: NameExpressionSyntax { IdentifierToken.Text: "Tensor" } } tensor
+                && (tensor.NameToken.Text is "MatMul" or "CsrMatVec" || CsrOperation(tensor.NameToken.Text) is not null)
                 && !_scope.TryLookup("Tensor", out _)
                 && !_classTypes.ContainsKey("Tensor")
                 && !_enumTypes.ContainsKey("Tensor"))
             {
-                return tensor.NameToken.Text == "MatMul" ? BindTensorMatMul(c, tensor) : BindTensorCsrMatVec(c, tensor);
+                return tensor.NameToken.Text switch
+                {
+                    "MatMul" => BindTensorMatMul(c, tensor),
+                    "CsrMatVec" => BindTensorCsrMatVec(c, tensor),
+                    _ => BindCsrBatch(c, tensor, CsrOperation(tensor.NameToken.Text)!.Value),
+                };
             }
 
             if (_projectTypes == CopelandProjectTypeSet.ReactComponents
@@ -14448,6 +14454,12 @@ public static partial class Binder
                     $"Interface '{i.Identifier.Text}' is a field requirement, not a storage type. Use it as a generic constraint, for example '<T extends {i.Identifier.Text}>(value: T)'.",
                     i.Identifier);
                 return PrimitiveTypeSymbol.Error;
+            }
+            if (i.Identifier.Text == "CsrBatch" && !_enumTypes.ContainsKey(i.Identifier.Text)
+                && !_recordTypes.ContainsKey(i.Identifier.Text) && !_tableTypes.ContainsKey(i.Identifier.Text)
+                && !_clrImportedTypes.ContainsKey(i.Identifier.Text))
+            {
+                return PrimitiveTypeSymbol.CsrBatch;
             }
             if (_enumTypes.TryGetValue(i.Identifier.Text, out var enumType))
                 return UseEnumType(enumType);

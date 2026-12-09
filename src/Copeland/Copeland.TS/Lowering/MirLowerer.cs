@@ -1628,6 +1628,7 @@ public static class MirLowerer
         TableTypeSymbol table => new MirTableType(new MirTableId(table.Id.ToString()), table.Name),
         TableRowTypeSymbol row => new MirTableRowType(row.TableId + ".row", row.Name),
         ColumnTypeSymbol column => new MirColumnType(ToMirType(column.ElementType)),
+        _ when type == PrimitiveTypeSymbol.CsrBatch => new MirNamedType(MirNativeOperations.CsrBatchType),
         _ => new MirNamedType(type.Name)
     };
 

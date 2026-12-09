@@ -85,6 +85,7 @@ public static partial class CSharpBackend
     private static readonly AsyncLocal<bool> UsesArrayRanges = new();
     private static readonly AsyncLocal<bool> UsesTensorMatMul = new();
     private static readonly AsyncLocal<bool> UsesTensorCsrMatVec = new();
+    private static readonly AsyncLocal<bool> UsesCsrBatch = new();
     private static readonly AsyncLocal<bool> UsesWebSleep = new();
     private static readonly AsyncLocal<bool> UsesIntegerRuntime = new();
     private static readonly AsyncLocal<bool> UsesConstantRemainder = new();
@@ -230,6 +231,8 @@ public static partial class CSharpBackend
         UsesTensorMatMul.Value = false;
         bool previousTensorCsrMatVec = UsesTensorCsrMatVec.Value;
         UsesTensorCsrMatVec.Value = false;
+        bool previousCsrBatch = UsesCsrBatch.Value;
+        UsesCsrBatch.Value = false;
         bool previousWebSleep = UsesWebSleep.Value;
         UsesWebSleep.Value = false;
         bool previousIntegerRuntime = UsesIntegerRuntime.Value;
@@ -357,6 +360,7 @@ public static partial class CSharpBackend
             if (UsesArrayRanges.Value) ArrayRangeRuntime.Emit(writer);
             if (UsesTensorMatMul.Value) TensorMatMulRuntime.Emit(writer);
             if (UsesTensorCsrMatVec.Value) TensorCsrMatVecRuntime.Emit(writer);
+            if (UsesCsrBatch.Value) CsrBatchRuntime.Emit(writer);
             if (UsesIntegerRuntime.Value) IntegerRuntime.Emit(writer);
             if (UsesConstantRemainder.Value) IntegerRuntime.EmitConstantRemainder(writer);
             writer.Unindent(); writer.WriteLine("}");
@@ -385,6 +389,7 @@ public static partial class CSharpBackend
             UsesArrayRanges.Value = previousArrayRanges;
             UsesTensorMatMul.Value = previousTensorMatMul;
             UsesTensorCsrMatVec.Value = previousTensorCsrMatVec;
+            UsesCsrBatch.Value = previousCsrBatch;
             UsesWebSleep.Value = previousWebSleep;
             UsesIntegerRuntime.Value = previousIntegerRuntime;
             UsesConstantRemainder.Value = previousConstantRemainder;
@@ -2387,6 +2392,10 @@ public static partial class CSharpBackend
         {
             UsesTensorCsrMatVec.Value = true;
         }
+        else if (MirNativeOperations.IsCsrBatchOperation(call.NativeOperation))
+        {
+            UsesCsrBatch.Value = true;
+        }
         else if (call.NativeOperation is MirNativeOperation.ArrayRangeLength or MirNativeOperation.ArrayRangeIndex)
         {
             UsesArrayRanges.Value = true;
@@ -2425,6 +2434,13 @@ public static partial class CSharpBackend
         if (call.NativeOperation == MirNativeOperation.ArrayRangeIndex && IsFixedArrayAccessProven(function, call))
         {
             return $"({arguments[0]} + {arguments[2]})";
+        }
+        if (call.NativeOperation is MirNativeOperation.CsrWeight or MirNativeOperation.CsrValue
+            && IsFixedArrayAccessProven(function, call))
+        {
+            UsesCsrBatch.Value = true;
+            string method = call.NativeOperation == MirNativeOperation.CsrWeight ? "WeightProven" : "ValueProven";
+            return $"{arguments[0]}.{method}({string.Join(", ", arguments.Skip(1))})";
         }
         return EmitNativeOrDirectCall(call, arguments, owner);
     }
@@ -3879,6 +3895,12 @@ public static partial class CSharpBackend
         return "global::" + definition + "<" + string.Join(", ", type.TypeArguments.Select(MapType)) + ">";
     }
 
+    private static string MapCsrBatch()
+    {
+        UsesCsrBatch.Value = true;
+        return ModuleClassName + ".__CopeCsrBatch";
+    }
+
     private static string MapType(MirType type) => type switch
     {
         MirType { Identifier: "int" } => "int",
@@ -3888,6 +3910,7 @@ public static partial class CSharpBackend
         MirType { Identifier: "boolean" } => "bool",
         MirType { Identifier: "void" } => "void",
         MirType { Identifier: "Document" } => "TextDocument",
+        MirType { Identifier: MirNativeOperations.CsrBatchType } => MapCsrBatch(),
         MirClrType clr => MapClrType(clr),
         MirArrayType array => MapType(array.ElementType) + "[]",
         MirMutableArrayType { IsGrowable: true } list => $"global::System.Collections.Generic.List<{MapType(list.ElementType)}>",

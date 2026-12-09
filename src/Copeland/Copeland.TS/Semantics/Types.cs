@@ -27,6 +27,7 @@ public sealed class PrimitiveTypeSymbol : TypeSymbol
     public static readonly PrimitiveTypeSymbol Boolean = new("boolean");
     public static readonly PrimitiveTypeSymbol Void = new("void");
     public static readonly PrimitiveTypeSymbol Error = new("error");
+    public static readonly PrimitiveTypeSymbol CsrBatch = new("CsrBatch");
 
     public override string Name { get; }
 }

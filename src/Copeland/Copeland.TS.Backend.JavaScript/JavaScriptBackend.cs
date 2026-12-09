@@ -55,6 +55,7 @@ public static partial class JavaScriptBackend
     private static readonly AsyncLocal<bool> UsesArrayRanges = new();
     private static readonly AsyncLocal<bool> UsesTensorMatMul = new();
     private static readonly AsyncLocal<bool> UsesTensorCsrMatVec = new();
+    private static readonly AsyncLocal<bool> UsesCsrBatch = new();
     private static readonly AsyncLocal<bool> UsesIntegerRuntime = new();
 
     public static string GetEnumFactoryName(string enumName, string caseName)
@@ -198,6 +199,8 @@ public static partial class JavaScriptBackend
         UsesTensorMatMul.Value = false;
         bool previousTensorCsrMatVec = UsesTensorCsrMatVec.Value;
         UsesTensorCsrMatVec.Value = false;
+        bool previousCsrBatch = UsesCsrBatch.Value;
+        UsesCsrBatch.Value = false;
         bool previousIntegerRuntime = UsesIntegerRuntime.Value;
         UsesIntegerRuntime.Value = false;
         bool previousModuleFactoryEmission = ModuleFactoryEmission.Value;
@@ -354,6 +357,7 @@ public static partial class JavaScriptBackend
         if (UsesArrayRanges.Value) ArrayRangeRuntime.Emit(writer);
         if (UsesTensorMatMul.Value) TensorMatMulRuntime.Emit(writer);
         if (UsesTensorCsrMatVec.Value) TensorCsrMatVecRuntime.Emit(writer);
+        if (UsesCsrBatch.Value) CsrBatchRuntime.Emit(writer);
         if (UsesIntegerRuntime.Value) IntegerRuntime.Emit(writer);
         if (!usesValueRuntime && names.UsesBoundaryPanic)
         {
@@ -395,6 +399,7 @@ public static partial class JavaScriptBackend
             UsesArrayRanges.Value = previousArrayRanges;
             UsesTensorMatMul.Value = previousTensorMatMul;
             UsesTensorCsrMatVec.Value = previousTensorCsrMatVec;
+            UsesCsrBatch.Value = previousCsrBatch;
             UsesIntegerRuntime.Value = previousIntegerRuntime;
         }
     }
@@ -1493,7 +1498,7 @@ public static partial class JavaScriptBackend
                 }
                 ValidateValueType(callable.ReturnType, $"callable return type in {context}", catalog, diagnostics, allowVoid: true);
                 return;
-            case MirType named when named is not MirArrayType and not MirResultType && named.Identifier is "int" or "float" or "number" or "boolean" or "string":
+            case MirType named when named is not MirArrayType and not MirResultType && named.Identifier is "int" or "float" or "number" or "boolean" or "string" or MirNativeOperations.CsrBatchType:
                 return;
             case MirType { Identifier: "void" } when allowVoid:
                 return;
@@ -3103,6 +3108,21 @@ public static partial class JavaScriptBackend
         writer.Indent();
         EmitBoundaryParameterValidation(writer, function, catalog, results, names, isBoundaryFunction, isComponentTransition);
 
+        if (IsProduction(names))
+        {
+            var borrowed = names.FixedArrayBounds.GetCsrBufferParameters(function);
+            foreach (MirParameter parameter in function.Parameters.Where(parameter => borrowed.Contains(parameter.Name)))
+            {
+                UsesCsrBatch.Value = true;
+                var storage = new CsrBufferNames(
+                    names.NextTemporary("csr_offsets"), names.NextTemporary("csr_indices"),
+                    names.NextTemporary("csr_weights"), names.NextTemporary("csr_vectors"),
+                    names.NextTemporary("csr_columns"));
+                names.CsrBuffers.Add(parameter.Name, storage);
+                writer.WriteLine($"const {{ offsets: {storage.Offsets}, indices: {storage.Indices}, weights: {storage.Weights}, vectors: {storage.Vectors}, columns: {storage.Columns} }} = __cope_native_CsrCreate.borrow({JavaScriptIdentifierEncoder.Encode(parameter.Name)});");
+            }
+        }
+
         if (usesTryExcept)
         {
             var flow = names.NextTemporary("function_flow");
@@ -3136,6 +3156,7 @@ public static partial class JavaScriptBackend
             writer.WriteLine($"{names.Panic}();");
             writer.Unindent();
             writer.WriteLine("}");
+            names.CsrBuffers.Clear();
             names.LeaveFunction();
             writer.EnterScope(names.Document.ProgramScope);
             return;
@@ -3161,6 +3182,7 @@ public static partial class JavaScriptBackend
 
         writer.Unindent();
         writer.WriteLine("}");
+        names.CsrBuffers.Clear();
         names.LeaveFunction();
         writer.EnterScope(names.Document.ProgramScope);
     }
@@ -5224,6 +5246,10 @@ public static partial class JavaScriptBackend
         {
             UsesTensorCsrMatVec.Value = true;
         }
+        else if (MirNativeOperations.IsCsrBatchOperation(call.NativeOperation))
+        {
+            UsesCsrBatch.Value = true;
+        }
         else if (call.NativeOperation is MirNativeOperation.ArrayRangeLength or MirNativeOperation.ArrayRangeIndex)
         {
             UsesArrayRanges.Value = true;
@@ -5278,6 +5304,33 @@ public static partial class JavaScriptBackend
         {
             // Range validation already made start + relativeIndex safe in signed arithmetic.
             return CombineOrdered([emittedArguments[0], emittedArguments[2]], names, values => $"({values[0]} + {values[1]})");
+        }
+        if (IsProduction(names)
+            && call.NativeOperation is MirNativeOperation.CsrWeight or MirNativeOperation.CsrValue
+                or MirNativeOperation.CsrRowStart or MirNativeOperation.CsrRowEnd or MirNativeOperation.CsrVectorBase
+            && names.FixedArrayBounds.GetVerdict(function, call).TryGetEvidence(out _))
+        {
+            UsesCsrBatch.Value = true;
+            if (call.Arguments[0] is MirVariableExpression owner && names.CsrBuffers.TryGetValue(owner.Name, out CsrBufferNames? storage))
+            {
+                return CombineOrdered(emittedArguments, names, values => call.NativeOperation switch
+                {
+                    MirNativeOperation.CsrWeight => $"{storage.Weights}[{values[1]}]",
+                    MirNativeOperation.CsrValue => $"{storage.Vectors}[{values[1]} + {storage.Indices}[{values[2]}]]",
+                    MirNativeOperation.CsrRowStart => $"{storage.Offsets}[{values[1]}]",
+                    MirNativeOperation.CsrVectorBase => $"({values[1]} * {storage.Columns})",
+                    _ => $"{storage.Offsets}[{values[1]} + 1]",
+                });
+            }
+
+            if (call.NativeOperation is MirNativeOperation.CsrRowStart or MirNativeOperation.CsrRowEnd or MirNativeOperation.CsrVectorBase)
+            {
+                return CombineOrdered(emittedArguments, names, values => EmitNativeOrDirectCall(call, values, names));
+            }
+
+            string method = call.NativeOperation == MirNativeOperation.CsrWeight ? "weightProven" : "valueProven";
+            return CombineOrdered(emittedArguments, names,
+                values => $"{values[0]}.{method}({string.Join(", ", values.Skip(1))})");
         }
         return CombineOrdered(
             emittedArguments,
@@ -7063,11 +7116,14 @@ public static partial class JavaScriptBackend
         }
     }
 
+    private sealed record CsrBufferNames(string Offsets, string Indices, string Weights, string Vectors, string Columns);
+
     private sealed class GeneratedNames
     {
         public Dictionary<string, string>? AsyncFrameVariables { get; set; }
         public List<MirTsonTransportExpression>? NugetCalls { get; set; }
         public Dictionary<string, string> AsyncMatchBindings { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, CsrBufferNames> CsrBuffers { get; } = new(StringComparer.Ordinal);
         public MirPresentationAdapter? PresentationAdapter { get; private set; }
         public bool UsesBoundaryPanic { get; set; }
         public bool UsesWebSleep { get; set; }

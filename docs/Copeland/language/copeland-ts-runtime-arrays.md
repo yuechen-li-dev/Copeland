@@ -131,3 +131,30 @@ and repeated columns contribute in the order supplied.
 The runtime validates dimensions and buffer lengths, checks that offsets
 start at zero and increase monotonically to the number of entries, and checks
 every column against the matrix width once before multiplying the vectors.
+
+### Decoder-owned CSR batches
+
+Use `CsrBatch` when the decoder supplies CSR storage but the kernel owns the
+loop. The builder owns its buffers. It writes offsets through
+`Tensor.CsrStartRow(batch)`, appends sparse entries through
+`Tensor.CsrAppend(batch, column, weight)`, and appends dense values through
+`Tensor.CsrAppendVector(batch, value)`. Dense values are appended in vector-major
+order. The builder takes the row count, column count, nonzero count, and number
+of vectors through `Tensor.CsrCreate(rows, columns, entries, vectorCount)`.
+
+`CsrAppend` returns false and leaves storage unchanged if the entry cannot fit
+or its column is outside the matrix. `Tensor.CsrSeal(batch)` checks that all
+declared rows and entries were written and the dense storage is full. It
+finalizes the terminal offset without scanning the buffers. A sealed batch
+rejects further writes. Build the batch with a single writer, then share the
+sealed value with the compute phase. `Tensor.CsrValid(batch)` indicates whether
+the batch was sealed.
+
+For a sealed batch, use `Tensor.CsrRows` and `Tensor.CsrVectorCount` as the
+outer bounds. `Tensor.CsrVectorBase(batch, vector)` computes a vector's
+base once. Use `Tensor.CsrRowStart(batch, row)` and `Tensor.CsrRowEnd(batch, row)`
+for the half-open sparse interval. `Tensor.CsrWeight(batch, entry)` reads the
+weight, and `Tensor.CsrValue(batch, vectorBase, entry)` reads the corresponding
+dense value from that vector. The compiler can erase the per-entry checks
+where the row interval, vector base, and entry are proven for the same stable
+batch. Other calls use the checked accessors.

@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Copeland.TS.Backend.JavaScript;
 using Copeland.TS.Compiler;
+using Copeland.TS.Tests.TestSupport;
 using Xunit;
 
 namespace Copeland.TS.Backend.JavaScript.Tests;
@@ -586,6 +587,39 @@ public sealed class JavaScriptRuntimeTests
             }
             """);
         Assert.Equal("11 -1 -1\n29 -1 -1\n7\ntrue\ntrue\ntrue\n", result.StdOut);
+    }
+
+    [Fact]
+    public async Task Decoder_owned_csr_uses_raw_reads_only_with_the_matching_batch_proof()
+    {
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir(CsrBatchCases.Source);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        string source = Assert.IsType<string>(emitted.SourceText);
+        int start = source.IndexOf("function sum(", StringComparison.Ordinal);
+        int end = source.IndexOf("function mismatched(", start, StringComparison.Ordinal);
+        string loop = source[start..end];
+        Assert.Contains("_csr_weights_", loop);
+        Assert.Contains("_csr_vectors_", loop);
+        Assert.DoesNotContain("__cope_native_CsrWeight(", loop);
+        Assert.DoesNotContain("__cope_native_CsrValue(", loop);
+        Assert.Contains("__cope_native_CsrWeight(other, entry)", source);
+        Assert.Contains("__cope_native_CsrValue(other, start, entry)", source);
+
+        ProcessResult result = await RunNodeAsync(source + """
+
+            const batch = make();
+            const other = tiny();
+            console.log(sum(batch), missVector(), invalidColumn());
+            for (const attempt of [() => appendAgain(batch), () => mismatched(batch, other),
+                                   () => mismatchedBase(batch, other)]) {
+                try { attempt(); console.log(false); }
+                catch (error) { console.log(error instanceof RangeError); }
+            }
+            """);
+        Assert.Equal("33 false false\ntrue\ntrue\ntrue\n", result.StdOut);
     }
 
     [Fact]

@@ -23,6 +23,19 @@ public enum MirNativeOperation
     ArrayRangeIndex,
     ArrayRangeProvenIndex,
     TensorCsrMatVec,
+    CsrCreate,
+    CsrStartRow,
+    CsrAppend,
+    CsrAppendVector,
+    CsrSeal,
+    CsrValid,
+    CsrRows,
+    CsrVectorCount,
+    CsrVectorBase,
+    CsrRowStart,
+    CsrRowEnd,
+    CsrWeight,
+    CsrValue,
 }
 
 public static class MirNativeOperations
@@ -31,11 +44,19 @@ public static class MirNativeOperations
     public static bool IsArrayRangeIndex(MirExpression expression)
         => expression is MirCallExpression { NativeOperation: MirNativeOperation.ArrayRangeIndex or MirNativeOperation.ArrayRangeProvenIndex };
 
+    public const string CsrBatchType = "__cope_CsrBatch";
+
+    public static bool IsCsrBatchOperation(MirNativeOperation? operation)
+        => operation is >= MirNativeOperation.CsrCreate and <= MirNativeOperation.CsrValue;
+
     public static bool IsPortableHostOperation(MirNativeOperation? operation)
         => operation is MirNativeOperation.WebLog or MirNativeOperation.WebSleep or MirNativeOperation.WebRandomUuid;
 
     public static (IReadOnlyList<MirType> Parameters, MirType Result) Signature(MirNativeOperation operation)
     {
+        MirType batch = new MirNamedType(CsrBatchType);
+        MirType boolean = new MirNamedType("boolean");
+        MirType real = new MirNamedType("float");
         MirType text = new MirNamedType("string");
         MirType integer = new MirNamedType("int");
         MirType texts = new MirArrayType(text);
@@ -51,6 +72,15 @@ public static class MirNativeOperations
             MirNativeOperation.StringJoin => ([texts, text], text),
             MirNativeOperation.ArrayRangeLength or MirNativeOperation.ArrayRangeIndex => ([integer, integer, integer], integer),
             MirNativeOperation.ArrayRangeProvenIndex => ([integer, integer], integer),
+            MirNativeOperation.CsrCreate => ([integer, integer, integer, integer], batch),
+            MirNativeOperation.CsrStartRow => ([batch], unit),
+            MirNativeOperation.CsrAppend => ([batch, integer, real], boolean),
+            MirNativeOperation.CsrAppendVector => ([batch, real], unit),
+            MirNativeOperation.CsrSeal or MirNativeOperation.CsrValid => ([batch], boolean),
+            MirNativeOperation.CsrRows or MirNativeOperation.CsrVectorCount => ([batch], integer),
+            MirNativeOperation.CsrRowStart or MirNativeOperation.CsrRowEnd or MirNativeOperation.CsrVectorBase => ([batch, integer], integer),
+            MirNativeOperation.CsrWeight => ([batch, integer], real),
+            MirNativeOperation.CsrValue => ([batch, integer, integer], real),
             MirNativeOperation.WebLog => ([text], unit),
             MirNativeOperation.WebSleep => ([integer], new MirAsyncType(unit)),
             MirNativeOperation.WebRandomUuid => ([], text),
