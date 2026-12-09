@@ -623,6 +623,32 @@ public sealed class JavaScriptRuntimeTests
     }
 
     [Fact]
+    public async Task Csr_bulk_load_checks_both_ranges_and_preserves_wrapping_affine_values()
+    {
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir(CsrBatchCases.Source);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        ProcessResult result = await RunNodeAsync(emitted.SourceText + """
+
+            const batch = bulkTarget();
+            const input = [99, -2147483648, 52];
+            for (const [start, count] of [[-1, 1], [2, 2], [0, 3], [0, -1]]) {
+                try { loadScaled(batch, input, start, count); console.log(false); }
+                catch (error) { console.log(error instanceof RangeError); }
+            }
+            loadScaled(batch, input, input.length, 0);
+            loadScaled(batch, input, 1, 1);
+            input[1] = 0;
+            console.log(finishBulk(batch), sum(batch));
+            try { loadScaled(batch, input, 0, 0); console.log(false); }
+            catch (error) { console.log(error instanceof RangeError); }
+            """);
+        Assert.Equal("true\ntrue\ntrue\ntrue\ntrue 2147483653\ntrue\n", result.StdOut);
+    }
+
+    [Fact]
     public async Task TensorCsrMatVec_preserves_entry_order_checks_storage_and_evaluates_arguments_once()
     {
         CopelandCompilation compilation = CopelandCompiler.CompileToMir("""

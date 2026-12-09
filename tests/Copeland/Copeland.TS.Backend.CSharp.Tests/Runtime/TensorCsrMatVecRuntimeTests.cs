@@ -34,6 +34,34 @@ public sealed class TensorCsrMatVecRuntimeTests
     }
 
     [Fact]
+    public void Csr_bulk_load_checks_both_ranges_and_preserves_wrapping_affine_values()
+    {
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir(CsrBatchCases.Source);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        CSharpCompilation emitted = CSharpBackend.Emit(compilation.MirCompilation!.Program!);
+        Assert.Empty(emitted.Diagnostics);
+        RoslynCompileResult compiled = RoslynCompileHelper.CompileGeneratedSource(emitted.SourceText);
+        Assert.True(compiled.Success, string.Join(Environment.NewLine, compiled.Diagnostics));
+
+        object? Invoke(string function, params object?[] args)
+            => GeneratedModuleInvoker.Invoke(compiled.Assembly!, function, args);
+
+        object? batch = Invoke("bulkTarget");
+        int[] input = [99, int.MinValue, 52];
+        foreach ((int start, int count) in new[] { (-1, 1), (2, 2), (0, 3), (0, -1) })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => Invoke("loadScaled", batch, input, start, count));
+        }
+
+        Invoke("loadScaled", batch, input, input.Length, 0);
+        Invoke("loadScaled", batch, input, 1, 1);
+        input[1] = 0;
+        Assert.True(Assert.IsType<bool>(Invoke("finishBulk", batch)));
+        Assert.Equal(2147483653.0, Assert.IsType<double>(Invoke("sum", batch)));
+        Assert.Throws<InvalidOperationException>(() => Invoke("loadScaled", batch, input, 0, 0));
+    }
+
+    [Fact]
     public void Multiplies_rectangular_csr_in_entry_order_and_rejects_invalid_storage()
     {
         CopelandCompilation compilation = CopelandCompiler.CompileToMir("""

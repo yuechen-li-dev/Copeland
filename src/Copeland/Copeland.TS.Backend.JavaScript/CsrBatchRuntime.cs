@@ -32,10 +32,11 @@ function __cope_native_CsrCreate(rows, columns, entries, vectorCount) {
                 this.#entries = entries;
                 this.#count = count;
                 this.#offsets = new Array(rows + 1).fill(0);
-                // Dense initialization keeps V8 on packed numeric element kinds.
                 this.#indices = new Array(entries).fill(0);
-                this.#weights = new Array(entries).fill(0);
-                this.#vectors = new Array(columns * count).fill(0);
+                // Fractional initialization keeps V8 in packed double storage from
+                // the first write. Every slot is overwritten before sealing.
+                this.#weights = new Array(entries).fill(0.5);
+                this.#vectors = new Array(columns * count).fill(0.5);
                 Object.freeze(this);
             }
 
@@ -77,6 +78,21 @@ function __cope_native_CsrCreate(rows, columns, entries, vectorCount) {
                     throw new RangeError("CSR vector storage is full.");
                 }
                 this.#vectors[this.#denseWritten++] = value;
+            }
+
+            appendScaledInts(input, start, count, zeroPoint, scale) {
+                this.#requireBuilding();
+                const vectors = this.#vectors;
+                let destination = this.#denseWritten;
+                if (!Number.isInteger(start) || !Number.isInteger(count) || start < 0 || count < 0
+                    || count > input.length - start || count > vectors.length - destination) {
+                    throw new RangeError("CSR scaled integer range is out of bounds.");
+                }
+                const end = start + count;
+                for (let index = start; index < end; index++) {
+                    vectors[destination++] = ((input[index] - zeroPoint) | 0) * scale;
+                }
+                this.#denseWritten = destination;
             }
 
             seal() {
@@ -155,6 +171,9 @@ function __cope_native_CsrCreate(rows, columns, entries, vectorCount) {
 function __cope_native_CsrStartRow(batch) { batch.startRow(); }
 function __cope_native_CsrAppend(batch, column, weight) { return batch.append(column, weight); }
 function __cope_native_CsrAppendVector(batch, value) { batch.appendVector(value); }
+function __cope_native_CsrAppendScaledInts(batch, input, start, count, zeroPoint, scale) {
+    batch.appendScaledInts(input, start, count, zeroPoint, scale);
+}
 function __cope_native_CsrSeal(batch) { return batch.seal(); }
 function __cope_native_CsrValid(batch) { return batch.valid(); }
 function __cope_native_CsrRows(batch) { return __cope_native_CsrCreate.Batch.prototype.rows.call(batch); }

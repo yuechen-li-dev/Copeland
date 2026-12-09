@@ -142,6 +142,13 @@ loop. The builder owns its buffers. It writes offsets through
 order. The builder takes the row count, column count, nonzero count, and number
 of vectors through `Tensor.CsrCreate(rows, columns, entries, vectorCount)`.
 
+`Tensor.CsrAppendScaledInts(batch, input, start, count, zeroPoint, scale)`
+appends a range of an `int[]` directly to the builder's dense storage. It
+checks the source range and remaining capacity before writing. Each value
+uses wrapping `int` subtraction of `zeroPoint`, then binary64
+multiplication by `scale`. The source array remains independent of the
+builder, and a rejected range leaves the write position unchanged.
+
 `CsrAppend` returns false and leaves storage unchanged if the entry cannot fit
 or its column is outside the matrix. `Tensor.CsrSeal(batch)` checks that all
 declared rows and entries were written and the dense storage is full. It

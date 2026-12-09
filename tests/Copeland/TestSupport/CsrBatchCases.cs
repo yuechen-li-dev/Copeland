@@ -64,6 +64,22 @@ internal static class CsrBatchCases
             return Tensor.CsrAppend(batch, 0, 1.0);
         }
 
+        function bulkTarget(): CsrBatch {
+            const batch: CsrBatch = Tensor.CsrCreate(1, 1, 1, 2);
+            Tensor.CsrStartRow(batch);
+            Tensor.CsrAppend(batch, 0, 2.0);
+            return batch;
+        }
+
+        function loadScaled(batch: CsrBatch, input: int[], start: int, count: int): void {
+            Tensor.CsrAppendScaledInts(batch, input, start, count, 1, 0.5);
+        }
+
+        function finishBulk(batch: CsrBatch): boolean {
+            Tensor.CsrAppendVector(batch, 3.0);
+            return Tensor.CsrSeal(batch);
+        }
+
         function missVector(): boolean {
             return Tensor.CsrSeal(Tensor.CsrCreate(0, 1, 0, 1));
         }

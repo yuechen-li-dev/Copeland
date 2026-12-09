@@ -49,13 +49,14 @@ public static partial class Binder
             return new BoundCallExpression(function, arguments);
         }
 
-        private static TypeSymbol CsrOperandType(MirType type) => type.Identifier switch
+        private static TypeSymbol CsrOperandType(MirType type) => type switch
         {
-            MirNativeOperations.CsrBatchType => PrimitiveTypeSymbol.CsrBatch,
-            "int" => PrimitiveTypeSymbol.Int,
-            "float" => PrimitiveTypeSymbol.Float,
-            "boolean" => PrimitiveTypeSymbol.Boolean,
-            "void" => PrimitiveTypeSymbol.Void,
+            MirArrayType { ElementType.Identifier: "int" } => new ArrayTypeSymbol(PrimitiveTypeSymbol.Int),
+            MirType { Identifier: MirNativeOperations.CsrBatchType } => PrimitiveTypeSymbol.CsrBatch,
+            MirType { Identifier: "int" } => PrimitiveTypeSymbol.Int,
+            MirType { Identifier: "float" } => PrimitiveTypeSymbol.Float,
+            MirType { Identifier: "boolean" } => PrimitiveTypeSymbol.Boolean,
+            MirType { Identifier: "void" } => PrimitiveTypeSymbol.Void,
             _ => throw new InvalidOperationException("Unexpected CSR operand."),
         };
     }

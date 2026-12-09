@@ -71,6 +71,23 @@ public sealed class __CopeCsrBatch
         _vectors[_denseWritten++] = value;
     }
 
+    internal void AppendScaledInts(int[] input, int start, int count, int zeroPoint, double scale)
+    {
+        RequireBuilding();
+        int destination = _denseWritten;
+        if (start < 0 || count < 0 || count > input.Length - start || count > _vectors.Length - destination)
+        {
+            throw new global::System.ArgumentOutOfRangeException(nameof(count), "CSR scaled integer range is out of bounds.");
+        }
+
+        int end = start + count;
+        for (int index = start; index < end; index++)
+        {
+            _vectors[destination++] = unchecked(input[index] - zeroPoint) * scale;
+        }
+        _denseWritten = destination;
+    }
+
     internal bool Seal()
     {
         RequireBuilding();
@@ -139,6 +156,8 @@ internal static __CopeCsrBatch __cope_native_CsrCreate(int rows, int columns, in
 internal static void __cope_native_CsrStartRow(__CopeCsrBatch batch) => batch.StartRow();
 internal static bool __cope_native_CsrAppend(__CopeCsrBatch batch, int column, double weight) => batch.Append(column, weight);
 internal static void __cope_native_CsrAppendVector(__CopeCsrBatch batch, double value) => batch.AppendVector(value);
+internal static void __cope_native_CsrAppendScaledInts(__CopeCsrBatch batch, int[] input, int start, int count, int zeroPoint, double scale)
+    => batch.AppendScaledInts(input, start, count, zeroPoint, scale);
 internal static bool __cope_native_CsrSeal(__CopeCsrBatch batch) => batch.Seal();
 internal static bool __cope_native_CsrValid(__CopeCsrBatch batch) => batch.Valid;
 internal static int __cope_native_CsrRows(__CopeCsrBatch batch) => batch.Rows();
