@@ -5356,10 +5356,10 @@ public static partial class JavaScriptBackend
     private static EmittedExpression EmitMutableArrayElementAccess(MirMutableArrayElementAccessExpression access, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled)
     {
         bool production = IsProduction(names);
-        EmittedExpression read = MirNativeOperations.IsArrayRangeIndex(access.Index) || (production && names.FixedArrayBounds.IsProven(function, access))
+        EmittedExpression read = MirNativeOperations.IsArrayRangeIndex(access.Index) || (production && names.FixedArrayBounds.GetVerdict(function, access).TryGetEvidence(out _))
             ? EmitProvenArrayOperation(access.Receiver, access.Index, null, function, catalog, results, names, flowEnabled)
             : EmitCheckedMutableArrayOperation(access.Receiver, access.Index, null, function, catalog, results, names, flowEnabled,
-                upperBoundProven: production && names.FixedArrayBounds.IsUpperBoundProven(function, access));
+                upperBoundProven: production && names.FixedArrayBounds.GetVerdict(function, access, ArrayBoundsRequirement.BelowLength).TryGetEvidence(out _));
         if (production && names.FixedArrayBounds.UsesPrivateBooleanStorage(function, access))
         {
             return new EmittedExpression(read.Prelude, $"({read.Value} !== 0)");
@@ -5368,10 +5368,10 @@ public static partial class JavaScriptBackend
     }
 
     private static EmittedExpression EmitMutableArrayElementAssignment(MirMutableArrayElementAssignmentExpression assignment, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled, bool discardResult = false)
-        => MirNativeOperations.IsArrayRangeIndex(assignment.Index) || (IsProduction(names) && names.FixedArrayBounds.IsProven(function, assignment))
+        => MirNativeOperations.IsArrayRangeIndex(assignment.Index) || (IsProduction(names) && names.FixedArrayBounds.GetVerdict(function, assignment).TryGetEvidence(out _))
             ? EmitProvenArrayOperation(assignment.Receiver, assignment.Index, assignment.Value, function, catalog, results, names, flowEnabled)
             : EmitCheckedMutableArrayOperation(assignment.Receiver, assignment.Index, assignment.Value, function, catalog, results, names, flowEnabled,
-                discardResult, upperBoundProven: IsProduction(names) && names.FixedArrayBounds.IsUpperBoundProven(function, assignment));
+                discardResult, upperBoundProven: IsProduction(names) && names.FixedArrayBounds.GetVerdict(function, assignment, ArrayBoundsRequirement.BelowLength).TryGetEvidence(out _));
 
     private static EmittedExpression EmitProvenArrayOperation(
         MirExpression receiver, MirExpression index, MirExpression? value,
