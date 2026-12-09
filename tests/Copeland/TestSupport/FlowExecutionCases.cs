@@ -10,9 +10,75 @@ internal static class FlowExecutionCases
         yield return [Transition, 7];
         yield return [TransitionMatch, 127];
         yield return [LocalReplay, LocalReplayExpected];
+        yield return [EnumReplay, EnumReplayExpected];
         yield return [VoidChild, 7];
         yield return [InvalidDepth, 2];
     }
+
+    public const int EnumReplayExpected = 942942;
+    public const string EnumReplay = """
+        enum Packet { Quiet, Add(amount: int) }
+
+        function Decode(index: int): Packet {
+            if (index < 2) { return Packet.Add(index + 3); }
+            return Packet.Quiet;
+        }
+
+        flow Counter(seed: int) -> int {
+            board { index: int = 0; total: int = seed; }
+            state Counting initial {
+                const packet = Decode(board.index);
+                board.index = board.index + 1;
+                transition match packet {
+                    Quiet => yield,
+                    Add(amount) => { board.total = board.total + amount; transition Counting; },
+                }
+            }
+        }
+
+        function ReplayEnum(): int {
+            let frame = Counter.start(2);
+            for (let tick: int = 0; tick < 4; tick = tick + 1) {
+                frame = Counter.step(frame);
+            }
+            return frame.board.total * 10 + frame.board.index;
+        }
+
+        function ObserveEnum(): int {
+            let frame = Counter.start(2);
+            const initial = frame;
+            for (let tick: int = 0; tick < 4; tick = tick + 1) {
+                frame = Counter.step(frame);
+            }
+            return initial.board.total * 10 + frame.board.total;
+        }
+
+        function DecodeAndLog(log: MutableArray<int>): Packet {
+            log[0] = log[0] + 1;
+            return Packet.Add(2);
+        }
+
+        flow Audited(log: MutableArray<int>) -> int {
+            board { total: int = 0; }
+            state Counting initial {
+                transition match DecodeAndLog(log) {
+                    Quiet => yield,
+                    Add(amount) => { board.total = board.total + amount; yield; },
+                }
+            }
+        }
+
+        function ReplayAudited(): int {
+            const log = MutableArray<int>(1);
+            let frame = Audited.start(log);
+            for (let tick: int = 0; tick < 2; tick = tick + 1) {
+                frame = Audited.step(frame);
+            }
+            return frame.board.total * 10 + log[0];
+        }
+
+        function main(): int { return ReplayEnum() * 10000 + ObserveEnum() * 100 + ReplayAudited(); }
+        """;
 
     public const int LocalReplayExpected = 323734;
     public const string LocalReplay = """

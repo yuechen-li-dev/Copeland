@@ -37,6 +37,26 @@ public sealed class FlowExecutionRuntimeTests
         => RunInNode(FlowExecutionCases.LocalReplay, FlowExecutionCases.LocalReplayExpected,
             new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
 
+    [Fact]
+    public async Task Production_flow_scalarizes_enum_payloads_with_a_closed_decoder()
+    {
+        var compilation = MirLowerer.Lower(SyntaxTree.Parse(FlowExecutionCases.EnumReplay));
+        Assert.Empty(compilation.Diagnostics);
+        var original = compilation.Program!;
+        var optimized = MirLocalFlowLowering.Apply(original);
+        Assert.Empty(MirValidator.Validate(optimized));
+        Assert.DoesNotContain(optimized.Functions.Single(function => function.Name == "ReplayEnum").Locals,
+            local => local.Type is MirRecordType { DisplayName: "CounterFrame" });
+        foreach (string name in new[] { "ObserveEnum", "ReplayAudited" })
+        {
+            Assert.Same(original.Functions.Single(function => function.Name == name),
+                optimized.Functions.Single(function => function.Name == name));
+        }
+
+        await RunInNode(FlowExecutionCases.EnumReplay, FlowExecutionCases.EnumReplayExpected,
+            new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
+    }
+
     private static async Task RunInNode(string source, int expected, JavaScriptEmissionOptions? options = null)
     {
         var lowered = MirLowerer.Lower(SyntaxTree.Parse(source));
