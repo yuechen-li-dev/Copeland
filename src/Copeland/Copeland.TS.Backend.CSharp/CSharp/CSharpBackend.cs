@@ -2339,7 +2339,8 @@ public static partial class CSharpBackend
         => type is MirMutableArrayType { IsGrowable: true } ? "Count" : "Length";
 
     private static bool IsFixedArrayAccessProven(MirFunction function, MirExpression expression)
-        => CurrentEmissionState.Value?.FixedArrayBounds.IsProven(function, expression) == true;
+        => CurrentEmissionState.Value is { } state
+            && state.FixedArrayBounds.GetVerdict(function, expression).TryGetEvidence(out _);
 
     private static string EmitFixedArrayIndex(
         CSharpTextWriter writer, MirExpression receiver, MirExpression index, MirFunction function,
@@ -2421,6 +2422,10 @@ public static partial class CSharpBackend
             enumNames,
             ref tempIndex,
             diagnostics).ToArray();
+        if (call.NativeOperation == MirNativeOperation.ArrayRangeIndex && IsFixedArrayAccessProven(function, call))
+        {
+            return $"({arguments[0]} + {arguments[2]})";
+        }
         return EmitNativeOrDirectCall(call, arguments, owner);
     }
 
