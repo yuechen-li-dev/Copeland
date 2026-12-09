@@ -3,7 +3,7 @@ namespace Copeland.TS.Mir;
 public sealed partial class MirFixedArrayBounds
 {
     private readonly record struct ParameterSlot(string Function, int Index);
-    private readonly record struct ArrayArgument(int? Length, ParameterSlot? Forwarded);
+    private readonly record struct ArrayArgument(int? Length, ParameterSlot? Forwarded, bool LocalList = false);
 
     private static bool IsSynchronous(MirFunction function)
         => !function.IsAsync && !function.IsGenerator && !function.IsRemote && function.ComponentState is null;
@@ -22,6 +22,8 @@ public sealed partial class MirFixedArrayBounds
         IReadOnlySet<string> exports)
     {
         private readonly Dictionary<ParameterSlot, List<ArrayArgument>> _arguments = [];
+        private readonly Dictionary<ParameterSlot, bool> _localListArguments = [];
+        private readonly HashSet<ParameterSlot> _appendedListParameters = [];
         private bool _complete = true;
 
         public static Dictionary<string, Dictionary<int, int>> InferParameterMinimums(MirProgram program, IReadOnlySet<string> exports)
@@ -46,8 +48,12 @@ public sealed partial class MirFixedArrayBounds
                     return new(StringComparer.Ordinal);
                 }
             }
-            return calls.Resolve();
+            return calls._appendedListParameters.All(slot => calls._localListArguments.GetValueOrDefault(slot))
+                ? calls.Resolve()
+                : new(StringComparer.Ordinal);
         }
+
+        public void RequireLocalList(ParameterSlot slot) => _appendedListParameters.Add(slot);
 
         public void Record(MirCallExpression call, ArrayArgument[] arguments)
         {
@@ -63,11 +69,19 @@ public sealed partial class MirFixedArrayBounds
             }
             for (int index = 0; index < arguments.Length; index++)
             {
-                if (function.Parameters[index].Type is not MirMutableArrayType { IsGrowable: false })
+                if (function.Parameters[index].Type is not MirMutableArrayType array)
                 {
                     continue;
                 }
                 var slot = new ParameterSlot(function.Name, index);
+                if (array.IsGrowable)
+                {
+                    // Every direct caller must supply its own fresh list. An
+                    // exported list parameter or indirect alias proves nothing.
+                    _localListArguments[slot] = arguments[index].LocalList
+                        && _localListArguments.GetValueOrDefault(slot, true);
+                    continue;
+                }
                 if (!_arguments.TryGetValue(slot, out List<ArrayArgument>? incoming))
                 {
                     incoming = [];

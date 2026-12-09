@@ -90,6 +90,8 @@ public sealed partial class MirFixedArrayBounds
         public Limit? ArrayLength { get; init; }
         public int? MinimumArrayLength { get; init; }
         public ParameterSlot? ArrayParameter { get; init; }
+        public bool LocalList { get; init; }
+        public ParameterSlot? ListParameter { get; init; }
 
         public Limit? ArrayBound
             => ArrayLength ?? (MinimumArrayLength is int minimum ? new Limit(null, minimum) : null);
@@ -169,6 +171,11 @@ public sealed partial class MirFixedArrayBounds
                         MinimumArrayLength = parameterMinimums?.TryGetValue(index, out int minimum) == true ? minimum : null,
                     };
                 }
+                else if (AllowsModuleCalls && parameter.Type is MirMutableArrayType { IsGrowable: true }
+                    && !_assigned.Contains(parameter.Name))
+                {
+                    binding = new Binding { ListParameter = new ParameterSlot(function.Name, index) };
+                }
                 state.Bindings[parameter.Name] = binding;
             }
             VisitBlock(function.Body, state);
@@ -221,6 +228,7 @@ public sealed partial class MirFixedArrayBounds
                         ArrayLength = stable && FixedAllocationLength(declaration.Initializer) is { } length
                             ? StableLimit(length, state)
                             : null,
+                        LocalList = stable && IsLocalListAllocation(declaration.Initializer),
                         BooleanAllocation = stable && declaration.Initializer is MirMutableArrayConstructionExpression
                             { MutableArrayType: { IsGrowable: false, ElementType.Identifier: "boolean" } } booleanAllocation
                             ? booleanAllocation
@@ -445,6 +453,13 @@ public sealed partial class MirFixedArrayBounds
                     when MirNativeOperations.IsValid(filled):
                     foreach (MirExpression argument in filled.Arguments) VisitExpression(argument, state);
                     break;
+                case MirCallExpression { NativeOperation: MirNativeOperation.MutableListCreate } create
+                    when AllowsModuleCalls && IsLocalListAllocation(create):
+                    break;
+                case MirCallExpression { NativeOperation: MirNativeOperation.MutableListAppend } append
+                    when AllowsModuleCalls && MirNativeOperations.IsValid(append):
+                    VisitListAppend(append, state);
+                    break;
                 case MirCallExpression { NativeOperation: MirNativeOperation.StringCodeAt or MirNativeOperation.StringSlice } text
                     when MirNativeOperations.IsValid(text):
                     foreach (MirExpression argument in text.Arguments) VisitExpression(argument, state);
@@ -504,6 +519,25 @@ public sealed partial class MirFixedArrayBounds
                     _unsupported = true;
                     break;
             }
+        }
+
+        private void VisitListAppend(MirCallExpression call, State state)
+        {
+            MirExpression receiver = call.Arguments[0];
+            if (!GetArrayArgument(receiver, state).LocalList && parameterMinimums is null)
+            {
+                if (calls is not null && receiver is MirVariableExpression list
+                    && state.Bindings.GetValueOrDefault(list.Name)?.ListParameter is { } slot)
+                {
+                    calls.RequireLocalList(slot);
+                }
+                else
+                {
+                    _unsupported = true;
+                }
+            }
+            // A push on the proven growable list cannot resize a fixed array.
+            foreach (MirExpression argument in call.Arguments) VisitExpression(argument, state);
         }
 
         private void VisitRecordField(MirRecordFieldAccessExpression field, State state)
@@ -606,6 +640,12 @@ public sealed partial class MirFixedArrayBounds
 
         private static ArrayArgument GetArrayArgument(MirExpression expression, State state)
         {
+            if (expression.Type is MirMutableArrayType { IsGrowable: true })
+            {
+                bool local = IsLocalListAllocation(expression) || expression is MirVariableExpression list
+                    && state.Bindings.GetValueOrDefault(list.Name)?.LocalList == true;
+                return new ArrayArgument(null, null, LocalList: local);
+            }
             if (expression.Type is not MirMutableArrayType { IsGrowable: false })
             {
                 return default;
@@ -622,6 +662,10 @@ public sealed partial class MirFixedArrayBounds
             int? length = binding.ArrayLength is { Variable: null, Offset: > 0 } constant ? constant.Offset : null;
             return new ArrayArgument(length, binding.ArrayParameter);
         }
+
+        private static bool IsLocalListAllocation(MirExpression value)
+            => value is MirCallExpression { NativeOperation: MirNativeOperation.MutableListCreate } call
+                && MirNativeOperations.IsValid(call);
 
         private static MirExpression? FixedAllocationLength(MirExpression expression) => expression switch
         {

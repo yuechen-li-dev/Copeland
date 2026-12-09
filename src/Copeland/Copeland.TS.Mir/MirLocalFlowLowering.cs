@@ -29,6 +29,9 @@ public static class MirLocalFlowLowering
         reserved.UnionWith(program.PackageImports.Select(import => import.LocalBinding));
         var flowFunctions = program.Flows.SelectMany(flow => flow.Execution?.Functions ?? [])
             .Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
+        var enums = program.Enums.Select(enumeration => enumeration.Name).ToHashSet(StringComparer.Ordinal);
+        var scalarHelpers = program.Functions.Where(function => IsScalarHelper(function, enums))
+            .Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
 
         bool changed = false;
         var rewritten = new List<MirFunction>(program.Functions.Count);
@@ -42,7 +45,7 @@ public static class MirLocalFlowLowering
                     if (!local.IsReadOnly && local.Type is MirRecordType type
                         && shapes.TryGetValue(type.RecordTypeId, out FlowShape? shape))
                     {
-                        result = new LocalFlow(result, local, shape, reserved).Lower();
+                        result = new LocalFlow(result, local, shape, reserved, scalarHelpers).Lower();
                     }
                 }
             }
@@ -64,6 +67,43 @@ public static class MirLocalFlowLowering
     private static bool IsSynchronous(MirFunction function)
         => !function.IsAsync && !function.IsGenerator && !function.IsRemote
             && function.ComponentState is null && function.SuspensionAutomaton is null;
+
+    private static bool IsScalarHelper(MirFunction function, HashSet<string> enums)
+    {
+        // A leaf decoder can move with a state body when it only reads scalar
+        // arguments and has no way to access caller state or invoke host code.
+        bool IsValueType(MirType type) => type is MirNamedType named
+            && (named.Identifier is "int" or "number" or "float" or "boolean" or "string"
+                || enums.Contains(named.Identifier));
+
+        if (!IsSynchronous(function) || !IsValueType(function.ReturnType)
+            || !function.Parameters.All(parameter => IsValueType(parameter.Type)))
+        {
+            return false;
+        }
+
+        var parameters = function.Parameters.Select(parameter => parameter.Name).ToHashSet(StringComparer.Ordinal);
+        bool IsValue(MirExpression value) => IsValueType(value.Type) && value switch
+        {
+            MirLiteralExpression => true,
+            MirVariableExpression variable => parameters.Contains(variable.Name),
+            MirUnaryExpression unary => IsValue(unary.Operand),
+            MirBinaryExpression binary => IsValue(binary.Left) && IsValue(binary.Right),
+            MirNumericConversionExpression conversion => IsValue(conversion.Operand),
+            MirEnumValueExpression enumeration => enumeration.Arguments.All(IsValue),
+            _ => false,
+        };
+        bool IsStatement(MirStatement statement) => statement switch
+        {
+            MirReturnStatement { Expression: { } value } => IsValue(value),
+            MirIfStatement conditional => IsValue(conditional.Condition)
+                && conditional.ThenStatements.All(IsStatement)
+                && (conditional.ElseStatements is null || conditional.ElseStatements.All(IsStatement)),
+            _ => false,
+        };
+
+        return function.Body.All(IsStatement);
+    }
 
     private static bool HasUniqueBindings(MirFunction function)
     {
@@ -172,7 +212,8 @@ public static class MirLocalFlowLowering
         => status.Arms.Any(arm => arm.CaseName == name && arm.PayloadBindings.Count == 0
             && arm.Expression is MirLiteralExpression { Value: false });
 
-    private sealed class LocalFlow(MirFunction function, MirLocal frame, FlowShape shape, HashSet<string> reserved)
+    private sealed class LocalFlow(MirFunction function, MirLocal frame, FlowShape shape,
+        HashSet<string> reserved, HashSet<string> scalarHelpers)
     {
         private readonly FlowShape _shape = shape;
         private readonly HashSet<string> _names = new(
@@ -186,6 +227,15 @@ public static class MirLocalFlowLowering
         private bool _stepped;
         private bool _unsupported;
         private int _sequence;
+
+        private bool CanMoveCall(MirCallExpression call) => call.NativeOperation switch
+        {
+            MirNativeOperation.MatchCase or MirNativeOperation.MatchPayload => MirNativeOperations.IsValid(call),
+            null => scalarHelpers.Contains(call.FunctionName)
+                && !function.Parameters.Any(parameter => parameter.Name == call.FunctionName)
+                && !function.Locals.Any(local => local.Name == call.FunctionName),
+            _ => false,
+        };
 
         public MirFunction Lower()
         {
@@ -561,6 +611,8 @@ public static class MirLocalFlowLowering
                     MirAssignmentExpression value => _bindings.TryGetValue(value.Name, out MirLocal? local)
                         ? value with { Name = local.Name, Expression = RewriteExpression(value.Expression) }
                         : owner.Reject(item),
+                    MirCallExpression value when owner.CanMoveCall(value)
+                        => value with { Arguments = value.Arguments.Select(RewriteExpression).ToArray() },
                     _ => null,
                 }, allowCalls: false);
         }
