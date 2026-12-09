@@ -9,9 +9,63 @@ internal static class FlowExecutionCases
         yield return [Overflow, 12];
         yield return [Transition, 7];
         yield return [TransitionMatch, 127];
+        yield return [LocalReplay, LocalReplayExpected];
         yield return [VoidChild, 7];
         yield return [InvalidDepth, 2];
     }
+
+    public const int LocalReplayExpected = 323734;
+    public const string LocalReplay = """
+        flow Advance(seed: int) -> int {
+            board { left: int = seed; right: int = 2; ticks: int = 0; }
+            state First initial {
+                board = { left: board.right, right: board.left + 1, ticks: board.ticks + 1 };
+                if (board.ticks == 1) { transition Next; }
+                board.left = -100;
+                yield;
+            }
+            state Next {
+                board.right = board.right + board.left;
+                board.ticks = board.ticks + 1;
+                yield;
+            }
+        }
+        function Replay(): int {
+            let frame = Advance.start(7);
+            for (let tick: int = 0; tick < 3; tick = tick + 1) {
+                frame = Advance.step(frame);
+            }
+            return frame.board.left * 100 + frame.board.right * 10 + frame.board.ticks;
+        }
+        function Observe(): int {
+            let frame = Advance.start(7);
+            const initial = frame;
+            for (let tick: int = 0; tick < 3; tick = tick + 1) {
+                frame = Advance.step(frame);
+            }
+            return initial.board.left * 100 + initial.board.right * 10 + frame.board.right;
+        }
+        flow Route() -> int {
+            board { total: int = 1; }
+            state Branch initial {
+                if (board.total == 1) {
+                    if (board.total < 2) { transition Done; }
+                    board.total = 5;
+                }
+                board.total = 10;
+                yield;
+            }
+            state Done { board.total = board.total + 1; yield; }
+        }
+        function NestedReplay(): int {
+            let frame = Route.start();
+            for (let tick: int = 0; tick < 2; tick = tick + 1) {
+                frame = Route.step(frame);
+            }
+            return frame.board.total;
+        }
+        function main(): int { return Replay() * 1000 + Observe() + NestedReplay(); }
+        """;
 
     private const string Nested = """
         enum Launch { Start, Stop }

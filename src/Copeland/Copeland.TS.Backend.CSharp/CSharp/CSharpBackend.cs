@@ -210,7 +210,7 @@ public static partial class CSharpBackend
         {
             return new CSharpCompilation(string.Empty, diagnostics);
         }
-        program = MirDirectCaptureLowering.Apply(program);
+        program = MirLocalFlowLowering.Apply(MirDirectCaptureLowering.Apply(program));
         var writer = new CSharpTextWriter();
         string? previousSourcePath = CurrentSourcePath.Value;
         CurrentSourcePath.Value = program.CSharpSourcePath;
