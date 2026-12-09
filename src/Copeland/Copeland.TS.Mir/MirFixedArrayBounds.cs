@@ -14,6 +14,7 @@ public sealed partial class MirFixedArrayBounds
 
     private sealed record Proof(
         Dictionary<MirExpression, Bounds> ArrayBounds,
+        Dictionary<MirBinaryExpression, bool> MaskedRemainders,
         HashSet<MirExpression> PrivateBooleanStorage,
         bool RecordsRemainLocal,
         HashSet<MirVariableDeclarationStatement> ScalarRecordLocals,
@@ -38,6 +39,9 @@ public sealed partial class MirFixedArrayBounds
     public bool IsUpperBoundProven(MirFunction function, MirExpression access)
         => (GetBounds(function, access) & Bounds.BelowLength) != 0;
 
+    public bool CanMaskRemainder(MirFunction function, MirBinaryExpression expression)
+        => GetProof(function)?.MaskedRemainders.GetValueOrDefault(expression) == true;
+
     public bool UsesPrivateBooleanStorage(MirFunction function, MirExpression expression)
         => GetProof(function)?.PrivateBooleanStorage.Contains(expression) == true;
 
@@ -59,16 +63,25 @@ public sealed partial class MirFixedArrayBounds
         {
             if (_parameterMinimums.TryGetValue(function.Name, out Dictionary<int, int>? lengths))
             {
-                proof = new Analysis(parameterMinimums: lengths).Analyze(function);
+                proof = Analyze(function, lengths);
             }
             else if (IsSynchronous(function)
                 && function.Locals.Any(local => local.Type is MirMutableArrayType { IsGrowable: false }))
             {
-                proof = new Analysis().Analyze(function);
+                proof = Analyze(function);
             }
             _proofs.Add(function, proof);
         }
         return proof;
+    }
+
+    private static Proof? Analyze(MirFunction function, IReadOnlyDictionary<int, int>? parameterMinimums = null)
+    {
+        var analysis = new Analysis(parameterMinimums: parameterMinimums, inferModuloLoops: true);
+        Proof? proof = analysis.Analyze(function);
+        return analysis.ModuloProofFailed
+            ? new Analysis(parameterMinimums: parameterMinimums).Analyze(function)
+            : proof;
     }
 
     // Binding identity distinguishes shadowed locals with the same emitted name.
@@ -119,8 +132,10 @@ public sealed partial class MirFixedArrayBounds
         }
     }
 
-    private sealed class Analysis(ModuleCalls? calls = null, IReadOnlyDictionary<int, int>? parameterMinimums = null)
+    private sealed partial class Analysis(
+        ModuleCalls? calls = null, IReadOnlyDictionary<int, int>? parameterMinimums = null, bool inferModuloLoops = false)
     {
+        private readonly bool _inferModuloLoops = inferModuloLoops;
         private readonly Dictionary<MirExpression, Bounds> _bounds = new(ReferenceEqualityComparer.Instance);
         private readonly HashSet<MirExpression> _booleanAllocations = new(ReferenceEqualityComparer.Instance);
         private readonly HashSet<MirExpression> _seenAllocations = new(ReferenceEqualityComparer.Instance);
@@ -157,7 +172,7 @@ public sealed partial class MirFixedArrayBounds
                 state.Bindings[parameter.Name] = binding;
             }
             VisitBlock(function.Body, state);
-            if (_unsupported)
+            if (_unsupported || ModuloProofFailed)
             {
                 return null;
             }
@@ -179,7 +194,7 @@ public sealed partial class MirFixedArrayBounds
                     scalarReads.Add(read, owner);
                 }
             }
-            return new Proof(_bounds, privateStorage, _recordsRemainLocal, _scalarRecords, scalarReads);
+            return new Proof(_bounds, _maskedRemainders, privateStorage, _recordsRemainLocal, _scalarRecords, scalarReads);
         }
 
         private void VisitBlock(IReadOnlyList<MirStatement> statements, State state)
@@ -271,7 +286,12 @@ public sealed partial class MirFixedArrayBounds
             VisitExpression(assignment.Expression, state);
             if (state.Bindings.TryGetValue(assignment.Name, out Binding? target))
             {
-                state.Ranges[target] = GetRange(assignment.Expression, state);
+                Range range = GetRange(assignment.Expression, state);
+                if (_moduloInvariants.TryGetValue(target, out int modulus) && !IsWithinModulus(range, modulus))
+                {
+                    ModuloProofFailed = true;
+                }
+                state.Ranges[target] = range;
             }
             else
             {
@@ -355,11 +375,17 @@ public sealed partial class MirFixedArrayBounds
                 invariant = new Range(0, entry.ExclusiveUpper);
                 body.Ranges[descending] = invariant;
             }
+            List<(Binding Binding, int Modulus)> modular = AssumeModuloInvariants(loop, bodyWrites, outer, body);
             VisitExpression(loop.Condition, body);
             AssumePositive(loop.Condition, body);
             AssumeUpperBound(loop.Condition, body);
             VisitBlock(loop.BodyStatements, body);
             outer.Forget(bodyWrites);
+            foreach (var (binding, modulus) in modular)
+            {
+                _moduloInvariants.Remove(binding);
+                outer.Ranges[binding] = ModuloRange(modulus);
+            }
             if (descending is not null && invariant.ExclusiveUpper is not null)
             {
                 outer.Ranges[descending] = invariant;
@@ -406,6 +432,7 @@ public sealed partial class MirFixedArrayBounds
                     {
                         VisitExpression(binary.Right, state);
                     }
+                    RecordRemainder(binary, state);
                     break;
                 case MirMutableArrayConstructionExpression allocation:
                     if (allocation.MutableArrayType.ElementType.Identifier == "boolean" && !_seenAllocations.Add(allocation))
@@ -417,6 +444,10 @@ public sealed partial class MirFixedArrayBounds
                 case MirCallExpression { NativeOperation: MirNativeOperation.MutableArrayFilled } filled
                     when MirNativeOperations.IsValid(filled):
                     foreach (MirExpression argument in filled.Arguments) VisitExpression(argument, state);
+                    break;
+                case MirCallExpression { NativeOperation: MirNativeOperation.StringCodeAt or MirNativeOperation.StringSlice } text
+                    when MirNativeOperations.IsValid(text):
+                    foreach (MirExpression argument in text.Arguments) VisitExpression(argument, state);
                     break;
                 case MirCallExpression call when AllowsModuleCalls:
                     if (call.NativeOperation is null && !state.Bindings.ContainsKey(call.FunctionName))
@@ -441,7 +472,7 @@ public sealed partial class MirFixedArrayBounds
                 case MirMutableArrayLengthExpression length:
                     VisitArrayReceiver(length.Receiver, state);
                     break;
-                case MirArrayLengthExpression length when AllowsModuleCalls:
+                case MirArrayLengthExpression length when AllowsModuleCalls || length.Receiver.Type.Identifier == "string":
                     VisitExpression(length.Receiver, state);
                     break;
                 case MirArrayElementAccessExpression access when AllowsModuleCalls:
@@ -684,6 +715,14 @@ public sealed partial class MirFixedArrayBounds
             {
                 int minimum = GetRange(remainder.Left, state).Minimum is >= 0 ? 0 : 1 - modulus;
                 return new Range(minimum, new Limit(null, modulus));
+            }
+            if (expression is MirCallExpression { NativeOperation: MirNativeOperation.StringCodeAt })
+            {
+                return new Range(0, new Limit(null, 65536));
+            }
+            if (expression is MirBinaryExpression { Type.Identifier: "int", Operator: "+" or "*" } arithmetic)
+            {
+                return NonnegativeArithmeticRange(arithmetic, state);
             }
             if (expression is MirBinaryExpression { Operator: "-", Type.Identifier: "int", Right: MirLiteralExpression { Value: 1 } } decrement)
             {

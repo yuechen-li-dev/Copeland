@@ -5052,6 +5052,11 @@ public static partial class JavaScriptBackend
         {
             return EmitLogicalBinary(binary.Operator, left, right, names);
         }
+        if (IsProduction(names) && binary is { Operator: "%", Right: MirLiteralExpression { Value: int modulus } }
+            && int.IsPow2(modulus) && names.FixedArrayBounds.CanMaskRemainder(function, binary))
+        {
+            return new EmittedExpression(left.Prelude, $"({left.Value} & {modulus - 1})");
+        }
 
         return CombineOrdered(
             [left, right],
@@ -5295,6 +5300,9 @@ public static partial class JavaScriptBackend
             values => "[" + string.Join(", ", values) + "]");
     }
 
+    private const int PackedIntArrayMinLength = 1024;
+    private const int PackedIntArrayMaxLength = 131072;
+
     private static EmittedExpression EmitMutableArrayConstruction(MirMutableArrayConstructionExpression construction, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled)
     {
         EmittedExpression length = EmitExpression(construction.Length, function, catalog, results, names, flowEnabled);
@@ -5303,6 +5311,11 @@ public static partial class JavaScriptBackend
             if (names.FixedArrayBounds.UsesPrivateBooleanStorage(function, construction))
             {
                 return new EmittedExpression(length.Prelude, $"{names.BooleanArrayAllocationHelper()}({length.Value})");
+            }
+            if (construction.MutableArrayType.ElementType.Identifier == "int"
+                && construction.Length is not MirLiteralExpression { Value: int and (< PackedIntArrayMinLength or > PackedIntArrayMaxLength) })
+            {
+                return new EmittedExpression(length.Prelude, $"{names.IntArrayAllocationHelper()}({length.Value})");
             }
             return new EmittedExpression(length.Prelude,
                 $"{names.ArrayAllocationHelper()}({length.Value}, {DefaultJavaScriptValue(construction.MutableArrayType.ElementType)})");
@@ -7030,6 +7043,7 @@ public static partial class JavaScriptBackend
         private string? checkedLowerIndexHelper;
         private string? arrayAllocationHelper;
         private string? booleanArrayAllocationHelper;
+        private string? intArrayAllocationHelper;
         private readonly Dictionary<(string Signature, int Arity), string> fixedCallableHelpers = [];
         public string? NodeArraySnapshotHelper { get; private set; }
         public HashSet<string> NodeArraySnapshotFunctions { get; } = new(StringComparer.Ordinal);
@@ -7166,6 +7180,9 @@ public static partial class JavaScriptBackend
         public string BooleanArrayAllocationHelper()
             => booleanArrayAllocationHelper ??= allocator.AllocateRuntimeHelper("boolean_array");
 
+        public string IntArrayAllocationHelper()
+            => intArrayAllocationHelper ??= allocator.AllocateRuntimeHelper("int_array");
+
         public string RegisterNodeArraySnapshot(string functionName)
         {
             NodeArraySnapshotFunctions.Add(functionName);
@@ -7245,6 +7262,20 @@ public static partial class JavaScriptBackend
                 writer.Indent();
                 writer.WriteLine(checkLength);
                 writer.WriteLine("return new globalThis.Uint8Array(length);");
+                writer.Unindent();
+                writer.WriteLine("}");
+            }
+            if (intArrayAllocationHelper is not null)
+            {
+                writer.WriteLine();
+                writer.WriteLine($"function {intArrayAllocationHelper}(length) {{");
+                writer.Indent();
+                writer.WriteLine(checkLength);
+                // Appending zeros keeps the array packed. Bulk fill is cheaper for larger buffers.
+                writer.WriteLine($"if ((length | 0) !== length || length < {PackedIntArrayMinLength} || length > {PackedIntArrayMaxLength}) return Array(length).fill(0);");
+                writer.WriteLine("const values = [];");
+                writer.WriteLine("for (let index = 0; index < length; index++) values.push(0);");
+                writer.WriteLine("return values;");
                 writer.Unindent();
                 writer.WriteLine("}");
             }
