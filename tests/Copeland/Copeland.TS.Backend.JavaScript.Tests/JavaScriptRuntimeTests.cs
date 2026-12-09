@@ -775,6 +775,60 @@ public sealed class JavaScriptRuntimeTests
     }
 
     [Fact]
+    public async Task Checked_float_conversions_preserve_traps_and_evaluation_order_in_node()
+    {
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir("""
+            function floorValue(value: float): int { return Int.Floor(value); }
+            function ceilValue(value: float): int { return Int.Ceil(value); }
+            function truncValue(value: float): int { return Int.Truncate(value); }
+            function roundValue(value: float): int { return Int.Round(value); }
+            function tick(log: MutableArray<int>, digit: int, value: float): float {
+                log[0] = log[0] * 10 + digit;
+                return value;
+            }
+            function convert(log: MutableArray<int>): int {
+                return Int.Floor(tick(log, 1, 2.75)) + Int.Round(tick(log, 2, -4.5));
+            }
+            function afterTrap(log: MutableArray<int>, value: float): int {
+                return Int.Floor(tick(log, 3, value)) + Int.Ceil(tick(log, 4, 8.5));
+            }
+            function shortCircuit(log: MutableArray<int>, enabled: boolean, value: float): boolean {
+                return enabled && Int.Truncate(tick(log, 5, value)) == 0;
+            }
+            """);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+
+        string source = Assert.IsType<string>(emitted.SourceText);
+        string floor = source[source.IndexOf("function floorValue(", StringComparison.Ordinal)
+            ..source.IndexOf("function ceilValue(", StringComparison.Ordinal)];
+        Assert.Contains("= Math.floor(value);", floor, StringComparison.Ordinal);
+        Assert.DoesNotContain("=>", floor, StringComparison.Ordinal);
+
+        ProcessResult result = await RunNodeAsync(source + """
+
+            const conversions = [floorValue, ceilValue, truncValue, roundValue];
+            console.log(conversions.map(fn => fn(-2.5)).join(","));
+            console.log(floorValue(2147483647.75), ceilValue(-2147483648.75), truncValue(-2147483648.75));
+            console.log(conversions.map(fn => Object.is(fn(-0), -0)).join(","));
+            const bad = [NaN, Infinity, -Infinity, 2147483648, -2147483649];
+            console.log(conversions.every(fn => bad.every(value => {
+                try { fn(value); return false; }
+                catch (error) { return error instanceof RangeError; }
+            })));
+            const log = [0];
+            console.log(convert(log), log[0]);
+            try { afterTrap(log, Infinity); } catch (error) { console.log(error instanceof RangeError, log[0]); }
+            console.log(shortCircuit(log, false, NaN), log[0]);
+            console.log(shortCircuit(log, true, 0.75), log[0]);
+            """);
+        Assert.Equal("-3,-2,-2,-3\n2147483647 -2147483648 -2147483648\ntrue,true,true,false\ntrue\n-3 12\ntrue 123\nfalse 123\ntrue 1235\n",
+            result.StdOut);
+    }
+
+    [Fact]
     public async Task Production_array_checks_preserve_operand_order_and_assignment_value()
     {
         var compilation = CopelandCompiler.CompileToMir("""
