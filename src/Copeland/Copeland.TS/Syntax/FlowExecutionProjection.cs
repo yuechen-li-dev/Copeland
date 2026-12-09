@@ -209,6 +209,8 @@ internal sealed partial class FlowExecutionProjection
     {
         switch (statement)
         {
+            case TransitionMatchStatementSyntax match:
+                return RewriteTransitionMatch(match, RewriteExecutionStatement);
             case FlowControlStatementSyntax control:
                 return RewriteControl(control);
             case YieldStatementSyntax yield:
@@ -279,6 +281,37 @@ internal sealed partial class FlowExecutionProjection
         }
     }
 
+    private RuntimeMatchStatementSyntax RewriteTransitionMatch(
+        TransitionMatchStatementSyntax transition, Func<StatementSyntax, StatementSyntax> rewriteArm)
+    {
+        var arms = new List<StaticMatchArmSyntax>();
+        foreach (StaticMatchArmSyntax arm in transition.Match.Arms)
+        {
+            foreach (SyntaxToken binding in arm.Pattern.PayloadIdentifiers)
+            {
+                if (binding.Text is "board" or "__frame" or "__machine")
+                {
+                    Error("COPE-FLOW-EXEC-0019", $"'{binding.Text}' is reserved within execution flow states.", binding);
+                }
+            }
+            StatementSyntax body = arm.Statement;
+            if (body is ExpressionStatementSyntax { Expression: NameExpressionSyntax target } shorthand)
+            {
+                body = new FlowControlStatementSyntax(transition.TransitionKeyword, null,
+                    target.IdentifierToken, null, shorthand.SemicolonToken);
+            }
+            if (!EndsStep(body))
+            {
+                Error("COPE-FLOW-EXEC-0018", "Every transition match arm must end with a flow control.", arm.Pattern.CaseIdentifier);
+            }
+            StatementSyntax rewritten = rewriteArm(body);
+            var block = rewritten as BlockStatementSyntax ?? new BlockStatementSyntax(
+                Token(SyntaxKind.OpenBraceToken, "{"), [rewritten], Token(SyntaxKind.CloseBraceToken, "}"));
+            arms.Add(arm with { Statement = block });
+        }
+        return transition.Match with { Expression = RewriteExpression(transition.Match.Expression), Arms = arms };
+    }
+
     private IReadOnlyList<StatementSyntax> RewriteExecutionList(IReadOnlyList<StatementSyntax> statements)
     {
         var rewritten = new List<StatementSyntax>();
@@ -343,7 +376,7 @@ internal sealed partial class FlowExecutionProjection
     {
         return statement switch
         {
-            FlowControlStatementSyntax or YieldStatementSyntax => true,
+            FlowControlStatementSyntax or YieldStatementSyntax or TransitionMatchStatementSyntax => true,
             BlockStatementSyntax block => block.Statements.Count > 0 && EndsStep(block.Statements[^1]),
             IfStatementSyntax { ElseStatement: not null } conditional => EndsStep(conditional.ThenStatement) && EndsStep(conditional.ElseStatement),
             _ => false,

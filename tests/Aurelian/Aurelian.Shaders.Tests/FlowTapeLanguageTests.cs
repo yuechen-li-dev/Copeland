@@ -39,6 +39,29 @@ public sealed class FlowTapeLanguageTests
     }
 
     [Fact]
+    public void Transition_match_discovers_run_arms_and_lowers_enum_dispatch()
+    {
+        var module = Compile("""
+            enum Launch { Start, Stop }
+            flow Child(count: u32) -> u32 { state Work initial { finish count + 1; } }
+            flow Parent(count: u32) -> u32 {
+                state Begin initial {
+                    transition match Launch.Start {
+                        Start => { run Child(count) -> Accept; },
+                        Stop => Done,
+                    }
+                }
+                state Accept(value: u32) { finish value; }
+                state Done { finish 0; }
+            }
+            """, "var frame = Parent.start(U32(Input[0])); frame = Parent.step(frame); Output[0] = Convert<f32>(Parent.position(frame));");
+        Assert.True(module.Success, Diagnostics(module));
+        VdMirFlowTape tape = Assert.Single(module.FlowTapes!);
+        Assert.Contains(tape.States, state => state.Fragment == "Child");
+        ValidateSpirv(module);
+    }
+
+    [Fact]
     public void Finite_record_array_and_enum_storage_initializes_through_existing_layout_authority()
     {
         var module = Compile("""

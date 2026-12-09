@@ -106,6 +106,36 @@ public sealed class FlowExecutionTests
     }
 
     [Theory]
+    [InlineData("A => yield", "COPE-MATCH-0004")]
+    [InlineData("A => yield, A => yield, B => yield", "COPE-MATCH-0003")]
+    [InlineData("A => Missing, B => yield", "COPE-FLOW-0015")]
+    [InlineData("A => { const value: int = 1; }, B => yield", "COPE-FLOW-EXEC-0018")]
+    public void Transition_match_reports_invalid_enum_arms_and_control_paths(string arms, string diagnostic)
+    {
+        var compilation = MirLowerer.Lower(SyntaxTree.Parse($$"""
+            enum Signal { A, B }
+            flow Guard(signal: Signal) -> int {
+                state Wait initial { transition match signal { {{arms}} } }
+            }
+            """));
+        Assert.Contains(compilation.Diagnostics, item => item.Id == diagnostic);
+        Assert.Null(compilation.Program);
+    }
+
+    [Fact]
+    public void Transition_match_payloads_cannot_shadow_flow_storage()
+    {
+        var compilation = MirLowerer.Lower(SyntaxTree.Parse("""
+            enum Signal { Update(value: int) }
+            flow Guard(signal: Signal) -> int {
+                state Wait initial { transition match signal { Update(board) => yield } }
+            }
+            """));
+        Assert.Contains(compilation.Diagnostics, item => item.Id == "COPE-FLOW-EXEC-0019");
+        Assert.Null(compilation.Program);
+    }
+
+    [Theory]
     [InlineData("match")]
     [InlineData("switch")]
     public void Optional_case_prefix_keeps_payload_and_exhaustiveness_semantics(string spelling)

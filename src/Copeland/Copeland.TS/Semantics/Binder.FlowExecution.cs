@@ -53,6 +53,22 @@ public static partial class Binder
 
         private IEnumerable<BoundFlowExecutionControl> ExecutionControls(StatementSyntax statement)
         {
+            if (statement is TransitionMatchStatementSyntax match)
+            {
+                foreach (StaticMatchArmSyntax arm in match.Match.Arms)
+                {
+                    if (arm.Statement is ExpressionStatementSyntax { Expression: NameExpressionSyntax target })
+                    {
+                        yield return new("transition", target.IdentifierToken.Text, null, null,
+                            CreateFlowSourceCorrelation(target.IdentifierToken, target.IdentifierToken));
+                    }
+                    else
+                    {
+                        foreach (BoundFlowExecutionControl nested in ExecutionControls(arm.Statement)) yield return nested;
+                    }
+                }
+                yield break;
+            }
             if (statement is FlowControlStatementSyntax control)
             {
                 yield return new(control.Keyword.Text, control.SuccessTarget?.Text, control.FailureTarget?.Text,

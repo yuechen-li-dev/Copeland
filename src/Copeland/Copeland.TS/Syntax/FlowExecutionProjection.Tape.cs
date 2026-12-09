@@ -305,6 +305,8 @@ internal sealed partial class FlowExecutionProjection
     {
         switch (statement)
         {
+            case TransitionMatchStatementSyntax match:
+                return RewriteTransitionMatch(match, body => RewriteTapeStatement(instance, body));
             case FlowControlStatementSyntax control:
                 return RewriteTapeControl(instance, control);
             case YieldStatementSyntax yielded:

@@ -18,6 +18,9 @@ internal sealed partial class FlowExecutionProjection
     {
         switch (statement)
         {
+            case TransitionMatchStatementSyntax match:
+                foreach (var nested in match.Match.Arms.SelectMany(arm => Controls(arm.Statement))) yield return nested;
+                break;
             case FlowControlStatementSyntax control:
                 yield return control;
                 break;
@@ -306,6 +309,8 @@ internal sealed partial class FlowExecutionProjection
     {
         switch (statement)
         {
+            case TransitionMatchStatementSyntax match:
+                return RewriteTransitionMatch(match, RewriteStackStatement);
             case FlowControlStatementSyntax control:
                 return RewriteStackControl(control);
             case YieldStatementSyntax yield:
