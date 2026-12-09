@@ -2898,7 +2898,7 @@ public sealed class Parser
             SyntaxToken declarationKeyword = NextToken();
             SyntaxToken identifier = Match(SyntaxKind.IdentifierToken);
             SyntaxToken ofKeyword = Match(SyntaxKind.IdentifierToken);
-            ExpressionSyntax iterable = ParseExpression();
+            ExpressionSyntax iterable = ParseRangeOrExpression();
             SyntaxToken forOfCloseParenToken = Match(SyntaxKind.CloseParenToken);
             StatementSyntax forOfBody = ParseStatement();
             return new ForOfStatementSyntax(forKeyword, openParenToken, declarationKeyword, identifier, ofKeyword, iterable, forOfCloseParenToken, forOfBody);
@@ -2989,6 +2989,17 @@ public sealed class Parser
 
     private ExpressionSyntax ParseExpression()
         => ParseAssignmentExpression();
+
+    private ExpressionSyntax ParseRangeOrExpression()
+    {
+        ExpressionSyntax start = ParseExpression();
+        if (Current.Kind != SyntaxKind.RangeToken)
+        {
+            return start;
+        }
+        SyntaxToken operation = NextToken();
+        return new RangeExpressionSyntax(start, operation, ParseExpression());
+    }
 
     private ExpressionSyntax ParseAssignmentExpression()
     {
@@ -3142,7 +3153,7 @@ public sealed class Parser
             if (Current.Kind == SyntaxKind.OpenBracketToken)
             {
                 var open = Match(SyntaxKind.OpenBracketToken);
-                var index = ParseExpression();
+                var index = ParseRangeOrExpression();
                 expression = new IndexExpressionSyntax(expression, open, index, Match(SyntaxKind.CloseBracketToken));
                 continue;
             }
@@ -3520,7 +3531,7 @@ public sealed class Parser
             else
             {
                 var open = Match(SyntaxKind.OpenBracketToken);
-                expression = new IndexExpressionSyntax(expression, open, ParseExpression(), Match(SyntaxKind.CloseBracketToken));
+                expression = new IndexExpressionSyntax(expression, open, ParseRangeOrExpression(), Match(SyntaxKind.CloseBracketToken));
             }
         }
 

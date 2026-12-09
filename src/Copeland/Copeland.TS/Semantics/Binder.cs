@@ -5756,13 +5756,15 @@ public static partial class Binder
             _ => new BoundExpressionStatement(new BoundErrorExpression())
         };
 
-        private HashSet<string>? _blockMatchSourceNames;
+        private HashSet<string>? _temporarySourceNames;
 
-        private string BlockMatchTemporary(int position)
+        private string BlockMatchTemporary(int position) => TemporarySourceName("block_match", position);
+
+        private string TemporarySourceName(string purpose, int position)
         {
-            _blockMatchSourceNames ??= _tree.Tokens.Select(token => token.Text).ToHashSet(StringComparer.Ordinal);
-            string name = $"__cope_block_match_{position}";
-            while (_blockMatchSourceNames.Contains(name))
+            _temporarySourceNames ??= _tree.Tokens.Select(token => token.Text).ToHashSet(StringComparer.Ordinal);
+            string name = $"__cope_{purpose}_{position}";
+            while (_temporarySourceNames.Contains(name))
             {
                 name += "_";
             }
@@ -5815,20 +5817,20 @@ public static partial class Binder
                             Report("COPE-MATCH-0006", $"Duplicate payload variable '{name.Text}' in match arm.", name);
                             continue;
                         }
-                        statements.Add(new BoundVariableDeclaration(variable, BindMatchIntrinsic(
+                        statements.Add(new BoundVariableDeclaration(variable, BindNativeIntrinsic(
                             Copeland.TS.Mir.MirNativeOperation.MatchPayload, fields[index].Type,
                             receiver, new BoundLiteralExpression(caseName, PrimitiveTypeSymbol.String),
                             new BoundLiteralExpression(fields[index].Name, PrimitiveTypeSymbol.String),
                             new BoundLiteralExpression(index, PrimitiveTypeSymbol.Int))));
                     }
-                    statements.AddRange(((BlockStatementSyntax)arm.Statement).Statements.Select(BindStatement));
+                    statements.AddRange(((BlockStatementSyntax)arm.Statement).Statements.Select(BindBlockItem));
                 }
                 finally
                 {
                     _scope = previous;
                 }
 
-                BoundExpression condition = BindMatchIntrinsic(Copeland.TS.Mir.MirNativeOperation.MatchCase,
+                BoundExpression condition = BindNativeIntrinsic(Copeland.TS.Mir.MirNativeOperation.MatchCase,
                     PrimitiveTypeSymbol.Boolean, receiver, new BoundLiteralExpression(caseName, PrimitiveTypeSymbol.String));
                 branches.Add((condition, new BoundBlockStatement(statements)));
             }
@@ -5891,7 +5893,7 @@ public static partial class Binder
             return null;
         }
 
-        private static BoundExpression BindMatchIntrinsic(Copeland.TS.Mir.MirNativeOperation operation, TypeSymbol type,
+        private static BoundExpression BindNativeIntrinsic(Copeland.TS.Mir.MirNativeOperation operation, TypeSymbol type,
             params BoundExpression[] arguments)
         {
             ParameterSymbol[] parameters = arguments.Select((argument, index) => new ParameterSymbol($"argument{index}", argument.Type)).ToArray();
@@ -6273,10 +6275,16 @@ public static partial class Binder
         private BoundStatement BindBlock(BlockStatementSyntax b)
         {
             var prev = _scope; _scope = new Scope(prev);
-            var list = b.Statements.Select(BindStatement).ToArray();
+            var list = b.Statements.Select(BindBlockItem).ToArray();
             _scope = prev;
             return new BoundBlockStatement(list);
         }
+
+        private BoundStatement BindBlockItem(StatementSyntax statement)
+            => statement is VariableDeclarationStatementSyntax
+                { Initializer: IndexExpressionSyntax { Index: RangeExpressionSyntax range } slice } declaration
+                ? BindLocalArrayRange(declaration, slice, range)
+                : BindStatement(statement);
 
         private BoundStatement BindExpressionStatement(ExpressionStatementSyntax statement)
         {
@@ -6291,6 +6299,11 @@ public static partial class Binder
 
         private BoundStatement BindVariable(VariableDeclarationStatementSyntax v)
         {
+            if (v.Initializer is IndexExpressionSyntax { Index: RangeExpressionSyntax range })
+            {
+                Report("COPE-RANGE-0003", "Declare an array range as a local const inside a block.", range.OperatorToken);
+                return new BoundExpressionStatement(new BoundErrorExpression());
+            }
             if (v.Keyword.Kind == SyntaxKind.VarKeyword) Report("COPE-PROFILE-0001", "'var' is not supported by Browser TypeScript Profile v1.", v.Keyword);
             if (v.Identifier.Text is "$schema" or "tsonAsset" or "tsonEncode" or "TsonEncodeError")
             {
@@ -6495,6 +6508,10 @@ public static partial class Binder
 
         private BoundStatement BindForOf(ForOfStatementSyntax statement)
         {
+            if (statement.Iterable is RangeExpressionSyntax range)
+            {
+                return BindIntegerRangeLoop(statement, range);
+            }
             BoundExpression iterable = BindExpression(statement.Iterable);
             TypeSymbol elementType;
             if (iterable.Type is ArrayTypeSymbol array)
@@ -7667,6 +7684,11 @@ public static partial class Binder
                 Report("COPE-BIND-0001", $"Undefined name '{n.IdentifierToken.Text}'.", n.IdentifierToken);
                 return new BoundErrorExpression();
             }
+            if (symbol is VariableSymbol localRange && _arrayRanges.ContainsKey(localRange))
+            {
+                Report("COPE-RANGE-0006", "Array ranges are local views. Use indexed access or .length in the owning function.", n.IdentifierToken);
+                return new BoundErrorExpression();
+            }
             RecordBatchCapture(symbol);
             RecordComponentPresentationCapture(symbol);
             return symbol switch
@@ -8446,6 +8468,15 @@ public static partial class Binder
 
         private BoundExpression BindAssignment(AssignmentExpressionSyntax a)
         {
+            if (a.Left is IndexExpressionSyntax rangeTarget && TryGetArrayRange(rangeTarget.Target, out ArrayRangeBinding range))
+            {
+                return BindArrayRangeIndex(rangeTarget, range, a);
+            }
+            if (a.Left is IndexExpressionSyntax { Index: RangeExpressionSyntax slice })
+            {
+                Report("COPE-RANGE-0005", "An array range is available only as a local const initializer.", slice.OperatorToken);
+                return new BoundErrorExpression();
+            }
             if (a.EqualsToken.Kind != SyntaxKind.EqualsToken && a.Left is not NameExpressionSyntax)
             {
                 // Ordinary assignment still owns immutable member and array diagnostics.
@@ -13272,6 +13303,12 @@ public static partial class Binder
 
         private BoundExpression BindMember(MemberAccessExpressionSyntax m, BoundExpression? boundReceiver = null)
         {
+            if (boundReceiver is null && TryGetArrayRange(m.Target, out ArrayRangeBinding range))
+            {
+                if (m.NameToken.Text == "length") return new BoundVariableExpression(range.Length);
+                Report("COPE-RANGE-0006", "Array ranges support indexed access and .length.", m.NameToken);
+                return new BoundErrorExpression();
+            }
             if (m.Target is NameExpressionSyntax { IdentifierToken.Text: "String" }
                 && m.NameToken.Text == "NewLine"
                 && !_scope.TryLookup("String", out _))
@@ -13669,6 +13706,15 @@ public static partial class Binder
 
         private BoundExpression BindIndex(IndexExpressionSyntax index)
         {
+            if (TryGetArrayRange(index.Target, out ArrayRangeBinding range))
+            {
+                return BindArrayRangeIndex(index, range);
+            }
+            if (index.Index is RangeExpressionSyntax slice)
+            {
+                Report("COPE-RANGE-0005", "An array range is available only as a local const initializer.", slice.OperatorToken);
+                return new BoundErrorExpression();
+            }
             var receiver = BindExpression(index.Target);
             if (receiver.Type is ClrTypeSymbol clrIndexer) return BindClrIndexer(clrIndexer, receiver, index, null);
             if (receiver.Type == PrimitiveTypeSymbol.Error) return new BoundErrorExpression();

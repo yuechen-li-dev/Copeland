@@ -82,6 +82,7 @@ public static partial class CSharpBackend
     private static readonly AsyncLocal<string?> CurrentSourcePath = new();
     private static readonly AsyncLocal<CSharpEmissionOptions?> CurrentOptions = new();
     private static readonly AsyncLocal<bool> UsesNativeStrings = new();
+    private static readonly AsyncLocal<bool> UsesArrayRanges = new();
     private static readonly AsyncLocal<bool> UsesTensorMatMul = new();
     private static readonly AsyncLocal<bool> UsesWebSleep = new();
     private static readonly AsyncLocal<bool> UsesIntegerRuntime = new();
@@ -222,6 +223,8 @@ public static partial class CSharpBackend
         CurrentTables.Value = program.Tables.ToDictionary(table => table.Id);
         bool previousNativeStrings = UsesNativeStrings.Value;
         UsesNativeStrings.Value = false;
+        bool previousArrayRanges = UsesArrayRanges.Value;
+        UsesArrayRanges.Value = false;
         bool previousTensorMatMul = UsesTensorMatMul.Value;
         UsesTensorMatMul.Value = false;
         bool previousWebSleep = UsesWebSleep.Value;
@@ -348,6 +351,7 @@ public static partial class CSharpBackend
             bool usesWebSleep = UsesWebSleep.Value;
             if (usesWebSleep) EmitWebSleep(writer);
             if (UsesNativeStrings.Value) NativeStringRuntime.Emit(writer);
+            if (UsesArrayRanges.Value) ArrayRangeRuntime.Emit(writer);
             if (UsesTensorMatMul.Value) TensorMatMulRuntime.Emit(writer);
             if (UsesIntegerRuntime.Value) IntegerRuntime.Emit(writer);
             if (UsesConstantRemainder.Value) IntegerRuntime.EmitConstantRemainder(writer);
@@ -374,6 +378,7 @@ public static partial class CSharpBackend
             CurrentOptions.Value = previousOptions;
             CurrentNugetProjection.Value = previousProjection;
             UsesNativeStrings.Value = previousNativeStrings;
+            UsesArrayRanges.Value = previousArrayRanges;
             UsesTensorMatMul.Value = previousTensorMatMul;
             UsesWebSleep.Value = previousWebSleep;
             UsesIntegerRuntime.Value = previousIntegerRuntime;
@@ -1981,6 +1986,10 @@ public static partial class CSharpBackend
                 EmitCSharpBlock(writer, block, CurrentSourcePath.Value);
                 break;
             case MirExpressionStatement { Expression: MirMutableArrayElementAssignmentExpression assignment }
+                when MirNativeOperations.IsArrayRangeIndex(assignment.Index):
+                writer.WriteLine($"{EmitArrayRangeAssignment(writer, assignment, function, enumNames, ref tempIndex, diagnostics)};");
+                break;
+            case MirExpressionStatement { Expression: MirMutableArrayElementAssignmentExpression assignment }
                 when IsFixedArrayAccessProven(function, assignment):
                 string target = EmitFixedArrayIndex(writer, assignment.Receiver, assignment.Index, function, enumNames, ref tempIndex, diagnostics);
                 string stored = EmitExpression(writer, assignment.Value, function, enumNames, ref tempIndex, diagnostics);
@@ -2231,13 +2240,17 @@ public static partial class CSharpBackend
             MirInvokeExpression invoke => EmitInvokeExpression(writer, invoke, function, enumNames, ref tempIndex, diagnostics),
             MirArrayExpression array => EmitArrayInitializer(writer, array, function, enumNames, ref tempIndex, diagnostics),
             MirArrayLengthExpression length => $"{ParenthesizeAssignmentOperand(length.Receiver, EmitExpression(writer, length.Receiver, function, enumNames, ref tempIndex, diagnostics))}.Length",
+            MirArrayElementAccessExpression access when MirNativeOperations.IsArrayRangeIndex(access.Index)
+                => EmitFixedArrayIndex(writer, access.Receiver, access.Index, function, enumNames, ref tempIndex, diagnostics),
             MirArrayElementAccessExpression access => $"CopeArray.Get({EmitExpression(writer, access.Receiver, function, enumNames, ref tempIndex, diagnostics)}, {EmitExpression(writer, access.Index, function, enumNames, ref tempIndex, diagnostics)})",
             MirArrayIterableExpression iterable => EmitExpression(writer, iterable.Receiver, function, enumNames, ref tempIndex, diagnostics),
             MirMutableArrayConstructionExpression construction => $"CopeArray.Create<{MapType(construction.MutableArrayType.ElementType)}>({EmitExpression(writer, construction.Length, function, enumNames, ref tempIndex, diagnostics)})",
             MirMutableArrayLengthExpression length => $"{ParenthesizeAssignmentOperand(length.Receiver, EmitExpression(writer, length.Receiver, function, enumNames, ref tempIndex, diagnostics))}.{MutableCollectionLengthMember(length.Receiver.Type)}",
-            MirMutableArrayElementAccessExpression access when IsFixedArrayAccessProven(function, access)
+            MirMutableArrayElementAccessExpression access when MirNativeOperations.IsArrayRangeIndex(access.Index) || IsFixedArrayAccessProven(function, access)
                 => EmitFixedArrayIndex(writer, access.Receiver, access.Index, function, enumNames, ref tempIndex, diagnostics),
             MirMutableArrayElementAccessExpression access => $"CopeArray.Get({EmitExpression(writer, access.Receiver, function, enumNames, ref tempIndex, diagnostics)}, {EmitExpression(writer, access.Index, function, enumNames, ref tempIndex, diagnostics)})",
+            MirMutableArrayElementAssignmentExpression assignment when MirNativeOperations.IsArrayRangeIndex(assignment.Index)
+                => $"({EmitArrayRangeAssignment(writer, assignment, function, enumNames, ref tempIndex, diagnostics)})",
             MirMutableArrayElementAssignmentExpression assignment => $"CopeArray.Set({EmitExpression(writer, assignment.Receiver, function, enumNames, ref tempIndex, diagnostics)}, {EmitExpression(writer, assignment.Index, function, enumNames, ref tempIndex, diagnostics)}, {EmitExpression(writer, assignment.Value, function, enumNames, ref tempIndex, diagnostics)})",
             MirMutableArrayIterableExpression iterable => EmitMutableCollectionIteration(iterable, EmitExpression(writer, iterable.Receiver, function, enumNames, ref tempIndex, diagnostics)),
             MirMutableArrayFreezeExpression freeze => EmitMutableCollectionFreeze(freeze, EmitExpression(writer, freeze.Receiver, function, enumNames, ref tempIndex, diagnostics)),
@@ -2332,6 +2345,23 @@ public static partial class CSharpBackend
         return $"({array})[{position}]";
     }
 
+    private static string EmitArrayRangeAssignment(
+        CSharpTextWriter writer, MirMutableArrayElementAssignmentExpression assignment, MirFunction function,
+        IReadOnlySet<string> enumNames, ref int tempIndex, List<CSharpDiagnostic> diagnostics)
+    {
+        string array = EmitExpression(writer, assignment.Receiver, function, enumNames, ref tempIndex, diagnostics);
+        string position = EmitExpression(writer, assignment.Index, function, enumNames, ref tempIndex, diagnostics);
+        if (assignment.Index is MirCallExpression { NativeOperation: MirNativeOperation.ArrayRangeIndex })
+        {
+            // A dynamic view check precedes the value, including its emitted statements.
+            string checkedPosition = "__cope_range_index_" + tempIndex++;
+            writer.WriteLine($"var {checkedPosition} = {position};");
+            position = checkedPosition;
+        }
+        string value = EmitExpression(writer, assignment.Value, function, enumNames, ref tempIndex, diagnostics);
+        return $"({array})[{position}] = {value}";
+    }
+
     private static string EmitMutableCollectionIteration(MirMutableArrayIterableExpression iterable, string receiver)
         => iterable.Receiver.Type is MirMutableArrayType { IsGrowable: true } ? $"({receiver}).ToArray()" : receiver;
 
@@ -2346,6 +2376,10 @@ public static partial class CSharpBackend
         if (call.NativeOperation == MirNativeOperation.TensorMatMul)
         {
             UsesTensorMatMul.Value = true;
+        }
+        else if (call.NativeOperation is MirNativeOperation.ArrayRangeLength or MirNativeOperation.ArrayRangeIndex)
+        {
+            UsesArrayRanges.Value = true;
         }
         else
         {
@@ -2383,6 +2417,10 @@ public static partial class CSharpBackend
 
     private static string EmitNativeOrDirectCall(MirCallExpression call, IReadOnlyList<string> arguments, string owner = "")
     {
+        if (call.NativeOperation == MirNativeOperation.ArrayRangeProvenIndex)
+        {
+            return $"({arguments[0]} + {arguments[1]})";
+        }
         if (call.NativeOperation == MirNativeOperation.WebLog)
         {
             return $"global::System.Console.WriteLine({arguments[0]})";

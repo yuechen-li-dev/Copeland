@@ -19,10 +19,17 @@ public enum MirNativeOperation
     WebRandomUuid,
     TensorMatMul,
     StringIndexOfFrom,
+    ArrayRangeLength,
+    ArrayRangeIndex,
+    ArrayRangeProvenIndex,
 }
 
 public static class MirNativeOperations
 {
+    // A lowered view index refers to the backing storage checked at declaration.
+    public static bool IsArrayRangeIndex(MirExpression expression)
+        => expression is MirCallExpression { NativeOperation: MirNativeOperation.ArrayRangeIndex or MirNativeOperation.ArrayRangeProvenIndex };
+
     public static bool IsPortableHostOperation(MirNativeOperation? operation)
         => operation is MirNativeOperation.WebLog or MirNativeOperation.WebSleep or MirNativeOperation.WebRandomUuid;
 
@@ -41,6 +48,8 @@ public static class MirNativeOperations
             MirNativeOperation.StringFromCode => ([integer], text),
             MirNativeOperation.StringSlice => ([text, integer, integer], text),
             MirNativeOperation.StringJoin => ([texts, text], text),
+            MirNativeOperation.ArrayRangeLength or MirNativeOperation.ArrayRangeIndex => ([integer, integer, integer], integer),
+            MirNativeOperation.ArrayRangeProvenIndex => ([integer, integer], integer),
             MirNativeOperation.WebLog => ([text], unit),
             MirNativeOperation.WebSleep => ([integer], new MirAsyncType(unit)),
             MirNativeOperation.WebRandomUuid => ([], text),

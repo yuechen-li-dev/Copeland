@@ -13,6 +13,7 @@ public sealed partial class MirFixedArrayBounds
             or MirNativeOperation.StringIndexOf or MirNativeOperation.StringIndexOfFrom
             or MirNativeOperation.StringCodeAt
             or MirNativeOperation.StringSlice or MirNativeOperation.StringJoin
+            or MirNativeOperation.ArrayRangeLength or MirNativeOperation.ArrayRangeIndex or MirNativeOperation.ArrayRangeProvenIndex
             or MirNativeOperation.StringFromCode)
             && MirNativeOperations.IsValid(call);
 
