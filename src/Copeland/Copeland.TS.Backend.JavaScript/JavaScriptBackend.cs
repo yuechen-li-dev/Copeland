@@ -5244,6 +5244,12 @@ public static partial class JavaScriptBackend
     private static EmittedExpression EmitCall(MirCallExpression call, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled)
     {
         var emittedArguments = call.Arguments.Select(argument => EmitExpression(argument, function, catalog, results, names, flowEnabled)).ToList();
+        if (IsProduction(names) && call.NativeOperation == MirNativeOperation.ArrayRangeIndex
+            && names.FixedArrayBounds.GetVerdict(function, call).TryGetEvidence(out _))
+        {
+            // Range validation already made start + relativeIndex safe in signed arithmetic.
+            return CombineOrdered([emittedArguments[0], emittedArguments[2]], names, values => $"({values[0]} + {values[1]})");
+        }
         return CombineOrdered(
             emittedArguments,
             names,
