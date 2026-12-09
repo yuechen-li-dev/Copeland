@@ -756,6 +756,22 @@ internal sealed class StaticEvaluator
         {
             return EvaluateTensorMatMul(call, callingEnvironment);
         }
+        if (call.Function.NativeOperation is MirNativeOperation.ArrayRangeLength or MirNativeOperation.ArrayRangeIndex
+            or MirNativeOperation.ArrayRangeProvenIndex)
+        {
+            int[] integers = call.Arguments.Select(argument => AsInt(EvaluateExpression(argument, callingEnvironment))).ToArray();
+            int value = call.Function.NativeOperation switch
+            {
+                MirNativeOperation.ArrayRangeLength when integers[1] >= 0 && integers[2] >= integers[1] && integers[2] <= integers[0]
+                    => integers[2] - integers[1],
+                MirNativeOperation.ArrayRangeLength => throw StaticEvaluationException.Failure("Copeland array range is out of bounds."),
+                MirNativeOperation.ArrayRangeIndex when integers[2] >= 0 && integers[2] < integers[1]
+                    => integers[0] + integers[2],
+                MirNativeOperation.ArrayRangeIndex => throw StaticEvaluationException.Failure("Copeland array range index is out of bounds."),
+                _ => integers[0] + integers[1],
+            };
+            return Allocate(new StaticPrimitiveValue(value, PrimitiveTypeSymbol.Int));
+        }
         if (!_summaries.TryGetValue(call.Function, out FunctionEffectSummary? summary))
         {
             throw StaticEvaluationException.Ineligible(

@@ -97,6 +97,10 @@ public sealed class Lexer
                     {
                         return FixedToken(SyntaxKind.EllipsisToken, "...");
                     }
+                    if (Peek(1) == '.')
+                    {
+                        return FixedToken(SyntaxKind.RangeToken, "..");
+                    }
                     return FixedToken(SyntaxKind.DotToken, ".");
                 case ':':
                     return FixedToken(SyntaxKind.ColonToken, ":");
