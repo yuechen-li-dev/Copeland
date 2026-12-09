@@ -9,6 +9,114 @@ namespace Copeland.TS.Backend.JavaScript.Tests;
 
 public sealed class JavaScriptRuntimeTests
 {
+    [Fact]
+    public async Task Production_proves_private_array_parameters_from_all_direct_callers()
+    {
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir("""
+            function tick(log: MutableArray<int>): int {
+                log[0] = log[0] + 1;
+                return 7;
+            }
+
+            function write(cursor: MutableArray<int>, log: MutableArray<int>): int {
+                cursor[1] = tick(log);
+                return cursor[1];
+            }
+
+            function forward(cursor: MutableArray<int>, log: MutableArray<int>): int {
+                return write(cursor, log);
+            }
+
+            export function local(log: MutableArray<int>, large: boolean): int {
+                const smaller = MutableArray<int>(2);
+                const larger = MutableArray<int>(4);
+                if (large) {
+                    return forward(larger, log);
+                }
+                return forward(smaller, log);
+            }
+
+            function checkedWrite(cursor: MutableArray<int>, log: MutableArray<int>): int {
+                cursor[1] = tick(log);
+                return cursor[1];
+            }
+
+            export function maybeShort(log: MutableArray<int>, small: boolean): int {
+                const smaller = MutableArray<int>(1);
+                const larger = MutableArray<int>(2);
+                if (small) {
+                    return checkedWrite(smaller, log);
+                }
+                return checkedWrite(larger, log);
+            }
+
+            function readPassedArray(cursor: MutableArray<int>): int {
+                return cursor[1];
+            }
+
+            export function fromHost(cursor: MutableArray<int>): int {
+                return readPassedArray(cursor);
+            }
+
+            export function exportedRead(cursor: MutableArray<int>): int {
+                return cursor[1];
+            }
+
+            export function callExport(): int {
+                const cursor = MutableArray<int>(2, 5);
+                return exportedRead(cursor);
+            }
+
+            function readBoth(cursor: MutableArray<int>, index: int): int {
+                const smaller = MutableArray<int>(2, 5);
+                return cursor[index] + smaller[index];
+            }
+
+            export function differentLengths(large: boolean, index: int): int {
+                const smaller = MutableArray<int>(2, 5);
+                const larger = MutableArray<int>(4, 5);
+                if (large) {
+                    return readBoth(larger, index);
+                }
+                return readBoth(smaller, index);
+            }
+            """);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions
+            {
+                Profile = JavaScriptEmissionProfile.Production,
+                KnownModuleExports = new HashSet<string>(StringComparer.Ordinal)
+                    { "local", "maybeShort", "fromHost", "exportedRead", "callExport", "differentLengths" },
+            });
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        string source = Assert.IsType<string>(emitted.SourceText);
+        string write = source[source.IndexOf("function write(", StringComparison.Ordinal)
+            ..source.IndexOf("function forward(", StringComparison.Ordinal)];
+        Assert.Contains("(cursor)[1] = tick(log)", write, StringComparison.Ordinal);
+        Assert.Contains("return (cursor)[1];", write, StringComparison.Ordinal);
+
+        JavaScriptCompilation standalone = JavaScriptBackend.Emit(compilation.MirCompilation.Program!,
+            new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
+        Assert.True(standalone.Success, string.Join(Environment.NewLine, standalone.Diagnostics));
+        Assert.DoesNotContain("(cursor)[1] = tick(log)", standalone.SourceText!, StringComparison.Ordinal);
+
+        ProcessResult result = await RunNodeAsync(source + """
+
+            const log = [0];
+            console.log(local(log, false), local(log, true), maybeShort(log, false), log[0], callExport(), differentLengths(true, 1));
+            for (const read of [() => maybeShort(log, true), () => fromHost([0]), () => exportedRead([0]), () => differentLengths(true, 3)]) {
+                try {
+                    console.log(read());
+                } catch (error) {
+                    console.log(error instanceof RangeError, log[0]);
+                }
+            }
+            """);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("7 7 7 3 5 10\ntrue 3\ntrue 3\ntrue 3\ntrue 3\n", result.StdOut);
+    }
+
     [Theory]
     [InlineData(JavaScriptEmissionProfile.Diagnostic)]
     [InlineData(JavaScriptEmissionProfile.Symbolic)]

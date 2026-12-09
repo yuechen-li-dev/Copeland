@@ -37,6 +37,8 @@ public sealed record JavaScriptEmissionOptions
     /// <summary>A host-written module path, relative to the project output directory.</summary>
     public string? ProjectEntryOutputPath { get; init; }
     public IReadOnlySet<string> BoundaryFunctionNames { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+    /// <summary>The complete exports of a lexically scoped module. Null leaves standalone functions callable by the host.</summary>
+    public IReadOnlySet<string>? KnownModuleExports { get; init; }
     public IReadOnlyDictionary<string, string> RemoteOperationRoutes { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
     public string BridgeBaseUrlBinding { get; init; } = "__copelandBridgeBaseUrl";
 

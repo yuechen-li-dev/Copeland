@@ -874,7 +874,8 @@ public static class CopelandProjectCompiler
         }).ToArray();
     }
 
-    internal static IReadOnlySet<string> ReadExports(CopelandProjectSource source)
+    /// <summary>Reads the authored export names without resolving imports or binding the module.</summary>
+    public static IReadOnlySet<string> ReadExports(CopelandProjectSource source)
     {
         string visibleSource = EmbeddedSourceBlockScanner.MaskBodies(source.SourceText);
         SyntaxTree? syntax = SourceFileKindExtensions.FromSourcePath(source.LogicalPath) == SourceFileKind.TypeScriptXml

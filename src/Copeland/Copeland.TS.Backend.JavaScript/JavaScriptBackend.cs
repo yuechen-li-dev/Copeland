@@ -198,7 +198,7 @@ public static partial class JavaScriptBackend
         ModuleFactoryEmission.Value = effectiveOptions.EmitModuleFactories;
         try
         {
-        GeneratedNames names = GeneratedNames.Create(program, catalog, results, usesUnwrap, usesTryExcept, effectiveOptions.Profile);
+        GeneratedNames names = GeneratedNames.Create(program, catalog, results, usesUnwrap, usesTryExcept, effectiveOptions);
         if (effectiveOptions.UseNugetWorker)
         {
             names.NugetCalls = [];
@@ -7149,7 +7149,7 @@ public static partial class JavaScriptBackend
         public bool UsesTsonTableEncoding { get; }
 
         public JavaScriptEmissionProfile Profile { get; }
-        public MirFixedArrayBounds FixedArrayBounds { get; } = new();
+        public MirFixedArrayBounds FixedArrayBounds { get; private set; } = new();
 
         public JavaScriptEmissionDocument Document => allocator.Document;
 
@@ -7385,8 +7385,9 @@ public static partial class JavaScriptBackend
             allocator.EnterScope(Document.ProgramScope);
         }
 
-        public static GeneratedNames Create(MirProgram program, EnumCatalog catalog, ResultCatalog results, bool usesUnwrap, bool usesTryExcept, JavaScriptEmissionProfile profile)
+        public static GeneratedNames Create(MirProgram program, EnumCatalog catalog, ResultCatalog results, bool usesUnwrap, bool usesTryExcept, JavaScriptEmissionOptions options)
         {
+            JavaScriptEmissionProfile profile = options.Profile;
             var occupied = new HashSet<string>(StringComparer.Ordinal);
             foreach (MirFunction function in program.Functions)
             {
@@ -7573,6 +7574,10 @@ public static partial class JavaScriptBackend
                 generatedDefinitions,
                 profile);
             names.PresentationAdapter = program.PresentationAdapter;
+            if (profile == JavaScriptEmissionProfile.Production && options.KnownModuleExports is { } exports)
+            {
+                names.FixedArrayBounds = new MirFixedArrayBounds(program, exports);
+            }
             allocator.Validate();
             return names;
         }

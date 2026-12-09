@@ -211,9 +211,19 @@ internal static class Program
 
         if (string.Equals(emitTarget, "javascript", StringComparison.Ordinal))
         {
+            string? extension = Path.GetExtension(outPath);
+            IReadOnlySet<string>? exports = null;
+            if (profile == JavaScriptEmissionProfile.Production
+                && (string.Equals(extension, ".cjs", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(extension, ".mjs", StringComparison.OrdinalIgnoreCase)))
+            {
+                // Explicit module extensions keep unexported functions lexically scoped.
+                exports = CopelandProjectCompiler.ReadExports(
+                    new CopelandProjectSource(Path.GetFileName(fullSourcePath), fullSourcePath, sourceText!));
+            }
             var javaScriptCompilation = JavaScriptBackend.Emit(
                 compilation.MirCompilation!.Program!,
-                new JavaScriptEmissionOptions { Profile = profile });
+                new JavaScriptEmissionOptions { Profile = profile, KnownModuleExports = exports });
             if (!javaScriptCompilation.Success)
             {
                 foreach (var diagnostic in javaScriptCompilation.Diagnostics)
