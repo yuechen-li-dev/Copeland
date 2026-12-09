@@ -167,7 +167,7 @@ public static partial class JavaScriptBackend
         }
         if (effectiveOptions.Profile == JavaScriptEmissionProfile.Production)
         {
-            program = MirDirectCaptureLowering.Apply(program, effectiveOptions.BoundaryFunctionNames);
+            program = MirLocalFlowLowering.Apply(MirDirectCaptureLowering.Apply(program, effectiveOptions.BoundaryFunctionNames));
         }
         EnumCatalog catalog = ValidateProgram(program, diagnostics);
         if (diagnostics.Count > 0)

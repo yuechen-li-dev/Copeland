@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using Copeland.TS.Lowering;
+using Copeland.TS.Mir;
 using Copeland.TS.Syntax;
 using Copeland.TS.Tests.TestSupport;
 using Xunit;
@@ -9,13 +10,38 @@ namespace Copeland.TS.Backend.JavaScript.Tests;
 
 public sealed class FlowExecutionRuntimeTests
 {
+    [Fact]
+    public void Local_replay_lowers_to_scalars_and_observed_frames_keep_the_snapshot_path()
+    {
+        var compilation = MirLowerer.Lower(SyntaxTree.Parse(FlowExecutionCases.LocalReplay));
+        Assert.Empty(compilation.Diagnostics);
+        var original = compilation.Program!;
+        var optimized = MirLocalFlowLowering.Apply(original);
+        Assert.Empty(MirValidator.Validate(optimized));
+        Assert.Contains(original.Functions.Single(function => function.Name == "Replay").Locals,
+            local => local.Type is MirRecordType { DisplayName: "AdvanceFrame" });
+        Assert.DoesNotContain(optimized.Functions.Single(function => function.Name == "Replay").Locals,
+            local => local.Type is MirRecordType { DisplayName: "AdvanceFrame" });
+        Assert.Same(original.Functions.Single(function => function.Name == "Observe"),
+            optimized.Functions.Single(function => function.Name == "Observe"));
+        Assert.Same(original.Functions.Single(function => function.Name == "NestedReplay"),
+            optimized.Functions.Single(function => function.Name == "NestedReplay"));
+    }
+
     [Theory]
     [MemberData(nameof(FlowExecutionCases.All), MemberType = typeof(FlowExecutionCases))]
-    public async Task Typed_steps_run_in_node(string source, int expected)
+    public Task Typed_steps_run_in_node(string source, int expected) => RunInNode(source, expected);
+
+    [Fact]
+    public Task Production_flow_preserves_update_order_and_snapshot_aliases()
+        => RunInNode(FlowExecutionCases.LocalReplay, FlowExecutionCases.LocalReplayExpected,
+            new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
+
+    private static async Task RunInNode(string source, int expected, JavaScriptEmissionOptions? options = null)
     {
         var lowered = MirLowerer.Lower(SyntaxTree.Parse(source));
         Assert.Empty(lowered.Diagnostics);
-        var emitted = JavaScriptBackend.Emit(lowered.Program!);
+        var emitted = JavaScriptBackend.Emit(lowered.Program!, options);
         Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
         string path = Path.Combine(Path.GetTempPath(), "copeland-execution-" + Guid.NewGuid().ToString("N") + ".js");
         try
