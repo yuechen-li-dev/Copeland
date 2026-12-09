@@ -22,6 +22,7 @@ public enum MirNativeOperation
     ArrayRangeLength,
     ArrayRangeIndex,
     ArrayRangeProvenIndex,
+    TensorCsrMatVec,
 }
 
 public static class MirNativeOperations
@@ -57,9 +58,12 @@ public static class MirNativeOperations
         };
     }
 
-    private static bool IsIntTensorStorage(MirType type)
-        => type is MirArrayType { ElementType.Identifier: "int" }
-            or MirMutableArrayType { IsGrowable: false, ElementType.Identifier: "int" };
+    private static bool IsTensorStorage(MirType type, string element) => type switch
+    {
+        MirArrayType array => array.ElementType.Identifier == element,
+        MirMutableArrayType { IsGrowable: false } array => array.ElementType.Identifier == element,
+        _ => false,
+    };
 
     public static bool IsValid(MirCallExpression call)
     {
@@ -71,9 +75,20 @@ public static class MirNativeOperations
         {
             return call.Type is MirArrayType { ElementType.Identifier: "int" }
                 && call.Arguments.Count == 5
-                && IsIntTensorStorage(call.Arguments[0].Type)
-                && IsIntTensorStorage(call.Arguments[1].Type)
+                && IsTensorStorage(call.Arguments[0].Type, "int")
+                && IsTensorStorage(call.Arguments[1].Type, "int")
                 && call.Arguments.Skip(2).All(argument => argument.Type.Identifier == "int");
+        }
+        if (operation == MirNativeOperation.TensorCsrMatVec)
+        {
+            return call.Type is MirArrayType { ElementType.Identifier: "float" }
+                && call.Arguments.Count == 6
+                && IsTensorStorage(call.Arguments[0].Type, "int")
+                && IsTensorStorage(call.Arguments[1].Type, "int")
+                && IsTensorStorage(call.Arguments[2].Type, "float")
+                && IsTensorStorage(call.Arguments[3].Type, "float")
+                && call.Arguments[4].Type.Identifier == "int"
+                && call.Arguments[5].Type.Identifier == "int";
         }
         if (operation == MirNativeOperation.MutableArrayFilled)
         {

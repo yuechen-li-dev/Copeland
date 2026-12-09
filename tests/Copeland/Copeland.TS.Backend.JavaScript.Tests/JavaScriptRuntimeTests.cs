@@ -589,6 +589,64 @@ public sealed class JavaScriptRuntimeTests
     }
 
     [Fact]
+    public async Task TensorCsrMatVec_preserves_entry_order_checks_storage_and_evaluates_arguments_once()
+    {
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir("""
+            function dimension(log: MutableArray<int>, digit: int, extent: int): int {
+                log[0] = log[0] * 10 + digit;
+                return extent;
+            }
+            function run(offsets: int[], indices: MutableArray<int>, values: float[],
+                vectors: MutableArray<float>, columns: int, count: int): float[] {
+                return Tensor.CsrMatVec(offsets, indices, values, vectors, columns, count);
+            }
+            function ordered(log: MutableArray<int>): float[] {
+                return Tensor.CsrMatVec([0, 1], [0], [3.0], [7.0],
+                    dimension(log, 1, 1), dimension(log, 2, 1));
+            }
+            """);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        ProcessResult result = await RunNodeAsync(emitted.SourceText + """
+
+            const offsets = [0, 3, 3, 5];
+            const indices = [0, 3, 0, 1, 0];
+            const values = [1e16, 1, -1e16, -2, 2];
+            const vectors = [1, 3, 4, 1, 2, -1, 5, 0.5];
+            console.log(run(offsets, indices, values, vectors, 4, 2).join(","));
+            console.log(offsets.join(","), indices.join(","), values.join(","), vectors.join(","));
+            const log = [0];
+            console.log(ordered(log)[0], log[0]);
+            console.log(run([0, 0, 0], [], [], [], 0, 2).join(","));
+            console.log(run([0], [], [], [], 0, 2147483647).length);
+            console.log(run([0, 1], [0], [1], [], 1, 0).length);
+            const invalid = [
+                [[], [], [], [], 0, 0],
+                [[1, 1], [0], [1], [1], 1, 1],
+                [[0, 0], [0], [1], [1], 1, 1],
+                [[0, 1, 0, 1], [0], [1], [1], 1, 1],
+                [[0, 2, 1], [0], [1], [1], 1, 1],
+                [[0, 0.5, 1], [0], [1], [1], 1, 1],
+                [[0, 1], [-1], [1], [1], 1, 1],
+                [[0, 1], [1], [1], [], 1, 0],
+                [[0, 1], [0.5], [1], [1], 1, 1],
+                [[0, 1], [0], [], [1], 1, 1],
+                [[0, 1], [0], [1], [], 1, 1],
+                [[0], [], [], [], 2147483647, 2],
+                [[0, 0, 0], [], [], [], 0, 2147483647],
+            ];
+            console.log(invalid.every(args => {
+                try { run(...args); return false; }
+                catch (error) { return error instanceof RangeError; }
+            }));
+            """);
+        Assert.Equal("0,0,-4,0,0,6\n0,3,3,5 0,3,0,1,0 10000000000000000,1,-10000000000000000,-2,2 1,3,4,1,2,-1,5,0.5\n21 12\n0,0,0,0\n0\n0\ntrue\n",
+            result.StdOut);
+    }
+
+    [Fact]
     public async Task Production_proves_fixed_array_indices_in_counted_and_descending_loops()
     {
         CopelandCompilation compilation = CopelandCompiler.CompileToMir("""

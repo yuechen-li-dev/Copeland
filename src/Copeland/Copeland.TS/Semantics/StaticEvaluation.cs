@@ -756,6 +756,10 @@ internal sealed class StaticEvaluator
         {
             return EvaluateTensorMatMul(call, callingEnvironment);
         }
+        if (call.Function.NativeOperation == MirNativeOperation.TensorCsrMatVec)
+        {
+            throw StaticEvaluationException.Ineligible("Tensor.CsrMatVec is only available at runtime.");
+        }
         if (call.Function.NativeOperation is MirNativeOperation.ArrayRangeLength or MirNativeOperation.ArrayRangeIndex
             or MirNativeOperation.ArrayRangeProvenIndex)
         {
