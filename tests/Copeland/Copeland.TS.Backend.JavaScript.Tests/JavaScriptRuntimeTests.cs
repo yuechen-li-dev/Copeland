@@ -9,6 +9,39 @@ namespace Copeland.TS.Backend.JavaScript.Tests;
 
 public sealed class JavaScriptRuntimeTests
 {
+    [Theory]
+    [InlineData(JavaScriptEmissionProfile.Diagnostic)]
+    [InlineData(JavaScriptEmissionProfile.Symbolic)]
+    [InlineData(JavaScriptEmissionProfile.Production)]
+    public async Task String_code_at_reads_utf16_code_units_and_traps_out_of_bounds(JavaScriptEmissionProfile profile)
+    {
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir("""
+            function codeAt(value: string, index: int): int {
+                return String.CodeAt(value, index);
+            }
+            """);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions { Profile = profile });
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+
+        ProcessResult result = await RunNodeAsync(emitted.SourceText + """
+
+            const text = String.fromCharCode(0, 0xd83d, 0xde00, 0xffff);
+            console.log(codeAt(text, 0), codeAt(text, 1), codeAt(text, 2), codeAt(text, 3));
+            for (const [value, index] of [[text, -1], [text, text.length], ["", 0]]) {
+                try {
+                    console.log(codeAt(value, index));
+                } catch (error) {
+                    console.log(error.message);
+                }
+            }
+            """);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("0 55357 56832 65535\n"
+            + "String index is out of bounds.\nString index is out of bounds.\nString index is out of bounds.\n", result.StdOut);
+    }
+
     [Fact]
     public async Task Production_proves_filled_array_slots_and_reuses_a_dominating_check()
     {

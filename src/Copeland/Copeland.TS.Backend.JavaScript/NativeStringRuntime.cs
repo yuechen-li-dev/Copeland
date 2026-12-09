@@ -27,10 +27,12 @@ function __cope_native_StringIndexOf(value, search) {
 }
 
 function __cope_native_StringCodeAt(value, index) {
-    if (index < 0 || index >= value.length) {
+    // charCodeAt returns NaN when an integer index is out of bounds.
+    const code = value.charCodeAt(index);
+    if (code !== code) {
         throw new Error("String index is out of bounds.");
     }
-    return value.charCodeAt(index);
+    return code;
 }
 
 function __cope_native_StringSlice(value, start, end) {
