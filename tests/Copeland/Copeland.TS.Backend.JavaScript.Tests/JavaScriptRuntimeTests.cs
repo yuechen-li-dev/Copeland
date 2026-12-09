@@ -10,6 +10,96 @@ namespace Copeland.TS.Backend.JavaScript.Tests;
 public sealed class JavaScriptRuntimeTests
 {
     [Fact]
+    public async Task Production_int_array_allocation_preserves_dense_zeros_and_length_errors()
+    {
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir("""
+            function allocate(length: int): MutableArray<int> {
+                return MutableArray<int>(length);
+            }
+            """);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        Assert.Contains("values.push(0)", emitted.SourceText, StringComparison.Ordinal);
+        ProcessResult result = await RunNodeAsync(emitted.SourceText + """
+
+            for (const length of [0, 1023, 1024, 131072, 131073]) {
+                const values = allocate(length);
+                const dense = Object.keys(values).length === length;
+                console.log(Array.isArray(values) && values.length === length && dense && values.every(value => value === 0));
+            }
+            for (const length of [-1, 1024.5]) {
+                try {
+                    allocate(length);
+                    console.log(false);
+                } catch (error) {
+                    console.log(error instanceof RangeError);
+                }
+            }
+            """);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n", result.StdOut);
+    }
+
+    [Fact]
+    public async Task Production_masks_proven_nonnegative_remainders_and_checks_wrapping_updates()
+    {
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir("""
+            function bucketProbe(text: string): int {
+                const values = MutableArray<int>(64);
+                let offset: int = 0;
+                let hash: int = 0;
+                while (offset < text.length) {
+                    const code = String.CodeAt(text, offset);
+                    hash = (hash * 31 + code) % 64;
+                    values[hash] = values[hash] + 1;
+                    offset = offset + 1;
+                }
+                let slot: int = hash;
+                while (values[slot] != 0) {
+                    slot = (slot + 1) % 64;
+                }
+                return slot;
+            }
+
+            function wrapping(text: string): int {
+                const values = MutableArray<int>(64);
+                let offset: int = 0;
+                let hash: int = 0;
+                while (offset < text.length) {
+                    const code = String.CodeAt(text, offset);
+                    hash = (hash * 2147483647 + code) % 64;
+                    values[hash] = 1;
+                    offset = offset + 1;
+                }
+                return hash;
+            }
+            """);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        string source = Assert.IsType<string>(emitted.SourceText);
+        string good = source[..source.IndexOf("function wrapping(", StringComparison.Ordinal)];
+        Assert.Contains("& 63", good, StringComparison.Ordinal);
+        Assert.Contains("(values)[slot]", good, StringComparison.Ordinal);
+        Assert.DoesNotContain("_idx_", good, StringComparison.Ordinal);
+
+        ProcessResult result = await RunNodeAsync(source + """
+
+            console.log(bucketProbe(""), bucketProbe("ab"), wrapping("a"));
+            try {
+                console.log(wrapping("ab"));
+            } catch (error) {
+                console.log(error instanceof RangeError);
+            }
+            """);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("0 34 33\ntrue\n", result.StdOut);
+    }
+
+    [Fact]
     public async Task String_index_of_accepts_a_clamped_utf16_start()
     {
         JavaScriptCompilation emitted = Emit("""
