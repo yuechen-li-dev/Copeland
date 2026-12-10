@@ -37,6 +37,9 @@ public enum MirNativeOperation
     CsrRowEnd,
     CsrWeight,
     CsrValue,
+    ScratchListBegin,
+    ScratchListAppend,
+    ScratchListRead,
 }
 
 public static class MirNativeOperations
@@ -60,6 +63,7 @@ public static class MirNativeOperations
         MirType real = new MirNamedType("float");
         MirType text = new MirNamedType("string");
         MirType integer = new MirNamedType("int");
+        MirType integerList = new MirMutableArrayType(integer, IsGrowable: true);
         MirType texts = new MirArrayType(text);
         MirType unit = new MirNamedType("void");
         return operation switch
@@ -83,6 +87,8 @@ public static class MirNativeOperations
             MirNativeOperation.CsrRowStart or MirNativeOperation.CsrRowEnd or MirNativeOperation.CsrVectorBase => ([batch, integer], integer),
             MirNativeOperation.CsrWeight => ([batch, integer], real),
             MirNativeOperation.CsrValue => ([batch, integer, integer], real),
+            MirNativeOperation.ScratchListBegin => ([integerList], integer),
+            MirNativeOperation.ScratchListAppend or MirNativeOperation.ScratchListRead => ([integerList, integer, integer], integer),
             MirNativeOperation.WebLog => ([text], unit),
             MirNativeOperation.WebSleep => ([integer], new MirAsyncType(unit)),
             MirNativeOperation.WebRandomUuid => ([], text),

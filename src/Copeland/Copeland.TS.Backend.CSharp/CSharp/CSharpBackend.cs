@@ -151,7 +151,10 @@ public static partial class CSharpBackend
     private static CSharpEmissionOptions EmissionOptions => CurrentOptions.Value ?? new CSharpEmissionOptions();
     private static string ModuleClassName => EmissionOptions.ModuleClassName;
     private static string FunctionAccessibility(MirFunction function)
-        => EmissionOptions.PublicFunctionNames is null || EmissionOptions.PublicFunctionNames.Contains(function.Name) ? "public" : "internal";
+    {
+        if (function.IsCompilerGenerated) return "private";
+        return EmissionOptions.PublicFunctionNames is null || EmissionOptions.PublicFunctionNames.Contains(function.Name) ? "public" : "internal";
+    }
 
     /// <summary>
     /// Emits a root application and binds targetless tsonCall to the one
@@ -213,6 +216,7 @@ public static partial class CSharpBackend
             return new CSharpCompilation(string.Empty, diagnostics);
         }
         program = MirLocalFlowLowering.Apply(MirDirectCaptureLowering.Apply(program));
+        program = MirScratchListLowering.Apply(program);
         var writer = new CSharpTextWriter();
         string? previousSourcePath = CurrentSourcePath.Value;
         CurrentSourcePath.Value = program.CSharpSourcePath;
@@ -2431,6 +2435,17 @@ public static partial class CSharpBackend
             enumNames,
             ref tempIndex,
             diagnostics).ToArray();
+        switch (call.NativeOperation)
+        {
+            case MirNativeOperation.ScratchListBegin:
+                writer.WriteLine($"{arguments[0]}.Clear();");
+                return "0";
+            case MirNativeOperation.ScratchListAppend:
+                writer.WriteLine($"{arguments[0]}.Add({arguments[2]});");
+                return $"{arguments[0]}.Count";
+            case MirNativeOperation.ScratchListRead:
+                return $"CopeArray.Get({arguments[0]}, {arguments[1]})";
+        }
         if (call.NativeOperation == MirNativeOperation.ArrayRangeIndex && IsFixedArrayAccessProven(function, call))
         {
             return $"({arguments[0]} + {arguments[2]})";
@@ -4028,6 +4043,7 @@ public static partial class CSharpBackend
             MirAssignmentExpression assignment => ExpressionUsesArrayElementAccess(assignment.Expression),
             MirUnaryExpression unary => ExpressionUsesArrayElementAccess(unary.Operand),
             MirBinaryExpression binary => ExpressionUsesArrayElementAccess(binary.Left) || ExpressionUsesArrayElementAccess(binary.Right),
+            MirCallExpression { NativeOperation: MirNativeOperation.ScratchListRead } => true,
             MirCallExpression call => call.Arguments.Any(ExpressionUsesArrayElementAccess),
             MirInvokeExpression invoke => ExpressionUsesArrayElementAccess(invoke.Callee) || invoke.Arguments.Any(ExpressionUsesArrayElementAccess),
             MirArrayExpression array => array.Counts is not null || array.Elements.Any(ExpressionUsesArrayElementAccess),

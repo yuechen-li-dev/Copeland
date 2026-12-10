@@ -484,11 +484,13 @@ public sealed partial class MirFixedArrayBounds
                 case MirCallExpression { NativeOperation: MirNativeOperation.MutableListCreate } create
                     when AllowsModuleCalls && IsLocalListAllocation(create):
                     break;
-                case MirCallExpression { NativeOperation: MirNativeOperation.MutableListAppend } append
+                case MirCallExpression { NativeOperation: MirNativeOperation.MutableListAppend
+                    or MirNativeOperation.ScratchListBegin or MirNativeOperation.ScratchListAppend } append
                     when AllowsModuleCalls && MirNativeOperations.IsValid(append):
-                    VisitListAppend(append, state);
+                    VisitListMutation(append, state);
                     break;
-                case MirCallExpression { NativeOperation: MirNativeOperation.ArrayRangeLength or MirNativeOperation.ArrayRangeProvenIndex } view
+                case MirCallExpression { NativeOperation: MirNativeOperation.ArrayRangeLength
+                    or MirNativeOperation.ArrayRangeProvenIndex or MirNativeOperation.ScratchListRead } view
                     when MirNativeOperations.IsValid(view):
                     foreach (MirExpression argument in view.Arguments) VisitExpression(argument, state);
                     break;
@@ -563,7 +565,7 @@ public sealed partial class MirFixedArrayBounds
             }
         }
 
-        private void VisitListAppend(MirCallExpression call, State state)
+        private void VisitListMutation(MirCallExpression call, State state)
         {
             MirExpression receiver = call.Arguments[0];
             if (!GetArrayArgument(receiver, state).LocalList && parameterMinimums is null)
@@ -578,7 +580,7 @@ public sealed partial class MirFixedArrayBounds
                     _unsupported = true;
                 }
             }
-            // A push on the proven growable list cannot resize a fixed array.
+            // Mutating a proven growable list cannot resize a fixed array.
             foreach (MirExpression argument in call.Arguments) VisitExpression(argument, state);
         }
 

@@ -171,6 +171,7 @@ public static partial class JavaScriptBackend
         if (effectiveOptions.Profile == JavaScriptEmissionProfile.Production)
         {
             program = MirLocalFlowLowering.Apply(MirDirectCaptureLowering.Apply(program, effectiveOptions.BoundaryFunctionNames));
+            program = MirScratchListLowering.Apply(program);
         }
         EnumCatalog catalog = ValidateProgram(program, diagnostics);
         if (diagnostics.Count > 0)
@@ -5309,6 +5310,22 @@ public static partial class JavaScriptBackend
     private static EmittedExpression EmitCall(MirCallExpression call, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled)
     {
         var emittedArguments = call.Arguments.Select(argument => EmitExpression(argument, function, catalog, results, names, flowEnabled)).ToList();
+        if (call.NativeOperation == MirNativeOperation.ScratchListBegin)
+        {
+            return EmittedExpression.ValueOnly("0");
+        }
+        if (call.NativeOperation == MirNativeOperation.ScratchListAppend)
+        {
+            // Preserve Array.push's upper limit. A backing slot stays allocated until
+            // the caller returns, but only indices below the logical length are readable.
+            return CombineOrdered(emittedArguments, names, values =>
+                $"({values[1]} === 4294967295 ? {values[0]}.push({values[2]}) : (({values[0]}[{values[1]}] = {values[2]}), ({values[1]} + 1)))");
+        }
+        if (call.NativeOperation == MirNativeOperation.ScratchListRead)
+        {
+            return EmitStagedCheckedArrayOperation(emittedArguments[0], emittedArguments[1], names,
+                logicalLength: emittedArguments[2].Value);
+        }
         if (IsProduction(names) && call.NativeOperation == MirNativeOperation.ArrayRangeIndex
             && names.FixedArrayBounds.GetVerdict(function, call).TryGetEvidence(out _))
         {
@@ -5525,13 +5542,14 @@ public static partial class JavaScriptBackend
 
     private static EmittedExpression EmitStagedCheckedArrayOperation(
         EmittedExpression receiver, EmittedExpression index, GeneratedNames names,
-        EmittedExpression? value = null, bool discardResult = false, bool upperBoundProven = false)
+        EmittedExpression? value = null, bool discardResult = false, bool upperBoundProven = false,
+        string? logicalLength = null)
     {
         string arrayTemporary = names.NextTemporary("array_receiver");
         string indexTemporary = names.NextTemporary("array_index");
         string outOfBounds = upperBoundProven
             ? $"{indexTemporary} < 0"
-            : $"{indexTemporary} < 0 || {indexTemporary} >= {arrayTemporary}.length";
+            : $"{indexTemporary} < 0 || {indexTemporary} >= {logicalLength ?? arrayTemporary + ".length"}";
         // Capture the receiver before evaluating the index. A failing check
         // must also precede the assignment value and any statements it needs.
         var statements = new List<EmittedLine>(receiver.Prelude)

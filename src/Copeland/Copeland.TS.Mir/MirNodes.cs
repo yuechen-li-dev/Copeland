@@ -542,6 +542,7 @@ public sealed class MirFunction(
     public MirSuspensionAutomaton? SuspensionAutomaton { get; } = suspensionAutomaton;
     public IReadOnlyList<MirLocal> Locals { get; } = locals;
     public IReadOnlyList<MirStatement> Body { get; } = body;
+    public bool IsCompilerGenerated { get; init; }
     /// <summary>Typed realization of the existing component state/transition facts.</summary>
     public MirComponentStateModel? ComponentState { get; init; }
 }
