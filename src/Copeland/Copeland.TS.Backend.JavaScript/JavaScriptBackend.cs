@@ -55,6 +55,7 @@ public static partial class JavaScriptBackend
     private static readonly AsyncLocal<bool> UsesArrayRanges = new();
     private static readonly AsyncLocal<bool> UsesTensorMatMul = new();
     private static readonly AsyncLocal<bool> UsesTensorCsrMatVec = new();
+    private static readonly AsyncLocal<bool> UsesCsrDotTiling = new();
     private static readonly AsyncLocal<bool> UsesCsrBatch = new();
     private static readonly AsyncLocal<bool> UsesIntegerRuntime = new();
 
@@ -199,6 +200,8 @@ public static partial class JavaScriptBackend
         UsesTensorMatMul.Value = false;
         bool previousTensorCsrMatVec = UsesTensorCsrMatVec.Value;
         UsesTensorCsrMatVec.Value = false;
+        bool previousCsrDotTiling = UsesCsrDotTiling.Value;
+        UsesCsrDotTiling.Value = false;
         bool previousCsrBatch = UsesCsrBatch.Value;
         UsesCsrBatch.Value = false;
         bool previousIntegerRuntime = UsesIntegerRuntime.Value;
@@ -356,7 +359,10 @@ public static partial class JavaScriptBackend
         if (UsesNativeStrings.Value) NativeStringRuntime.Emit(writer);
         if (UsesArrayRanges.Value) ArrayRangeRuntime.Emit(writer);
         if (UsesTensorMatMul.Value) TensorMatMulRuntime.Emit(writer);
-        if (UsesTensorCsrMatVec.Value) TensorCsrMatVecRuntime.Emit(writer);
+        if (UsesTensorCsrMatVec.Value || UsesCsrDotTiling.Value)
+        {
+            TensorCsrMatVecRuntime.Emit(writer, UsesTensorCsrMatVec.Value, UsesCsrDotTiling.Value);
+        }
         if (UsesCsrBatch.Value) CsrBatchRuntime.Emit(writer);
         if (UsesIntegerRuntime.Value) IntegerRuntime.Emit(writer);
         if (!usesValueRuntime && names.UsesBoundaryPanic)
@@ -399,6 +405,7 @@ public static partial class JavaScriptBackend
             UsesArrayRanges.Value = previousArrayRanges;
             UsesTensorMatMul.Value = previousTensorMatMul;
             UsesTensorCsrMatVec.Value = previousTensorCsrMatVec;
+            UsesCsrDotTiling.Value = previousCsrDotTiling;
             UsesCsrBatch.Value = previousCsrBatch;
             UsesIntegerRuntime.Value = previousIntegerRuntime;
         }
@@ -3169,7 +3176,10 @@ public static partial class JavaScriptBackend
         }
         for (int index = 0; index < normalStatementCount; index++)
         {
-            EmitStatement(writer, function.Body[index], function, catalog, results, names, flowEnabled: false);
+            if (!TryEmitCsrTiledLoop(writer, function, index, names))
+            {
+                EmitStatement(writer, function.Body[index], function, catalog, results, names, flowEnabled: false);
+            }
         }
         if (snapshotHelper is not null)
         {

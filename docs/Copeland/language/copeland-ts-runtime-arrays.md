@@ -165,3 +165,12 @@ weight, and `Tensor.CsrValue(batch, vectorBase, entry)` reads the corresponding
 dense value from that vector. The compiler can erase the per-entry checks
 where the row interval, vector base, and entry are proven for the same stable
 batch. Other calls use the checked accessors.
+
+The production JavaScript backend can tile a handwritten, side-effect-free CSR
+dot loop that uses the same sealed batch for its row bounds and vector bases,
+and writes to a fresh vector-major result. The scalar tail uses the same
+ordered reduction. Small products use a shape-based cost estimate. For
+larger repeated shapes where both four and eight vectors fit, the backend
+samples both widths on the first eight actual multiplies and reuses the
+width with the lowest median cost. Browsers or hosts without a high-resolution
+clock use the shape estimate.

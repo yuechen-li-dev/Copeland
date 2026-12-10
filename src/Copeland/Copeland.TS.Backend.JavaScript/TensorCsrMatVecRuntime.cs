@@ -2,9 +2,9 @@ namespace Copeland.TS.Backend.JavaScript;
 
 internal static class TensorCsrMatVecRuntime
 {
-    internal static void Emit(JavaScriptTextWriter writer)
+    internal static void Emit(JavaScriptTextWriter writer, bool emitBuiltin, bool emitProven)
     {
-        const string source = """
+        const string builtin = """
 function __cope_native_TensorCsrMatVec(rowOffsets, columnIndices, values, vectors, columns, vectorCount) {
     const rows = rowOffsets.length - 1;
     const entries = columnIndices.length;
@@ -23,27 +23,8 @@ function __cope_native_TensorCsrMatVec(rowOffsets, columnIndices, values, vector
         return result.fill(0);
     }
 
-    // Argmax of the estimated savings over scalar. Keep scalar for tiny loops.
     const tile = __cope_native_csrTile(rows, entries, vectorCount);
-    const fullVectors = vectorCount - vectorCount % tile;
-    if (tile === 8) {
-        __cope_native_csrTile8(rowOffsets, columnIndices, values, vectors, columns, rows, fullVectors, result);
-    } else if (tile === 4) {
-        __cope_native_csrTile4(rowOffsets, columnIndices, values, vectors, columns, rows, fullVectors, result);
-    }
-    const firstScalar = tile === 1 ? 0 : fullVectors;
-    let output = firstScalar * rows;
-    for (let vector = firstScalar; vector < vectorCount; vector++) {
-        const base = vector * columns;
-        for (let row = 0; row < rows; row++) {
-            const end = rowOffsets[row + 1];
-            let sum = 0;
-            for (let entry = rowOffsets[row]; entry < end; entry++) {
-                sum += values[entry] * vectors[base + columnIndices[entry]];
-            }
-            result[output++] = sum;
-        }
-    }
+    __cope_native_csrAccumulate(rowOffsets, columnIndices, values, vectors, columns, rows, vectorCount, result, 0, tile);
     return result;
 }
 
@@ -79,6 +60,31 @@ function __cope_native_csrBounds(rowOffsets, columnIndices, valueLength, vectorL
     return length;
 }
 
+""";
+
+        const string kernels = """
+function __cope_native_csrAccumulate(rowOffsets, columnIndices, values, vectors, columns, rows, vectorCount, result, outputStart, tile) {
+    const fullVectors = vectorCount - vectorCount % tile;
+    if (tile === 8) {
+        __cope_native_csrTile8(rowOffsets, columnIndices, values, vectors, columns, rows, fullVectors, result, outputStart);
+    } else if (tile === 4) {
+        __cope_native_csrTile4(rowOffsets, columnIndices, values, vectors, columns, rows, fullVectors, result, outputStart);
+    }
+    const firstScalar = tile === 1 ? 0 : fullVectors;
+    let output = outputStart + firstScalar * rows;
+    for (let vector = firstScalar; vector < vectorCount; vector++) {
+        const base = vector * columns;
+        for (let row = 0; row < rows; row++) {
+            const end = rowOffsets[row + 1];
+            let sum = 0;
+            for (let entry = rowOffsets[row]; entry < end; entry++) {
+                sum += values[entry] * vectors[base + columnIndices[entry]];
+            }
+            result[output++] = sum;
+        }
+    }
+}
+
 function __cope_native_csrTile(rows, entries, vectors) {
     // Each tile shares one row traversal and sparse lookup. Larger bodies need more setup.
     const traversal = rows + entries;
@@ -92,22 +98,77 @@ function __cope_native_csrTile(rows, entries, vectors) {
     return score4 > 0 ? 4 : 1;
 }
 """;
-        foreach (string line in source.Split('\n'))
-        {
-            writer.WriteLine(line);
-        }
+        if (emitBuiltin) WriteSource(writer, builtin);
+        WriteSource(writer, kernels);
+        if (emitProven) WriteSource(writer, Proven);
         EmitTile(writer, 4);
         EmitTile(writer, 8);
     }
 
+    private static void WriteSource(JavaScriptTextWriter writer, string source)
+    {
+        foreach (string line in source.Split('\n'))
+        {
+            writer.WriteLine(line);
+        }
+    }
+
+    private const string Proven = """
+function __cope_native_csrProvenMultiply(rowOffsets, columnIndices, values, vectors, columns, rows, vectorCount, result) {
+    const entries = columnIndices.length;
+    if (rows === 0 || vectorCount === 0 || entries === 0) return;
+
+    let width = __cope_native_csrTile(rows, entries, vectorCount);
+    const clock = globalThis.performance;
+    let sample = null;
+    if (width > 1 && vectorCount >= 8 && entries * vectorCount >= 131072 && typeof clock?.now === "function") {
+        // One set of observations per shape, with a bound on retained shapes.
+        // Each observation is a live call, so calibration never repeats a multiply.
+        const plans = __cope_native_csrProvenMultiply.plans ??= new Map();
+        const key = rows + ":" + columns + ":" + entries + ":" + vectorCount;
+        let plan = plans.get(key);
+        if (plan === undefined) {
+            if (plans.size === 8) plans.delete(plans.keys().next().value);
+            plan = { calls: 0, width: 0, times4: [], times8: [] };
+            plans.set(key, plan);
+        }
+        if (plan.width !== 0) {
+            width = plan.width;
+        } else {
+            const call = plan.calls++;
+            width = call % 4 === 0 || call % 4 === 3 ? 4 : 8;
+            if (call >= 2) sample = plan;
+        }
+    }
+
+    const started = sample === null ? 0 : clock.now();
+    __cope_native_csrAccumulate(rowOffsets, columnIndices, values, vectors, columns, rows, vectorCount, result, 1, width);
+    if (sample !== null) {
+        const elapsed = clock.now() - started;
+        (width === 4 ? sample.times4 : sample.times8).push(elapsed);
+        if (sample.calls === 8) {
+            // Skip the first call at each width. Argmax of negative median
+            // cost, breaking ties in favor of the smaller tile.
+            const score4 = -__cope_native_csrMedian3(sample.times4);
+            const score8 = -__cope_native_csrMedian3(sample.times8);
+            sample.width = score8 > score4 ? 8 : 4;
+        }
+    }
+}
+
+function __cope_native_csrMedian3([first, second, third]) {
+    return Math.max(Math.min(first, second), Math.min(Math.max(first, second), third));
+}
+""";
+
     private static void EmitTile(JavaScriptTextWriter writer, int width)
     {
-        writer.WriteLine($"function __cope_native_csrTile{width}(rowOffsets, columnIndices, values, vectors, columns, rows, fullVectors, result) {{");
+        writer.WriteLine($"function __cope_native_csrTile{width}(rowOffsets, columnIndices, values, vectors, columns, rows, fullVectors, result, outputStart) {{");
         writer.WriteLine($"    for (let first = 0; first < fullVectors; first += {width}) {{");
         for (int lane = 0; lane < width; lane++)
         {
             writer.WriteLine($"        const input{lane} = (first + {lane}) * columns;");
-            writer.WriteLine($"        const output{lane} = (first + {lane}) * rows;");
+            writer.WriteLine($"        const output{lane} = outputStart + (first + {lane}) * rows;");
         }
         writer.WriteLine("        for (let row = 0; row < rows; row++) {");
         for (int lane = 0; lane < width; lane++)

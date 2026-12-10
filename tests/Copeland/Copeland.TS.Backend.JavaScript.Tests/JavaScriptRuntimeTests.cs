@@ -623,6 +623,98 @@ public sealed class JavaScriptRuntimeTests
     }
 
     [Fact]
+    public async Task Proven_csr_dot_loop_scores_tile_widths_and_preserves_scalar_tails()
+    {
+        const string dot = """
+            function dot(batch: CsrBatch, seed: int): MutableArray<float> {
+                if (!Tensor.CsrValid(batch)) {
+                    return MutableArray<float>(1, -1.0);
+                }
+                const rows: int = Tensor.CsrRows(batch);
+                const count: int = Tensor.CsrVectorCount(batch);
+                const output: MutableArray<float> = MutableArray<float>(1 + rows * count);
+                output[0] = Float.From(seed);
+                for (let vector: int = 0; vector < count; vector = vector + 1) {
+                    const base: int = vector * rows;
+                    const vectorBase: int = Tensor.CsrVectorBase(batch, vector);
+                    for (let row: int = 0; row < rows; row = row + 1) {
+                        let sum: float = 0.0;
+                        const end: int = Tensor.CsrRowEnd(batch, row);
+                        for (let entry: int = Tensor.CsrRowStart(batch, row); entry < end; entry = entry + 1) {
+                            sum = sum + Tensor.CsrWeight(batch, entry) * Tensor.CsrValue(batch, vectorBase, entry);
+                        }
+                        output[base + row + 1] = sum;
+                    }
+                }
+                return output;
+            }
+            """;
+        string scalar = dot.Replace("function dot(", "function scalar(", StringComparison.Ordinal)
+            .Replace("1 + rows * count", "rows * count + 1", StringComparison.Ordinal);
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir(dot + "\n" + scalar);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        string source = Assert.IsType<string>(emitted.SourceText);
+        int dotStart = source.IndexOf("function dot(", StringComparison.Ordinal);
+        int scalarStart = source.IndexOf("function scalar(", StringComparison.Ordinal);
+        int runtimeStart = source.IndexOf("function __cope_native_csrAccumulate(", StringComparison.Ordinal);
+        Assert.Contains("__cope_native_csrProvenMultiply(", source[dotStart..scalarStart]);
+        Assert.DoesNotContain("__cope_native_csrProvenMultiply(", source[scalarStart..runtimeStart]);
+
+        ProcessResult result = await RunNodeAsync(source + """
+
+            function matrix(rows, pairs, count) {
+                const batch = __cope_native_CsrCreate(rows, 4, rows * pairs, count);
+                for (let row = 0; row < rows; row++) {
+                    batch.startRow();
+                    for (let entry = 0; entry < pairs; entry++) {
+                        const weight = entry < 3 ? [1e16, 1, -1e16][entry] : -0;
+                        if (!batch.append(entry < 3 ? 0 : 3, weight)) throw Error("Invalid entry");
+                    }
+                }
+                for (let vector = 0; vector < count; vector++) {
+                    for (const value of [1, 1, 0, vector]) batch.appendVector(value);
+                }
+                if (!batch.seal()) throw Error("Invalid fixture");
+                return batch;
+            }
+            function equal(batch) {
+                const original = scalar(batch, 17);
+                const optimized = dot(batch, 17);
+                return original.length === optimized.length && original.every((value, i) => Object.is(value, optimized[i]));
+            }
+            const clock = globalThis.performance;
+            globalThis.performance = undefined;
+            console.log([0, 1, 3, 4, 5, 7, 8, 9, 31, 32].every(count => equal(matrix(3, 4, count))));
+            globalThis.performance = clock;
+
+            function calibrate(rows, faster) {
+                const batch = matrix(rows, 880, 9);
+                const widths = [8, 4, 4, 8, 8, 4];
+                let reads = 0;
+                globalThis.performance = {
+                    now() {
+                        const pair = reads >> 1;
+                        const started = (reads++ % 2) === 0;
+                        return 100 * pair + (started ? 0 : widths[pair] === faster ? 1 : 3);
+                    }
+                };
+                let correct = true;
+                for (let call = 0; call < 10; call++) correct = equal(batch) && correct;
+                const key = rows + ":4:" + rows * 880 + ":9";
+                const chosen = __cope_native_csrProvenMultiply.plans.get(key).width;
+                console.log(correct, chosen, reads);
+                globalThis.performance = clock;
+            }
+            calibrate(17, 8);
+            calibrate(18, 4);
+            """);
+        Assert.Equal("true\ntrue 8 12\ntrue 4 12\n", result.StdOut);
+    }
+
+    [Fact]
     public async Task Csr_bulk_load_checks_both_ranges_and_preserves_wrapping_affine_values()
     {
         CopelandCompilation compilation = CopelandCompiler.CompileToMir(CsrBatchCases.Source);
