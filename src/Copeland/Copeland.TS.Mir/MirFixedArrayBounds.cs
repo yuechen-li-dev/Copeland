@@ -609,7 +609,8 @@ public sealed partial class MirFixedArrayBounds
                     RememberCheckedIndex(access.Receiver, access.Index, state);
                     break;
                 case MirMutableArrayElementAssignmentExpression assignment:
-                    VisitAccess(assignment, assignment.Receiver, assignment.Index, state);
+                    VisitAccess(assignment, assignment.Receiver, assignment.Index, state,
+                        coveredByValueRead: IsCoveredByValueRead(assignment, state));
                     VisitExpression(assignment.Value, state);
                     // The store is guaranteed checked by this point on both backends.
                     RememberCheckedIndex(assignment.Receiver, assignment.Index, state);
@@ -635,6 +636,93 @@ public sealed partial class MirFixedArrayBounds
             }
 
             return closedCallees is not null && closedCallees.Contains(call.FunctionName);
+        }
+
+        // A store a[i] = value is in bounds when value always reads a[i] first: the read either is proven,
+        // or is checked and throws the same out-of-bounds RangeError before the store executes. The value
+        // and the index may only contain effect-free operations, so neither the array binding nor the
+        // index changes between the read and the store, and nothing else can throw a different error first.
+        private bool IsCoveredByValueRead(MirMutableArrayElementAssignmentExpression assignment, State state)
+        {
+            if (assignment.Receiver is not MirVariableExpression receiver
+                || _assigned.Contains(receiver.Name)
+                || !state.Bindings.ContainsKey(receiver.Name))
+            {
+                return false;
+            }
+
+            if (!IsEffectFree(assignment.Index) || !IsEffectFree(assignment.Value))
+            {
+                return false;
+            }
+
+            return ReadsElement(assignment.Value, receiver.Name, assignment.Index);
+        }
+
+        private static bool ReadsElement(MirExpression expression, string receiverName, MirExpression index)
+        {
+            switch (expression)
+            {
+                case MirMutableArrayElementAccessExpression access:
+                    if (access.Receiver is MirVariableExpression variable
+                        && variable.Name == receiverName
+                        && access.Index.Equals(index))
+                    {
+                        return true;
+                    }
+                    return ReadsElement(access.Receiver, receiverName, index)
+                        || ReadsElement(access.Index, receiverName, index);
+                case MirArrayElementAccessExpression access:
+                    return ReadsElement(access.Receiver, receiverName, index)
+                        || ReadsElement(access.Index, receiverName, index);
+                case MirBinaryExpression binary:
+                    return ReadsElement(binary.Left, receiverName, index)
+                        || ReadsElement(binary.Right, receiverName, index);
+                case MirUnaryExpression unary:
+                    return ReadsElement(unary.Operand, receiverName, index);
+                case MirNumericConversionExpression conversion:
+                    return ReadsElement(conversion.Operand, receiverName, index);
+                case MirRecordFieldAccessExpression field:
+                    return ReadsElement(field.Receiver, receiverName, index);
+                default:
+                    return false;
+            }
+        }
+
+        // Every operand is evaluated, nothing is written, and the only possible failure is an array bounds check.
+        private static bool IsEffectFree(MirExpression expression)
+        {
+            switch (expression)
+            {
+                case MirLiteralExpression:
+                case MirVariableExpression:
+                    return true;
+                case MirUnaryExpression unary:
+                    return unary.Operator is "-" or "~" or "!" && IsEffectFree(unary.Operand);
+                case MirBinaryExpression binary:
+                    if (binary.Operator is "&&" or "||" or "/" or "%" or "??")
+                    {
+                        return false;
+                    }
+                    return IsEffectFree(binary.Left) && IsEffectFree(binary.Right);
+                case MirNumericConversionExpression conversion:
+                    // Float-to-int conversions trap on overflow with a different error.
+                    if (conversion.Kind is not (MirNumericConversionKind.IntToFloat or MirNumericConversionKind.StringFrom))
+                    {
+                        return false;
+                    }
+                    return IsEffectFree(conversion.Operand);
+                case MirRecordFieldAccessExpression field:
+                    return IsEffectFree(field.Receiver);
+                case MirMutableArrayElementAccessExpression access:
+                    return IsEffectFree(access.Receiver) && IsEffectFree(access.Index);
+                case MirArrayElementAccessExpression access:
+                    return !MirNativeOperations.IsArrayRangeIndex(access.Index)
+                        && IsEffectFree(access.Receiver)
+                        && IsEffectFree(access.Index);
+                default:
+                    return false;
+            }
         }
 
         private void VisitListMutation(MirCallExpression call, State state)
@@ -675,13 +763,18 @@ public sealed partial class MirFixedArrayBounds
             _recordReads[field] = owner;
         }
 
-        private Binding? VisitAccess(MirExpression operation, MirExpression receiver, MirExpression index, State state)
+        private Binding? VisitAccess(MirExpression operation, MirExpression receiver, MirExpression index, State state,
+            bool coveredByValueRead = false)
         {
             Binding? array = VisitArrayReceiver(receiver, state);
             VisitExpression(index, state);
             Range range = GetRange(index, state);
             Bounds bounds = range.Minimum is >= 0 ? Bounds.Nonnegative : Bounds.None;
-            if (array is not null)
+            if (coveredByValueRead)
+            {
+                bounds = Bounds.InBounds;
+            }
+            else if (array is not null)
             {
                 if (IndexIdentity(index, state) is { } identity
                     && state.CheckedIndices.TryGetValue(identity, out Limit checkedLength) && FitsArray(checkedLength, array))

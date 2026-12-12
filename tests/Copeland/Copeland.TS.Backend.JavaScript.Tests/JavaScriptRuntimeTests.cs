@@ -281,6 +281,72 @@ public sealed class JavaScriptRuntimeTests
     }
 
     [Fact]
+    public async Task Production_store_is_covered_by_an_unconditional_read_of_the_same_element()
+    {
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir("""
+            function bump(value: int): int { return value + 1; }
+
+            export function covered(slot: int): int {
+                const counts: MutableArray<int> = MutableArray<int>(4);
+                counts[slot] = counts[slot] + 1;
+                return counts[slot];
+            }
+
+            export function throughCall(slot: int): int {
+                const counts: MutableArray<int> = MutableArray<int>(4);
+                counts[slot] = bump(counts[slot]);
+                return counts[slot];
+            }
+
+            export function throughDivision(slot: int, divisor: int): int {
+                const counts: MutableArray<int> = MutableArray<int>(4);
+                counts[slot] = counts[slot] / divisor;
+                return counts[slot];
+            }
+
+            export function otherElement(slot: int): int {
+                const counts: MutableArray<int> = MutableArray<int>(4);
+                counts[slot] = counts[slot + 1] + 1;
+                return counts[slot];
+            }
+            """);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions
+            {
+                Profile = JavaScriptEmissionProfile.Production,
+                KnownModuleExports = new HashSet<string>(StringComparer.Ordinal)
+                    { "covered", "throughCall", "throughDivision", "otherElement" },
+            });
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        string source = Assert.IsType<string>(emitted.SourceText);
+
+        Assert.Matches(@"\(\(counts\)\[slot\] = \(\(__cope_m3_present_\d+\(\(counts\)\[slot\]\) \+ 1\) \| 0\)\)", FunctionText(source, "covered"));
+        Assert.DoesNotContain("(counts)[slot] =", FunctionText(source, "throughCall"), StringComparison.Ordinal);
+        Assert.DoesNotContain("(counts)[slot] =", FunctionText(source, "throughDivision"), StringComparison.Ordinal);
+        Assert.DoesNotContain("(counts)[slot] =", FunctionText(source, "otherElement"), StringComparison.Ordinal);
+
+        ProcessResult result = await RunNodeAsync(source + """
+
+            const outcomes = [];
+            for (const slot of [0, 3, 4, -1, 2147483647, -2147483648]) {
+                try { outcomes.push(String(covered(slot))); }
+                catch (error) { outcomes.push(error instanceof RangeError ? "R" : "X"); }
+            }
+            console.log(outcomes.join(" "));
+            """);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("1 1 R R R R\n", result.StdOut);
+    }
+
+    private static string FunctionText(string source, string name)
+    {
+        int start = source.IndexOf($"function {name}(", StringComparison.Ordinal);
+        int end = source.IndexOf("\n}\n", start, StringComparison.Ordinal);
+        return source[start..end];
+    }
+
+    [Fact]
     public async Task Production_presence_checked_reads_reject_every_out_of_bounds_index()
     {
         CopelandCompilation compilation = CopelandCompiler.CompileToMir("""
