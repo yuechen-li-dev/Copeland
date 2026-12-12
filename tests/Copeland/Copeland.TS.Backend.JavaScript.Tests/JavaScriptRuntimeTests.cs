@@ -231,6 +231,93 @@ public sealed class JavaScriptRuntimeTests
         Assert.Equal("7 7 7 3 5 10\ntrue 3\ntrue 3\ntrue 3\ntrue 3\n", result.StdOut);
     }
 
+    [Fact]
+    public async Task Production_proves_loops_over_array_parameters_and_across_closed_calls()
+    {
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir("""
+            function scale(value: int): int { return value * 3; }
+
+            export function sumReadonly(input: int[]): int {
+                let total: int = 0;
+                for (let index: int = 0; index < input.length; index = index + 1) { total = total + input[index]; }
+                return total;
+            }
+
+            export function sumFixed(trace: MutableArray<int>): int {
+                let total: int = 0;
+                for (let index: int = 0; index < trace.length; index = index + 1) { total = total + trace[index]; }
+                return total;
+            }
+
+            export function fillScaled(input: int[], width: int): int {
+                if (input.length != width) { return -1; }
+                const output: MutableArray<int> = MutableArray<int>(width);
+                for (let index: int = 0; index < width; index = index + 1) { output[index] = scale(input[index]); }
+                return output[width - 1];
+            }
+            """);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions
+            {
+                Profile = JavaScriptEmissionProfile.Production,
+                KnownModuleExports = new HashSet<string>(StringComparer.Ordinal) { "sumReadonly", "sumFixed", "fillScaled" },
+            });
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        string source = Assert.IsType<string>(emitted.SourceText);
+        Assert.Contains("(input)[index]", source, StringComparison.Ordinal);
+        Assert.Contains("(trace)[index]", source, StringComparison.Ordinal);
+        // The store into the local array stays proven across the closed call. The input read still needs the
+        // length equality from the early return, which the analysis does not track, so it stays presence-checked.
+        Assert.Matches(@"\(\(output\)\[index\] = scale\(__cope_m3_present_\d+\(\(input\)\[index\]\)\)\)", source);
+        Assert.DoesNotContain("nonnegative_idx", source, StringComparison.Ordinal);
+
+        ProcessResult result = await RunNodeAsync(source + """
+
+            console.log(sumReadonly([1, 2, 3]), sumFixed([4, 5]), fillScaled([1, 2], 2), fillScaled([1], 2));
+            """);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("6 9 6 -1\n", result.StdOut);
+    }
+
+    [Fact]
+    public async Task Production_presence_checked_reads_reject_every_out_of_bounds_index()
+    {
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir("""
+            export function readInt(values: int[], index: int): int { return values[index]; }
+            export function readFloat(values: MutableArray<float>, index: int): float { return values[index]; }
+            export function readFlag(values: MutableArray<boolean>, index: int): boolean { return values[index]; }
+            """);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions
+            {
+                Profile = JavaScriptEmissionProfile.Production,
+                KnownModuleExports = new HashSet<string>(StringComparer.Ordinal) { "readInt", "readFloat", "readFlag" },
+            });
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        string source = Assert.IsType<string>(emitted.SourceText);
+        string readInt = source[source.IndexOf("function readInt(", StringComparison.Ordinal)..source.IndexOf("function readFloat(", StringComparison.Ordinal)];
+        string readFlag = source[source.IndexOf("function readFlag(", StringComparison.Ordinal)..];
+        Assert.Contains("__cope_m3_present_", readInt, StringComparison.Ordinal);
+        // Boolean arrays use generic elements, so they keep the explicit bounds check.
+        Assert.DoesNotContain("__cope_m3_present_", readFlag[..readFlag.IndexOf("\n}", StringComparison.Ordinal)], StringComparison.Ordinal);
+
+        ProcessResult result = await RunNodeAsync(source + """
+
+            const outcomes = [];
+            for (const [read, values] of [[readInt, [7, 8]], [readFloat, [0.5, 1.5]], [readFlag, [false, true]]]) {
+                for (const index of [0, 1, 2, -1, 2147483647, -2147483648]) {
+                    try { outcomes.push(String(read(values, index))); }
+                    catch (error) { outcomes.push(error instanceof RangeError ? "R" : "X"); }
+                }
+            }
+            console.log(outcomes.join(" "));
+            """);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("7 8 R R R R 0.5 1.5 R R R R false true R R R R\n", result.StdOut);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -263,14 +350,10 @@ public sealed class JavaScriptRuntimeTests
         string source = Assert.IsType<string>(emitted.SourceText);
         string helper = source[source.IndexOf("function emit(", StringComparison.Ordinal)
             ..source.IndexOf("function run(", StringComparison.Ordinal)];
-        if (ownedByCallers)
-        {
-            Assert.Contains("(scratch)[3]", helper, StringComparison.Ordinal);
-        }
-        else
-        {
-            Assert.DoesNotContain("(scratch)[3]", helper, StringComparison.Ordinal);
-        }
+        // A proven read is bare. An unproven one is either staged behind an explicit check or
+        // wrapped in the presence check, so it never appears unwrapped.
+        bool bareRead = System.Text.RegularExpressions.Regex.IsMatch(helper, @"(?<!__cope_m3_present_\d+\()\(scratch\)\[3\]");
+        Assert.Equal(ownedByCallers, bareRead);
 
         ProcessResult result = await RunNodeAsync(source + """
 

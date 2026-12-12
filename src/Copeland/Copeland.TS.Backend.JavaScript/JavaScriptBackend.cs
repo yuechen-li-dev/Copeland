@@ -4502,10 +4502,23 @@ public static partial class JavaScriptBackend
             return new EmittedExpression(literal.Prelude, $"({literal.Value})[{position}]");
         }
 
+        if (IsProduction(names) && names.FixedArrayBounds.GetVerdict(function, access).TryGetEvidence(out _))
+        {
+            return EmitProvenArrayOperation(access.Receiver, access.Index, null, function, catalog, results, names, flowEnabled);
+        }
         EmittedExpression receiver = EmitExpression(access.Receiver, function, catalog, results, names, flowEnabled);
         EmittedExpression index = EmitExpression(access.Index, function, catalog, results, names, flowEnabled);
         if (IsProduction(names))
         {
+            if (UsesPresenceCheckedRead(access.Type))
+            {
+                return EmitPresenceCheckedRead(receiver, index, names);
+            }
+            if (names.FixedArrayBounds.GetVerdict(function, access, ArrayBoundsRequirement.BelowLength).TryGetEvidence(out _))
+            {
+                string helper = names.CheckedLowerIndexHelper();
+                return CombineOrdered([receiver, index], names, operands => $"({operands[0]})[{helper}({operands[1]})]");
+            }
             if (InlineLoopArrayChecks(names))
             {
                 return EmitStagedCheckedArrayOperation(receiver, index, names);
@@ -5507,6 +5520,12 @@ public static partial class JavaScriptBackend
         EmittedExpression receiver = EmitExpression(receiverExpression, function, catalog, results, names, flowEnabled);
         EmittedExpression index = EmitExpression(indexExpression, function, catalog, results, names, flowEnabled);
         EmittedExpression? value = valueExpression is null ? null : EmitExpression(valueExpression, function, catalog, results, names, flowEnabled);
+        if (value is null && IsProduction(names)
+            && receiverExpression.Type is MirMutableArrayType { IsGrowable: false } fixedArray
+            && UsesPresenceCheckedRead(fixedArray.ElementType))
+        {
+            return EmitPresenceCheckedRead(receiver, index, names);
+        }
         if (IsProduction(names) && (upperBoundProven || !InlineLoopArrayChecks(names)))
         {
             if (value is null)
@@ -5570,6 +5589,21 @@ public static partial class JavaScriptBackend
             }
         }
         return new EmittedExpression(statements, operation);
+    }
+
+    // An unproven read of a numeric element lets the engine's own bounds check decide: Copeland never stores
+    // undefined, so a missed read, including a negative index, yields undefined and the helper throws. On
+    // SMI and double arrays the engine types the element as a number and removes the comparison entirely.
+    // Booleans and strings stay on explicit checks: their arrays use generic elements, where the comparison
+    // survives and costs more than the integer bounds check (sieve measured about 11% slower).
+    // Views are excluded: their logical length is shorter than the backing array.
+    private static bool UsesPresenceCheckedRead(MirType elementType)
+        => elementType is MirNamedType { Identifier: "int" or "float" or "number" };
+
+    private static EmittedExpression EmitPresenceCheckedRead(EmittedExpression receiver, EmittedExpression index, GeneratedNames names)
+    {
+        string helper = names.PresentElementHelper();
+        return CombineOrdered([receiver, index], names, operands => $"{helper}(({operands[0]})[{operands[1]}])");
     }
 
     private static EmittedExpression EmitOutlinedArrayRead(
@@ -7186,6 +7220,7 @@ public static partial class JavaScriptBackend
         private string? arrayReadHelper;
         private string? checkedIndexHelper;
         private string? checkedLowerIndexHelper;
+        private string? presentElementHelper;
         private string? arrayAllocationHelper;
         private string? booleanArrayAllocationHelper;
         private string? intArrayAllocationHelper;
@@ -7320,6 +7355,8 @@ public static partial class JavaScriptBackend
 
         public string CheckedLowerIndexHelper() => checkedLowerIndexHelper ??= allocator.AllocateRuntimeHelper("nonnegative_idx");
 
+        public string PresentElementHelper() => presentElementHelper ??= allocator.AllocateRuntimeHelper("present");
+
         public string ArrayAllocationHelper() => arrayAllocationHelper ??= allocator.AllocateRuntimeHelper("array");
 
         public string BooleanArrayAllocationHelper()
@@ -7377,6 +7414,17 @@ public static partial class JavaScriptBackend
                 writer.Indent();
                 writer.WriteLine(check);
                 writer.WriteLine("return index;");
+                writer.Unindent();
+                writer.WriteLine("}");
+            }
+            if (presentElementHelper is not null)
+            {
+                // Copeland never stores undefined in these arrays, so undefined means the read missed the array.
+                writer.WriteLine();
+                writer.WriteLine($"function {presentElementHelper}(value) {{");
+                writer.Indent();
+                writer.WriteLine("if (value === undefined) throw new RangeError(\"Copeland array index is out of bounds.\");");
+                writer.WriteLine("return value;");
                 writer.Unindent();
                 writer.WriteLine("}");
             }
