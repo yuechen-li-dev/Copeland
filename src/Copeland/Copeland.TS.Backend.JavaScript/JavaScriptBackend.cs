@@ -5449,9 +5449,6 @@ public static partial class JavaScriptBackend
             values => "[" + string.Join(", ", values) + "]");
     }
 
-    private const int PackedIntArrayMinLength = 1024;
-    private const int PackedIntArrayMaxLength = 131072;
-
     private static EmittedExpression EmitMutableArrayConstruction(MirMutableArrayConstructionExpression construction, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled)
     {
         EmittedExpression length = EmitExpression(construction.Length, function, catalog, results, names, flowEnabled);
@@ -5461,11 +5458,8 @@ public static partial class JavaScriptBackend
             {
                 return new EmittedExpression(length.Prelude, $"{names.BooleanArrayAllocationHelper()}({length.Value})");
             }
-            if (construction.MutableArrayType.ElementType.Identifier == "int"
-                && construction.Length is not MirLiteralExpression { Value: int and (< PackedIntArrayMinLength or > PackedIntArrayMaxLength) })
-            {
-                return new EmittedExpression(length.Prelude, $"{names.IntArrayAllocationHelper()}({length.Value})");
-            }
+            // Node 26 is the JavaScript target. Its V8 fills a fresh array into packed
+            // elements, so every element type shares one bulk allocation path.
             return new EmittedExpression(length.Prelude,
                 $"{names.ArrayAllocationHelper()}({length.Value}, {DefaultJavaScriptValue(construction.MutableArrayType.ElementType)})");
         }
@@ -7223,7 +7217,6 @@ public static partial class JavaScriptBackend
         private string? presentElementHelper;
         private string? arrayAllocationHelper;
         private string? booleanArrayAllocationHelper;
-        private string? intArrayAllocationHelper;
         private readonly Dictionary<(string Signature, int Arity), string> fixedCallableHelpers = [];
         public string? NodeArraySnapshotHelper { get; private set; }
         public HashSet<string> NodeArraySnapshotFunctions { get; } = new(StringComparer.Ordinal);
@@ -7362,8 +7355,6 @@ public static partial class JavaScriptBackend
         public string BooleanArrayAllocationHelper()
             => booleanArrayAllocationHelper ??= allocator.AllocateRuntimeHelper("boolean_array");
 
-        public string IntArrayAllocationHelper()
-            => intArrayAllocationHelper ??= allocator.AllocateRuntimeHelper("int_array");
 
         public string RegisterNodeArraySnapshot(string functionName)
         {
@@ -7455,20 +7446,6 @@ public static partial class JavaScriptBackend
                 writer.Indent();
                 writer.WriteLine(checkLength);
                 writer.WriteLine("return new globalThis.Uint8Array(length);");
-                writer.Unindent();
-                writer.WriteLine("}");
-            }
-            if (intArrayAllocationHelper is not null)
-            {
-                writer.WriteLine();
-                writer.WriteLine($"function {intArrayAllocationHelper}(length) {{");
-                writer.Indent();
-                writer.WriteLine(checkLength);
-                // Appending zeros keeps the array packed. Bulk fill is cheaper for larger buffers.
-                writer.WriteLine($"if ((length | 0) !== length || length < {PackedIntArrayMinLength} || length > {PackedIntArrayMaxLength}) return Array(length).fill(0);");
-                writer.WriteLine("const values = [];");
-                writer.WriteLine("for (let index = 0; index < length; index++) values.push(0);");
-                writer.WriteLine("return values;");
                 writer.Unindent();
                 writer.WriteLine("}");
             }

@@ -22,13 +22,21 @@ public sealed class JavaScriptRuntimeTests
         JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
             new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
         Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
-        Assert.Contains("values.push(0)", emitted.SourceText, StringComparison.Ordinal);
+        // Node 26 fills a fresh array into packed elements, so no per-element append loop is needed.
+        Assert.DoesNotContain("values.push(0)", emitted.SourceText, StringComparison.Ordinal);
         ProcessResult result = await RunNodeAsync(emitted.SourceText + """
 
+            // Node 26 is the JavaScript target; there, filling a fresh array must leave packed elements.
+            require("node:v8").setFlagsFromString("--allow-natives-syntax");
+            const hasHoles = new Function("values", "return %HasHoleyElements(values);");
+            const targetNode = Number(process.versions.node.split(".")[0]) >= 26;
             for (const length of [0, 1023, 1024, 131072, 131073]) {
                 const values = allocate(length);
                 const dense = Object.keys(values).length === length;
-                console.log(Array.isArray(values) && values.length === length && dense && values.every(value => value === 0));
+                // An empty fill never transitions, so only non-empty arrays are required to be packed.
+                // A fixed array never grows, so an empty one has no element to read either way.
+                const packed = !targetNode || length === 0 || !hasHoles(values);
+                console.log(Array.isArray(values) && values.length === length && dense && packed && values.every(value => value === 0));
             }
             for (const length of [-1, 1024.5]) {
                 try {
