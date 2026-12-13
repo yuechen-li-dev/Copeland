@@ -232,6 +232,43 @@ public sealed class ResultBackendParityTests
     }
 
     [Fact]
+    public async Task Ascii_case_mapping_and_portable_patterns_match_on_both_backends()
+    {
+        const string source = """
+            function run(size: int, seed: int): string {
+              const text: string = "The quick, brown FOX. The fox's den\nÉcole 42 and the end";
+              const lower: string = String.AsciiLower(text);
+              const words: string[] = String.Matches(lower, "[a-z]+");
+              const digits: string[] = String.Matches(text, "\d+");
+              const tally: Map<string, int> = Tally(words, word => word);
+              let top: string = "";
+              for (const word of Top(tally.keys(), 2, word => tally.get(word) ?? 0)) { top = `${top}${word},`; }
+              return `${String.AsciiUpper("abcÉ")} ${lower.length} ${words.length} ${String.Join(words, "|")} ${digits.length} ${top}`;
+            }
+
+            function main(): string { return run(0, 0); }
+            """;
+
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir(source);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        CSharpCompilation csharp = CSharpBackend.Emit(compilation.MirCompilation!.Program!);
+        Assert.Empty(csharp.Diagnostics);
+        RoslynCompileResult generated = RoslynCompileHelper.CompileGeneratedSource(csharp.SourceText);
+        Assert.True(generated.Success, string.Join(Environment.NewLine, generated.Diagnostics));
+        // Copeland string literals keep backslashes, so the text holds a literal "\n" and the É is
+        // left alone by ASCII case mapping on both backends.
+        const string expected = "ABCÉ 57 13 the|quick|brown|fox|the|fox|s|den|n|cole|and|the|end 1 the,fox,";
+        Assert.Equal(expected, Assert.IsType<string>(GeneratedModuleInvoker.Invoke(generated.Assembly!, "main")));
+        foreach (JavaScriptEmissionProfile profile in new[] { JavaScriptEmissionProfile.Diagnostic, JavaScriptEmissionProfile.Production })
+        {
+            JavaScriptCompilation javaScript = JavaScriptBackend.Emit(compilation.MirCompilation.Program!, new JavaScriptEmissionOptions { Profile = profile });
+            Assert.True(javaScript.Success, string.Join(Environment.NewLine, javaScript.Diagnostics));
+            ProcessResult node = await RunNodeAsync(javaScript.SourceText + "console.log(main());\n");
+            Assert.Equal(expected + "\n", node.StdOut);
+        }
+    }
+
+    [Fact]
     public async Task JavaScript_And_CSharp_Table_Vertical_Program_Returns_8_Repeatedly()
     {
         const string source = """

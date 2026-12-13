@@ -56,6 +56,9 @@ public enum MirNativeOperation
     SetFreeze,
     SortByKeys,
     GroupByKeys,
+    StringAsciiLower,
+    StringAsciiUpper,
+    StringMatches,
 }
 
 public static class MirNativeOperations
@@ -91,6 +94,8 @@ public static class MirNativeOperations
             MirNativeOperation.StringFromCode => ([integer], text),
             MirNativeOperation.StringSlice => ([text, integer, integer], text),
             MirNativeOperation.StringJoin => ([texts, text], text),
+            MirNativeOperation.StringAsciiLower or MirNativeOperation.StringAsciiUpper => ([text], text),
+            MirNativeOperation.StringMatches => ([text, text], texts),
             MirNativeOperation.ArrayRangeLength or MirNativeOperation.ArrayRangeIndex => ([integer, integer, integer], integer),
             MirNativeOperation.ArrayRangeProvenIndex => ([integer, integer], integer),
             MirNativeOperation.CsrCreate => ([integer, integer, integer, integer], batch),

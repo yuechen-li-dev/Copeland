@@ -79,6 +79,47 @@ internal static string __cope_native_StringFromCode(int code)
     return ((char)code).ToString();
 }
 
+// ASCII case mapping: only A-Z and a-z change, so the result is the same on every backend.
+internal static string __cope_native_StringAsciiLower(string value)
+{
+    return string.Create(value.Length, value, static (destination, source) =>
+    {
+        for (int index = 0; index < source.Length; index++)
+        {
+            char current = source[index];
+            destination[index] = current >= 'A' && current <= 'Z' ? (char)(current + 32) : current;
+        }
+    });
+}
+
+internal static string __cope_native_StringAsciiUpper(string value)
+{
+    return string.Create(value.Length, value, static (destination, source) =>
+    {
+        for (int index = 0; index < source.Length; index++)
+        {
+            char current = source[index];
+            destination[index] = current >= 'a' && current <= 'z' ? (char)(current - 32) : current;
+        }
+    });
+}
+
+// Every non-overlapping match. ECMAScript mode reads the portable pattern subset like JavaScript.
+private static readonly global::System.Collections.Concurrent.ConcurrentDictionary<string, global::System.Text.RegularExpressions.Regex> __cope_native_patterns = new();
+
+internal static string[] __cope_native_StringMatches(string value, string pattern)
+{
+    var expression = __cope_native_patterns.GetOrAdd(pattern, static text => new global::System.Text.RegularExpressions.Regex(
+        text, global::System.Text.RegularExpressions.RegexOptions.ECMAScript));
+    var matches = expression.Matches(value);
+    var result = new string[matches.Count];
+    for (int index = 0; index < result.Length; index++)
+    {
+        result[index] = matches[index].Value;
+    }
+    return result;
+}
+
 // Stable order by precomputed keys: equal keys keep their original order. Strings compare
 // ordinally, the UTF-16 code unit order JavaScript uses. A count of -1 keeps every item.
 internal static T[] __cope_native_SortByKeys<T, K>(T[] items, K[] keys, bool descending, int count)

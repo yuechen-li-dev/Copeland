@@ -52,6 +52,42 @@ function __cope_native_StringFromCode(code) {
     return String.fromCharCode(code);
 }
 
+// ASCII case mapping: only A-Z and a-z change, so the result is the same on every backend.
+function __cope_native_StringAsciiLower(value) {
+    if (!/[^\x00-\x7F]/.test(value)) {
+        return value.toLowerCase();
+    }
+    let result = "";
+    for (let index = 0; index < value.length; index += 1) {
+        const code = value.charCodeAt(index);
+        result += code >= 65 && code <= 90 ? String.fromCharCode(code + 32) : value[index];
+    }
+    return result;
+}
+
+function __cope_native_StringAsciiUpper(value) {
+    if (!/[^\x00-\x7F]/.test(value)) {
+        return value.toUpperCase();
+    }
+    let result = "";
+    for (let index = 0; index < value.length; index += 1) {
+        const code = value.charCodeAt(index);
+        result += code >= 97 && code <= 122 ? String.fromCharCode(code - 32) : value[index];
+    }
+    return result;
+}
+
+// Every non-overlapping match; each portable pattern compiles once.
+const __cope_native_patterns = new Map();
+function __cope_native_StringMatches(value, pattern) {
+    let expression = __cope_native_patterns.get(pattern);
+    if (expression === undefined) {
+        expression = new RegExp(pattern, "g");
+        __cope_native_patterns.set(pattern, expression);
+    }
+    return Object.freeze(value.match(expression) ?? []);
+}
+
 // Stable order by precomputed keys: equal keys keep their original order. Strings compare by
 // UTF-16 code unit, the same ordinal order .NET uses. A count of -1 keeps every item.
 function __cope_native_SortByKeys(items, keys, descending, count) {

@@ -14858,6 +14858,9 @@ public static partial class Binder
                 "FromCode" => Copeland.TS.Mir.MirNativeOperation.StringFromCode,
                 "Slice" => Copeland.TS.Mir.MirNativeOperation.StringSlice,
                 "Join" => Copeland.TS.Mir.MirNativeOperation.StringJoin,
+                "AsciiLower" => Copeland.TS.Mir.MirNativeOperation.StringAsciiLower,
+                "AsciiUpper" => Copeland.TS.Mir.MirNativeOperation.StringAsciiUpper,
+                "Matches" => Copeland.TS.Mir.MirNativeOperation.StringMatches,
                 _ => null,
             };
             if (operation is null)
@@ -14899,6 +14902,10 @@ public static partial class Binder
                     failed = true;
                 }
             }
+            if (!failed && operation == Copeland.TS.Mir.MirNativeOperation.StringMatches && !ValidatePortablePattern(call.Arguments[1]))
+            {
+                failed = true;
+            }
             var function = new FunctionSymbol("String." + member.NameToken.Text, parameters, Project(signature.Result))
             {
                 NativeOperation = operation,
@@ -14938,6 +14945,9 @@ public static partial class Binder
                 "indexOf" or "IndexOf" => "IndexOf",
                 "charCodeAt" or "codeAt" or "CodeAt" => "CodeAt",
                 "slice" or "Slice" => "Slice",
+                "toLowerCase" => "AsciiLower",
+                "toUpperCase" => "AsciiUpper",
+                "match" => "Matches",
                 _ => null,
             };
             if (receiverType == PrimitiveTypeSymbol.String && nativeMethod is not null)
