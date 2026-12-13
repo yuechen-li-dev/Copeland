@@ -2166,6 +2166,8 @@ public static partial class MirValidator
         }
     }
 
+    // Records may reach themselves through Option, arrays or enums when a finite value exists.
+    // Mirrors the binder's least-fixed-point inhabitation check.
     private static void ValidateRecordDefinitionCycles(
         IReadOnlyList<MirRecordDefinition> records,
         IReadOnlyList<MirEnum> enums,
@@ -2177,53 +2179,57 @@ public static partial class MirValidator
         {
             enumsByName.TryAdd(@enum.Name, @enum);
         }
-        var visiting = new HashSet<MirRecordTypeId>();
-        var visited = new HashSet<MirRecordTypeId>();
+        var inhabited = new HashSet<MirRecordTypeId>();
+        bool changed = true;
+        while (changed)
+        {
+            changed = false;
+            foreach (var record in records)
+            {
+                if (!inhabited.Contains(record.Id)
+                    && record.Fields.All(field => IsInhabited(field.Type, enumsByName, inhabited, [])))
+                {
+                    inhabited.Add(record.Id);
+                    changed = true;
+                }
+            }
+        }
         foreach (var record in records)
         {
-            Visit(record);
-        }
-
-        void Visit(MirRecordDefinition record)
-        {
-            if (visited.Contains(record.Id)) return;
-            if (!visiting.Add(record.Id))
+            if (!inhabited.Contains(record.Id))
             {
                 diagnostics.Add(new MirValidationDiagnostic($"Recursive record definition involving '{record.Id}' is unsupported."));
-                return;
             }
-            foreach (var id in record.Fields.SelectMany(field => EnumerateCycleRecordTypeIds(field.Type, enumsByName, [])))
-            {
-                if (recordsById.TryGetValue(id, out var dependency)) Visit(dependency);
-            }
-            visiting.Remove(record.Id);
-            visited.Add(record.Id);
         }
     }
 
-    private static IEnumerable<MirRecordTypeId> EnumerateCycleRecordTypeIds(
+    private static bool IsInhabited(
         MirType type,
         IReadOnlyDictionary<string, MirEnum> enumsByName,
-        HashSet<string> visitedEnums)
+        HashSet<MirRecordTypeId> inhabitedRecords,
+        HashSet<string> visitingEnums)
     {
         switch (type)
         {
             case MirRecordType recordType:
-                yield return recordType.RecordTypeId;
-                break;
-            case MirArrayType arrayType:
-                foreach (var id in EnumerateCycleRecordTypeIds(arrayType.ElementType, enumsByName, visitedEnums)) yield return id;
-                break;
+                return inhabitedRecords.Contains(recordType.RecordTypeId);
+            case MirArrayType:
+                return true;
             case MirResultType resultType:
-                foreach (var id in EnumerateCycleRecordTypeIds(resultType.SuccessType, enumsByName, visitedEnums)) yield return id;
-                foreach (var id in EnumerateCycleRecordTypeIds(resultType.ErrorType, enumsByName, visitedEnums)) yield return id;
-                break;
-            case MirNamedType namedType when enumsByName.TryGetValue(namedType.Identifier, out var @enum) && visitedEnums.Add(namedType.Identifier):
-                foreach (var payloadType in @enum.Cases.SelectMany(@case => @case.PayloadFields).Select(field => field.Type))
+                return IsInhabited(resultType.SuccessType, enumsByName, inhabitedRecords, visitingEnums)
+                    || IsInhabited(resultType.ErrorType, enumsByName, inhabitedRecords, visitingEnums);
+            default:
+                if (!enumsByName.TryGetValue(type.Identifier, out var @enum))
                 {
-                    foreach (var id in EnumerateCycleRecordTypeIds(payloadType, enumsByName, visitedEnums)) yield return id;
+                    return true;
                 }
-                break;
+                if (!visitingEnums.Add(type.Identifier))
+                {
+                    return false;
+                }
+                bool any = @enum.Cases.Any(@case => @case.PayloadFields.All(field => IsInhabited(field.Type, enumsByName, inhabitedRecords, visitingEnums)));
+                visitingEnums.Remove(type.Identifier);
+                return any;
         }
     }
 

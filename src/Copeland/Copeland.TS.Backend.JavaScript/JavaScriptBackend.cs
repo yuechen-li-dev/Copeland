@@ -3017,8 +3017,23 @@ public static partial class JavaScriptBackend
         }
     }
 
+    private static string RecursiveRecordBrandCondition(string expression, MirRecordDefinition record, GeneratedNames names)
+    {
+        if (IsProduction(names))
+        {
+            string token = names.RecordTypeToken(record);
+            return $"(typeof {expression} === \"object\" && {expression} !== null && {expression}[{token}] === {token})";
+        }
+        return $"{names.RecordInstances(record)}.has({expression})";
+    }
+
     private static string RecursiveEnumBrandCondition(string expression, EnumInfo enumInfo, GeneratedNames names)
     {
+        if (UsesNicheOption(enumInfo, names))
+        {
+            // The validator of the Option itself checks Some's payload, which is brand-checked when recursive.
+            return $"({names.Validator(enumInfo)}({expression}), true)";
+        }
         if (IsProduction(names))
         {
             return $"(typeof {expression} === \"object\" && {expression} !== null && {expression}.$type === {names.TypeToken(enumInfo)})";
@@ -3036,6 +3051,8 @@ public static partial class JavaScriptBackend
             MirType { Identifier: "void" } => $"{expression} === null",
             MirCallableType callable => $"__cope_callable_instances.has({expression}) && __cope_callable_signatures.get({expression}) === {JavaScriptLiteralWriter.WriteString(CallableTypeIdentity(callable))}",
             MirResultType result => $"({names.Validator(results.Get(result))}({expression}), true)",
+            MirRecordType recursiveRecord when catalog.TryGetRecord(recursiveRecord.RecordTypeId, out MirRecordDefinition recursiveDefinition) && catalog.IsRecursive(recursiveDefinition)
+                => RecursiveRecordBrandCondition(expression, recursiveDefinition, names),
             MirRecordType record when catalog.TryGetRecord(record.RecordTypeId, out MirRecordDefinition definition) => $"({names.RecordValidator(definition)}({expression}), true)",
             MirTableType table when catalog.ContainsTable(table.TableId) => $"({names.TableValidator(catalog.GetTable(table.TableId))}({expression}), true)",
             MirTableRowType row when catalog.ContainsRow(row.RowTypeId) => $"({names.TableRowValidator(catalog.GetTableByRowType(row.RowTypeId))}({expression}), true)",
@@ -6783,40 +6800,83 @@ public static partial class JavaScriptBackend
 
         }
 
-        // A recursive enum reaches itself through its payloads (Tree -> Node(Tree, Tree)).
-        // Its validators check a recursive payload by brand only; each value is checked in
-        // full when it is itself matched or encoded, so validation stays O(1) per node.
-        public bool IsRecursive(EnumInfo enumInfo)
+        // A recursive type reaches itself through enum payloads, record fields or Result payloads
+        // (Tree -> Node(Tree, Tree), or TreeNode -> Option<TreeNode> -> TreeNode). Validators check a
+        // recursive value by brand only; each value is checked in full when it is itself matched,
+        // read or encoded, so validation stays O(1) per node instead of O(subtree) per use.
+        public bool IsRecursive(EnumInfo enumInfo) => IsRecursiveNode("enum:" + enumInfo.Definition.Name);
+
+        public bool IsRecursive(MirRecordDefinition record) => IsRecursiveNode(RecordNode(record.Id));
+
+        private static string RecordNode(MirRecordTypeId id) => "record:" + id;
+
+        private bool IsRecursiveNode(string node)
         {
-            if (!recursive.TryGetValue(enumInfo.Definition.Name, out bool isRecursive))
+            if (!recursive.TryGetValue(node, out bool isRecursive))
             {
-                isRecursive = ReachesEnum(enumInfo, enumInfo.Definition.Name, new HashSet<string>(StringComparer.Ordinal));
-                recursive[enumInfo.Definition.Name] = isRecursive;
+                isRecursive = Reaches(node, node, new HashSet<string>(StringComparer.Ordinal));
+                recursive[node] = isRecursive;
             }
             return isRecursive;
         }
 
-        private bool ReachesEnum(EnumInfo current, string target, HashSet<string> visited)
+        private bool Reaches(string current, string target, HashSet<string> visited)
         {
-            foreach (MirEnumCase enumCase in current.Definition.Cases)
+            foreach (string next in Successors(current))
             {
-                foreach (MirEnumPayloadField field in enumCase.PayloadFields)
+                if (next == target)
                 {
-                    if (!TryGetEnum(field.Type.Name, out EnumInfo nested))
-                    {
-                        continue;
-                    }
-                    if (nested.Definition.Name == target)
-                    {
-                        return true;
-                    }
-                    if (visited.Add(nested.Definition.Name) && ReachesEnum(nested, target, visited))
-                    {
-                        return true;
-                    }
+                    return true;
+                }
+                if (visited.Add(next) && Reaches(next, target, visited))
+                {
+                    return true;
                 }
             }
             return false;
+        }
+
+        private IEnumerable<string> Successors(string node)
+        {
+            IEnumerable<MirType> types = [];
+            if (node.StartsWith("enum:", StringComparison.Ordinal) && TryGetEnum(node["enum:".Length..], out EnumInfo enumInfo))
+            {
+                types = enumInfo.Definition.Cases.SelectMany(enumCase => enumCase.PayloadFields).Select(field => field.Type);
+            }
+            else if (node.StartsWith("record:", StringComparison.Ordinal))
+            {
+                MirRecordDefinition? record = Records.FirstOrDefault(candidate => RecordNode(candidate.Id) == node);
+                if (record is not null)
+                {
+                    types = record.Fields.Select(field => field.Type);
+                }
+            }
+            foreach (MirType type in types)
+            {
+                foreach (string next in TypeNodes(type))
+                {
+                    yield return next;
+                }
+            }
+        }
+
+        // The validated nominal types a value of this type is checked through.
+        private IEnumerable<string> TypeNodes(MirType type)
+        {
+            switch (type)
+            {
+                case MirResultType result:
+                    foreach (string node in TypeNodes(result.SuccessType)) yield return node;
+                    foreach (string node in TypeNodes(result.ErrorType)) yield return node;
+                    yield break;
+                case MirRecordType record:
+                    yield return RecordNode(record.RecordTypeId);
+                    yield break;
+            }
+            if (type is not MirArrayType && TryGetEnum(type.Identifier, out EnumInfo enumInfo))
+            {
+                yield return "enum:" + enumInfo.Definition.Name;
+            }
         }
     }
 

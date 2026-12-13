@@ -2915,67 +2915,68 @@ public static partial class Binder
             }
         }
 
+        // A record may reach itself through an Option, an array, or an enum, as long as some finite
+        // value of it exists (record TreeNode { left: Option<TreeNode>; }). A record with no finite
+        // value (record Point { x: Point; }, or recursion through enum cases that never end) is
+        // rejected. Inhabited types are computed as a least fixed point.
         private void ValidateRecordCycles()
         {
-            var visiting = new HashSet<RecordTypeSymbol>();
-            var visited = new HashSet<RecordTypeSymbol>();
+            var local = new HashSet<TypeSymbol>(_recordTypes.Values);
+            var inhabited = new HashSet<TypeSymbol>();
+            bool changed = true;
+            while (changed)
+            {
+                changed = false;
+                foreach (var recordType in _recordTypes.Values)
+                {
+                    if (!inhabited.Contains(recordType)
+                        && recordType.Fields.All(field => IsInhabited(field.Type, local, inhabited, [])))
+                    {
+                        inhabited.Add(recordType);
+                        changed = true;
+                    }
+                }
+            }
+
             foreach (var recordType in _recordTypes.Values)
             {
-                ValidateRecordCycle(recordType, visiting, visited);
-            }
-        }
-
-        private void ValidateRecordCycle(RecordTypeSymbol recordType, HashSet<RecordTypeSymbol> visiting, HashSet<RecordTypeSymbol> visited)
-        {
-            if (visited.Contains(recordType))
-            {
-                return;
-            }
-            if (!visiting.Add(recordType))
-            {
+                if (inhabited.Contains(recordType))
+                {
+                    continue;
+                }
                 SyntaxToken anchor = recordType is ClassTypeSymbol
                     ? _tree.Root.Members.OfType<ClassDeclarationSyntax>().First(item => item.Identifier.Text == recordType.Name).Identifier
                     : _tree.Root.Members.OfType<RecordDeclarationSyntax>().First(item => item.Identifier.Text == recordType.Name).Identifier;
                 string diagnosticId = recordType is ClassTypeSymbol ? "COPE-CLASS-0013" : "COPE-REC-0004";
-                Report(diagnosticId, $"Recursive nominal storage involving '{recordType.Name}' is not supported.", anchor);
-                return;
+                Report(diagnosticId, $"Recursive nominal storage involving '{recordType.Name}' is not supported: no finite value exists. Reach the record through Option, an array, or an enum case that ends the recursion.", anchor);
             }
-
-            foreach (var dependency in recordType.Fields.SelectMany(field => EnumerateContainedRecordTypes(field.Type)))
-            {
-                ValidateRecordCycle(dependency, visiting, visited);
-            }
-            visiting.Remove(recordType);
-            visited.Add(recordType);
         }
 
-        private static IEnumerable<RecordTypeSymbol> EnumerateContainedRecordTypes(TypeSymbol type)
-            => EnumerateContainedRecordTypes(type, []);
-
-        private static IEnumerable<RecordTypeSymbol> EnumerateContainedRecordTypes(TypeSymbol type, HashSet<TypeSymbol> visited)
+        // Records declared elsewhere (imported, generated or profile-owned) were checked where they
+        // were declared, so only this unit's records take part in the fixed point.
+        private static bool IsInhabited(TypeSymbol type, HashSet<TypeSymbol> localRecords, HashSet<TypeSymbol> inhabitedRecords, HashSet<TypeSymbol> visitingEnums)
         {
-            if (!visited.Add(type)) yield break;
             switch (type)
             {
                 case RecordTypeSymbol recordType:
-                    yield return recordType;
-                    break;
-                case ArrayTypeSymbol arrayType:
-                    foreach (var nested in EnumerateContainedRecordTypes(arrayType.ElementType, visited)) yield return nested;
-                    break;
+                    return !localRecords.Contains(recordType) || inhabitedRecords.Contains(recordType);
+                case ArrayTypeSymbol:
+                    return true;
                 case SpanTypeSymbol spanType:
-                    foreach (var nested in EnumerateContainedRecordTypes(spanType.ElementType, visited)) yield return nested;
-                    break;
+                    return IsInhabited(spanType.ElementType, localRecords, inhabitedRecords, visitingEnums);
                 case ResultTypeSymbol resultType:
-                    foreach (var nested in EnumerateContainedRecordTypes(resultType.SuccessType, visited)) yield return nested;
-                    foreach (var nested in EnumerateContainedRecordTypes(resultType.ErrorType, visited)) yield return nested;
-                    break;
+                    return IsInhabited(resultType.SuccessType, localRecords, inhabitedRecords, visitingEnums)
+                        || IsInhabited(resultType.ErrorType, localRecords, inhabitedRecords, visitingEnums);
                 case EnumTypeSymbol enumType:
-                    foreach (var payloadType in enumType.Cases.SelectMany(@case => @case.PayloadFields).Select(field => field.Type))
+                    if (!visitingEnums.Add(enumType))
                     {
-                        foreach (var nested in EnumerateContainedRecordTypes(payloadType, visited)) yield return nested;
+                        return false;
                     }
-                    break;
+                    bool any = enumType.Cases.Any(@case => @case.PayloadFields.All(field => IsInhabited(field.Type, localRecords, inhabitedRecords, visitingEnums)));
+                    visitingEnums.Remove(enumType);
+                    return any;
+                default:
+                    return true;
             }
         }
 

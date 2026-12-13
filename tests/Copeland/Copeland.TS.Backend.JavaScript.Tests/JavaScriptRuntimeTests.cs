@@ -3185,6 +3185,55 @@ public sealed class JavaScriptRuntimeTests
     }
 
     [Fact]
+    public async Task Records_recursive_through_option_and_arrays_run_with_linear_validation()
+    {
+        const string source = """
+            record TreeNode { left: Option<TreeNode>; right: Option<TreeNode>; }
+            record Folder { name: string; children: Folder[]; }
+
+            function bottomUp(depth: int): TreeNode {
+              if (depth == 0) { return { left: None, right: None }; }
+              return { left: Some(bottomUp(depth - 1)), right: Some(bottomUp(depth - 1)) };
+            }
+
+            function check(node: TreeNode): int {
+              return match node.left {
+                None => 1,
+                Some(left) => match node.right { None => 1, Some(right) => 1 + check(left) + check(right), },
+              };
+            }
+
+            function count(folder: Folder): int {
+              let total: int = 1;
+              for (const child of folder.children) { total = total + count(child); }
+              return total;
+            }
+
+            function run(size: int, seed: int): int {
+              const leaf: Folder = { name: "leaf", children: [] };
+              const root: Folder = { name: "root", children: [leaf, { name: "mid", children: [leaf, leaf] }] };
+              return check(bottomUp(size)) * 100 + count(root) + seed;
+            }
+
+            function main(): string {
+              return `${run(0, 0)} ${run(3, 0)} ${run(14, 0)}`;
+            }
+            """;
+
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir(source);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        foreach (JavaScriptEmissionProfile profile in new[] { JavaScriptEmissionProfile.Diagnostic, JavaScriptEmissionProfile.Production })
+        {
+            JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!, new JavaScriptEmissionOptions { Profile = profile });
+            Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+            // 2^(n+1) - 1 tree nodes times 100, plus the 5 folders.
+            ProcessResult result = await RunNodeAsync(emitted.SourceText + "\nconsole.log(main());\n");
+            Assert.Equal("105 1505 3276705\n", result.StdOut);
+            Assert.Equal(string.Empty, result.StdErr);
+        }
+    }
+
+    [Fact]
     public async Task Match_in_expression_position_keeps_order_laziness_and_loop_reevaluation()
     {
         const string source = """

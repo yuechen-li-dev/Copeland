@@ -255,7 +255,7 @@ function invalid(value: Shape): OtherShape { return value; }
     }
 
     [Fact]
-    public void Nominal_union_reuses_existing_record_cycle_diagnostics_for_direct_and_indirect_containment()
+    public void Nominal_union_recursion_needs_a_finite_value_and_reuses_record_cycle_diagnostics()
     {
         const string direct = """
 record Node { child: Tree; }
@@ -272,9 +272,11 @@ record Node { child: Tree; }
         var directCompilation = CopelandCompiler.CompileToMir(direct);
         var indirectCompilation = CopelandCompiler.CompileToMir(indirect);
 
-        Assert.Contains(directCompilation.Diagnostics, diagnostic => diagnostic.Id == "COPE-REC-0004");
+        // Node { child: Leaf } is a finite value, so the direct tree is accepted. In the indirect
+        // case every alternative needs another Tree, so no finite value exists.
+        Assert.DoesNotContain(directCompilation.Diagnostics, diagnostic => diagnostic.Id == "COPE-REC-0004");
+        Assert.NotNull(directCompilation.MirText);
         Assert.Contains(indirectCompilation.Diagnostics, diagnostic => diagnostic.Id == "COPE-REC-0004");
-        Assert.Null(directCompilation.MirText);
         Assert.Null(indirectCompilation.MirText);
     }
 
