@@ -51,6 +51,53 @@ function __cope_native_StringFromCode(code) {
     if (code < 0 || code > 65535) throw new Error("Invalid UTF-16 code unit.");
     return String.fromCharCode(code);
 }
+
+// Stable order by precomputed keys: equal keys keep their original order. Strings compare by
+// UTF-16 code unit, the same ordinal order .NET uses. A count of -1 keeps every item.
+function __cope_native_SortByKeys(items, keys, descending, count) {
+    const order = new Array(items.length);
+    for (let index = 0; index < order.length; index += 1) {
+        order[index] = index;
+    }
+    const direction = descending ? -1 : 1;
+    order.sort((left, right) => {
+        const leftKey = keys[left];
+        const rightKey = keys[right];
+        if (leftKey < rightKey) {
+            return -direction;
+        }
+        if (leftKey > rightKey) {
+            return direction;
+        }
+        return left - right;
+    });
+    let length = order.length;
+    if (count >= 0 && count < length) {
+        length = count;
+    }
+    const result = new Array(length);
+    for (let index = 0; index < length; index += 1) {
+        result[index] = items[order[index]];
+    }
+    return Object.freeze(result);
+}
+
+// Groups in order of each key's first appearance; each group keeps item order.
+function __cope_native_GroupByKeys(items, keys) {
+    const groups = new Map();
+    for (let index = 0; index < items.length; index += 1) {
+        let group = groups.get(keys[index]);
+        if (group === undefined) {
+            group = [];
+            groups.set(keys[index], group);
+        }
+        group.push(items[index]);
+    }
+    for (const group of groups.values()) {
+        Object.freeze(group);
+    }
+    return groups;
+}
 """;
         foreach (string line in source.Split('\n'))
         {

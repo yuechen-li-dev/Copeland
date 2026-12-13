@@ -78,6 +78,69 @@ internal static string __cope_native_StringFromCode(int code)
     }
     return ((char)code).ToString();
 }
+
+// Stable order by precomputed keys: equal keys keep their original order. Strings compare
+// ordinally, the UTF-16 code unit order JavaScript uses. A count of -1 keeps every item.
+internal static T[] __cope_native_SortByKeys<T, K>(T[] items, K[] keys, bool descending, int count)
+{
+    var order = new int[items.Length];
+    for (int index = 0; index < order.Length; index++)
+    {
+        order[index] = index;
+    }
+    int direction = descending ? -1 : 1;
+    global::System.Array.Sort(order, (left, right) =>
+    {
+        int compared = __cope_native_CompareKeys(keys[left], keys[right]);
+        if (compared != 0)
+        {
+            return compared * direction;
+        }
+        return left.CompareTo(right);
+    });
+    int length = order.Length;
+    if (count >= 0 && count < length)
+    {
+        length = count;
+    }
+    var result = new T[length];
+    for (int index = 0; index < length; index++)
+    {
+        result[index] = items[order[index]];
+    }
+    return result;
+}
+
+internal static int __cope_native_CompareKeys<K>(K left, K right)
+{
+    if (left is string leftText && right is string rightText)
+    {
+        return global::System.Math.Sign(string.CompareOrdinal(leftText, rightText));
+    }
+    return global::System.Math.Sign(global::System.Collections.Generic.Comparer<K>.Default.Compare(left, right));
+}
+
+// Groups in order of each key's first appearance; each group keeps item order.
+internal static global::System.Collections.Generic.Dictionary<K, T[]> __cope_native_GroupByKeys<T, K>(T[] items, K[] keys)
+    where K : notnull
+{
+    var groups = new global::System.Collections.Generic.Dictionary<K, global::System.Collections.Generic.List<T>>();
+    for (int index = 0; index < items.Length; index++)
+    {
+        if (!groups.TryGetValue(keys[index], out var group))
+        {
+            group = new global::System.Collections.Generic.List<T>();
+            groups.Add(keys[index], group);
+        }
+        group.Add(items[index]);
+    }
+    var result = new global::System.Collections.Generic.Dictionary<K, T[]>();
+    foreach (var pair in groups)
+    {
+        result.Add(pair.Key, pair.Value.ToArray());
+    }
+    return result;
+}
 """;
         foreach (string line in source.Split('\n'))
         {

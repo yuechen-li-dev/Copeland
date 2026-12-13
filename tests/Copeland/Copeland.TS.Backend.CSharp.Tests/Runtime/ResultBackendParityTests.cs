@@ -164,6 +164,74 @@ public sealed class ResultBackendParityTests
     }
 
     [Fact]
+    public async Task Intent_builtins_compute_the_same_results_on_both_backends()
+    {
+        const string source = """
+            record Item { id: int; label: string; score: int; weight: float; }
+
+            function items(seed: int): Item[] {
+              return [
+                { id: 1, label: "b", score: 5 + seed, weight: 1.5 },
+                { id: 2, label: "a", score: 9, weight: 0.5 },
+                { id: 3, label: "c", score: 5 + seed, weight: 2.0 },
+                { id: 4, label: "a", score: 1, weight: 1.0 },
+              ];
+            }
+
+            function run(size: int, seed: int): string {
+              const all: Item[] = items(seed);
+              const threshold: int = 4 + size;
+              const above: int = Count(all, item => item.score > threshold);
+              const total: int = Sum(all, item => item.score);
+              const mass: float = Sum(all, item => item.weight);
+              const anyNine: boolean = Any(all, item => item.score == 9);
+              const allPositive: boolean = All(all, item => item.score > 0);
+              const firstA: int = match Find(all, item => item.label == "a") { None => -1, Some(found) => found.id, };
+              const lowest: int = match MinBy(all, item => item.score) { None => -1, Some(found) => found.id, };
+              const highest: int = match MaxBy(all, item => item.score) { None => -1, Some(found) => found.id, };
+              let byLabel: string = "";
+              for (const item of SortedBy(all, item => item.label)) { byLabel = `${byLabel}${item.id}`; }
+              let byScore: string = "";
+              for (const item of SortedByDescending(all, item => item.score)) { byScore = `${byScore}${item.id}`; }
+              let top: string = "";
+              for (const item of Top(all, 2, item => item.score)) { top = `${top}${item.id}`; }
+              const labels: Map<string, int> = Tally(all, item => item.label);
+              const groups: Map<string, Item[]> = GroupBy(all, item => item.label);
+              const index: Map<int, Item> = IndexBy(all, item => item.id);
+              let tally: string = "";
+              for (const key of labels.keys()) { tally = `${tally}${key}${labels.get(key) ?? 0}`; }
+              let grouped: string = "";
+              for (const key of groups.keys()) {
+                const members: Item[] = groups.get(key) ?? [];
+                grouped = `${grouped}${key}${members.length}`;
+              }
+              const third: string = match index.get(3) { None => "?", Some(found) => found.label, };
+              return `${above} ${total} ${mass} ${anyNine} ${allPositive} ${firstA} ${lowest} ${highest} ${byLabel} ${byScore} ${top} ${tally} ${grouped} ${third}`;
+            }
+
+            function main(): string { return `${run(0, 0)} | ${run(1, 1)}`; }
+            """;
+
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir(source);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        CSharpCompilation csharp = CSharpBackend.Emit(compilation.MirCompilation!.Program!);
+        Assert.Empty(csharp.Diagnostics);
+        RoslynCompileResult generated = RoslynCompileHelper.CompileGeneratedSource(csharp.SourceText);
+        Assert.True(generated.Success, string.Join(Environment.NewLine, generated.Diagnostics));
+        // Count, Sum (int and float), Any, All, Find, MinBy, MaxBy, stable SortedBy and
+        // SortedByDescending, Top, Tally and GroupBy in first-appearance order, IndexBy.
+        const string expected = "3 20 5 true true 2 4 2 2413 2134 21 b1a2c1 b1a2c1 c | 3 22 5 true true 2 4 2 2413 2134 21 b1a2c1 b1a2c1 c";
+        Assert.Equal(expected, Assert.IsType<string>(GeneratedModuleInvoker.Invoke(generated.Assembly!, "main")));
+        foreach (JavaScriptEmissionProfile profile in new[] { JavaScriptEmissionProfile.Diagnostic, JavaScriptEmissionProfile.Production })
+        {
+            JavaScriptCompilation javaScript = JavaScriptBackend.Emit(compilation.MirCompilation.Program!, new JavaScriptEmissionOptions { Profile = profile });
+            Assert.True(javaScript.Success, string.Join(Environment.NewLine, javaScript.Diagnostics));
+            ProcessResult node = await RunNodeAsync(javaScript.SourceText + "console.log(main());\n");
+            Assert.Equal(expected + "\n", node.StdOut);
+        }
+    }
+
+    [Fact]
     public async Task JavaScript_And_CSharp_Table_Vertical_Program_Returns_8_Repeatedly()
     {
         const string source = """

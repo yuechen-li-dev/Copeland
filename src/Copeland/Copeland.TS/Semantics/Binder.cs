@@ -8719,6 +8719,10 @@ public static partial class Binder
 
         private BoundExpression BindCall(CallExpressionSyntax c, TypeSymbol? contextualType)
         {
+            if (IsIntentBuiltinCall(c, out string intentName))
+            {
+                return BindIntentBuiltin(c, intentName);
+            }
             if (c.Target is MemberAccessExpressionSyntax { NameToken.Text: "summarize" } summary)
             {
                 BoundExpression? result = BindTableSummary(summary, c.Arguments, [], contextualType);

@@ -2713,6 +2713,11 @@ public static partial class CSharpBackend
             return EmitExpression(writer, integer, function, enumNames, ref tempIndex, diagnostics);
         }
         string operand = EmitExpression(writer, conversion.Operand, function, enumNames, ref tempIndex, diagnostics);
+        if (conversion.Operand is MirMatchExpression)
+        {
+            // A C# switch expression binds looser than member access: (x switch { ... }).ToString().
+            operand = "(" + operand + ")";
+        }
         return conversion.Kind switch
         {
             MirNumericConversionKind.StringFrom when conversion.Operand.Type is MirType { Identifier: "boolean" }

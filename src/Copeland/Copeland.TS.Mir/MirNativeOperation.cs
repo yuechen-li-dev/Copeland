@@ -54,6 +54,8 @@ public enum MirNativeOperation
     SetSize,
     SetValues,
     SetFreeze,
+    SortByKeys,
+    GroupByKeys,
 }
 
 public static class MirNativeOperations
@@ -225,6 +227,25 @@ public static class MirNativeOperations
         if (operation is >= MirNativeOperation.MapCreate and <= MirNativeOperation.SetFreeze)
         {
             return IsValidCollectionOperation(operation, call);
+        }
+        if (operation == MirNativeOperation.SortByKeys)
+        {
+            // items, keys (same length), descending, count (-1 for all).
+            return call.Arguments.Count == 4
+                && call.Arguments[0].Type is MirArrayType sortedItems
+                && call.Arguments[1].Type is MirArrayType { ElementType: MirNamedType { Identifier: "int" or "float" or "number" or "string" } }
+                && call.Arguments[2].Type.Identifier == "boolean"
+                && call.Arguments[3].Type.Identifier == "int"
+                && MirTypeFacts.AreEquivalent(call.Type, sortedItems);
+        }
+        if (operation == MirNativeOperation.GroupByKeys)
+        {
+            return call.Arguments.Count == 2
+                && call.Arguments[0].Type is MirArrayType groupedItems
+                && call.Arguments[1].Type is MirArrayType groupKeys && IsCollectionKeyType(groupKeys.ElementType)
+                && call.Type is MirMapType { IsMutable: false } groups
+                && MirTypeFacts.AreEquivalent(groups.KeyType, groupKeys.ElementType)
+                && MirTypeFacts.AreEquivalent(groups.ValueType, groupedItems);
         }
         var signature = Signature(operation);
         return MirTypeFacts.AreEquivalent(call.Type, signature.Result)
