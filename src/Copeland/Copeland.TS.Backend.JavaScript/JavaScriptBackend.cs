@@ -52,6 +52,7 @@ public static partial class JavaScriptBackend
     private static readonly AsyncLocal<Stack<EmittedExpression?>?> ContinueIncrements = new();
     private static readonly AsyncLocal<bool> ModuleFactoryEmission = new();
     private static readonly AsyncLocal<bool> UsesNativeStrings = new();
+    private static readonly AsyncLocal<bool> UsesCollectionScratch = new();
     private static readonly AsyncLocal<bool> UsesArrayRanges = new();
     private static readonly AsyncLocal<bool> UsesTensorMatMul = new();
     private static readonly AsyncLocal<bool> UsesTensorCsrMatVec = new();
@@ -195,6 +196,8 @@ public static partial class JavaScriptBackend
             || program.NpmImports.Any(import => import.IsFallible);
         bool previousNativeStrings = UsesNativeStrings.Value;
         UsesNativeStrings.Value = false;
+        bool previousCollectionScratch = UsesCollectionScratch.Value;
+        UsesCollectionScratch.Value = false;
         bool previousArrayRanges = UsesArrayRanges.Value;
         UsesArrayRanges.Value = false;
         bool previousTensorMatMul = UsesTensorMatMul.Value;
@@ -359,6 +362,8 @@ public static partial class JavaScriptBackend
                 """);
         }
         if (UsesNativeStrings.Value) NativeStringRuntime.Emit(writer);
+        // Map.get into a tagged Option reads the value once into this slot; no user code runs between.
+        if (UsesCollectionScratch.Value) writer.WriteLine("let __cope_collection_scratch;");
         if (UsesArrayRanges.Value) ArrayRangeRuntime.Emit(writer);
         if (UsesTensorMatMul.Value) TensorMatMulRuntime.Emit(writer);
         if (UsesTensorCsrMatVec.Value || UsesCsrDotTiling.Value)
@@ -403,6 +408,7 @@ public static partial class JavaScriptBackend
         {
             ModuleFactoryEmission.Value = previousModuleFactoryEmission;
             UsesNativeStrings.Value = previousNativeStrings;
+            UsesCollectionScratch.Value = previousCollectionScratch;
             UsesArrayRanges.Value = previousArrayRanges;
             UsesTensorMatMul.Value = previousTensorMatMul;
             UsesTensorCsrMatVec.Value = previousTensorCsrMatVec;
@@ -1492,6 +1498,13 @@ public static partial class JavaScriptBackend
             case MirMutableArrayType array:
                 ValidateValueType(array.ElementType, $"mutable array element type in {context}", catalog, diagnostics, allowVoid: false);
                 return;
+            case MirMapType map:
+                ValidateValueType(map.KeyType, $"map key type in {context}", catalog, diagnostics, allowVoid: false);
+                ValidateValueType(map.ValueType, $"map value type in {context}", catalog, diagnostics, allowVoid: false);
+                return;
+            case MirSetType set:
+                ValidateValueType(set.ElementType, $"set element type in {context}", catalog, diagnostics, allowVoid: false);
+                return;
             case MirIterableType iterable:
                 ValidateValueType(iterable.ElementType, $"iterable element type in {context}", catalog, diagnostics, allowVoid: false);
                 return;
@@ -2283,6 +2296,8 @@ public static partial class JavaScriptBackend
     {
         MirArrayType array => "array(" + MirTypeIdentity(array.ElementType) + ")",
         MirMutableArrayType { IsGrowable: true } list => "mutable-list(" + MirTypeIdentity(list.ElementType) + ")",
+        MirMapType map => (map.IsMutable ? "mutable-map(" : "map(") + MirTypeIdentity(map.KeyType) + "," + MirTypeIdentity(map.ValueType) + ")",
+        MirSetType set => (set.IsMutable ? "mutable-set(" : "set(") + MirTypeIdentity(set.ElementType) + ")",
         MirResultType result => "result(" + MirTypeIdentity(result.SuccessType) + "," + MirTypeIdentity(result.ErrorType) + ")",
         MirCallableType callable => CallableTypeIdentity(callable),
         MirRecordType record => "record:" + record.RecordTypeId.Value,
@@ -3077,6 +3092,8 @@ public static partial class JavaScriptBackend
             MirColumnType => $"({names.ColumnValidator}({expression}), true)",
             MirArrayType => $"Array.isArray({expression})",
             MirMutableArrayType => $"Array.isArray({expression})",
+            MirMapType => $"{expression} instanceof Map",
+            MirSetType => $"{expression} instanceof Set",
             MirType named when named is not MirArrayType and not MirResultType && catalog.TryGetEnum(named.Identifier, out EnumInfo recursiveEnum) && catalog.IsRecursive(recursiveEnum)
                 => RecursiveEnumBrandCondition(expression, recursiveEnum, names),
             MirType named when named is not MirArrayType and not MirResultType && catalog.TryGetEnum(named.Identifier, out EnumInfo enumInfo) => $"({names.Validator(enumInfo)}({expression}), true)",
@@ -5430,6 +5447,72 @@ public static partial class JavaScriptBackend
     private static bool IsExactIntegerFactor(MirExpression expression)
         => expression is MirLiteralExpression { Value: int and >= -4194304 and <= 4194304 };
 
+    // Maps and sets are JavaScript Map and Set: keys are int, string or boolean, which JavaScript
+    // compares by value, and iteration is in insertion order. freeze() copies, so a frozen collection
+    // never aliases the mutable storage it came from. Arrays read out of a collection are frozen.
+    private static string EmitCollectionOperation(MirCallExpression call, IReadOnlyList<string> arguments, GeneratedNames names)
+    {
+        switch (call.NativeOperation)
+        {
+            case MirNativeOperation.MapCreate:
+                return "new Map()";
+            case MirNativeOperation.SetCreate:
+                return "new Set()";
+            case MirNativeOperation.MapSet:
+                return $"void ({arguments[0]}).set({arguments[1]}, {arguments[2]})";
+            case MirNativeOperation.SetAdd:
+                return $"void ({arguments[0]}).add({arguments[1]})";
+            case MirNativeOperation.MapHas:
+            case MirNativeOperation.SetHas:
+                return $"({arguments[0]}).has({arguments[1]})";
+            case MirNativeOperation.MapSize:
+            case MirNativeOperation.SetSize:
+                return $"({arguments[0]}).size";
+            case MirNativeOperation.MapKeys:
+                return $"Object.freeze(Array.from(({arguments[0]}).keys()))";
+            case MirNativeOperation.MapValues:
+            case MirNativeOperation.SetValues:
+                return $"Object.freeze(Array.from(({arguments[0]}).values()))";
+            case MirNativeOperation.MapFreeze:
+                return $"new Map({arguments[0]})";
+            case MirNativeOperation.SetFreeze:
+                return $"new Set({arguments[0]})";
+            case MirNativeOperation.MapGet:
+                return EmitMapGet(call, arguments, names);
+            default:
+                throw new InvalidOperationException($"Unknown collection operation {call.NativeOperation}.");
+        }
+    }
+
+    private static string EmitMapGet(MirCallExpression call, IReadOnlyList<string> arguments, GeneratedNames names)
+    {
+        if (names.NicheOptionFor(call.Type) is not null)
+        {
+            // A stored value is never undefined or null, so a missing key maps straight to None (null).
+            return $"(({arguments[0]}).get({arguments[1]}) ?? null)";
+        }
+        EnumInfo option = names.Catalog!.GetEnum(call.Type.Identifier);
+        UsesCollectionScratch.Value = true;
+        string some = EnumConstructionText(option, "Some", ["__cope_collection_scratch"], names);
+        string none = EnumConstructionText(option, "None", [], names);
+        return $"((__cope_collection_scratch = ({arguments[0]}).get({arguments[1]})) === undefined ? {none} : {some})";
+    }
+
+    // The construction text for one enum case from already-evaluated payload values.
+    private static string EnumConstructionText(EnumInfo enumInfo, string caseName, IReadOnlyList<string> values, GeneratedNames names)
+    {
+        MirEnumCase enumCase = enumInfo.Definition.Cases.Single(candidate => candidate.Name == caseName);
+        if (ModuleFactoryEmission.Value)
+        {
+            return $"{GetEnumFactoryName(enumInfo.Definition.Name, caseName)}({string.Join(", ", values)})";
+        }
+        if (IsProduction(names))
+        {
+            return EmitProductionEnumConstruction(enumInfo, enumCase, names, values);
+        }
+        return $"{names.MakeValue}({names.TypeToken(enumInfo)}, {JavaScriptLiteralWriter.WriteString(caseName)}, [{string.Join(", ", values)}])";
+    }
+
     private static string? NativeCallName(MirCallExpression call)
     {
         if (call.NativeOperation is null) return null;
@@ -5458,6 +5541,10 @@ public static partial class JavaScriptBackend
 
     private static string EmitNativeOrDirectCall(MirCallExpression call, IReadOnlyList<string> arguments, GeneratedNames names)
     {
+        if (call.NativeOperation is >= MirNativeOperation.MapCreate and <= MirNativeOperation.SetFreeze)
+        {
+            return EmitCollectionOperation(call, arguments, names);
+        }
         if (call.NativeOperation == MirNativeOperation.ArrayRangeProvenIndex)
         {
             return $"({arguments[0]} + {arguments[1]})";
@@ -7782,6 +7869,8 @@ public static partial class JavaScriptBackend
                 MirColumnType column => "column(" + StableTypeIdentity(column.ElementType) + ")",
                 MirArrayType array => "array(" + StableTypeIdentity(array.ElementType) + ")",
                 MirMutableArrayType array => (array.IsGrowable ? "mutable-list(" : "mutable-array(") + StableTypeIdentity(array.ElementType) + ")",
+                MirMapType map => (map.IsMutable ? "mutable-map(" : "map(") + StableTypeIdentity(map.KeyType) + "," + StableTypeIdentity(map.ValueType) + ")",
+                MirSetType set => (set.IsMutable ? "mutable-set(" : "set(") + StableTypeIdentity(set.ElementType) + ")",
                 MirResultType nested => "result(" + StableTypeIdentity(nested.SuccessType) + "!" + StableTypeIdentity(nested.ErrorType) + ")",
                 _ => type.Identifier,
             };

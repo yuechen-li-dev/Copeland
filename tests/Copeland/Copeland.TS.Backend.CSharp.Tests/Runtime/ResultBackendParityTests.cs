@@ -36,6 +36,70 @@ public sealed class ResultBackendParityTests
     }
 
     [Fact]
+    public async Task Maps_and_sets_have_insertion_order_and_option_lookup_parity()
+    {
+        const string source = """
+            function tally(words: string[]): Map<string, int> {
+              const counts: MutableMap<string, int> = MutableMap<string, int>();
+              for (const word of words) {
+                counts.set(word, (counts.get(word) ?? 0) + 1);
+              }
+              return counts.freeze();
+            }
+
+            function distinct(values: int[]): Set<int> {
+              const seen: MutableSet<int> = MutableSet<int>();
+              for (const value of values) { seen.add(value); }
+              return seen.freeze();
+            }
+
+            function nested(): int {
+              const lookup: MutableMap<int, Option<int>> = MutableMap<int, Option<int>>();
+              lookup.set(1, None);
+              lookup.set(2, Some(5));
+              const a: int = match lookup.get(1) { None => -1, Some(inner) => match inner { None => 10, Some(v) => v, }, };
+              const b: int = match lookup.get(2) { None => -1, Some(inner) => match inner { None => 10, Some(v) => v, }, };
+              const c: int = match lookup.get(3) { None => -1, Some(inner) => match inner { None => 10, Some(v) => v, }, };
+              return a * 100 + b * 10 + c;
+            }
+
+            function run(size: int, seed: int): int {
+              const counts: Map<string, int> = tally(["b", "a", "b", "c", "b", "a"]);
+              let order: string = "";
+              for (const key of counts.keys()) { order = order + key; }
+              const unique: Set<int> = distinct([3, 1, 3, 2, 1]);
+              let sum: int = 0;
+              for (const value of unique.values()) { sum = sum * 10 + value; }
+              const hasB: boolean = counts.has("b");
+              let flag: int = 0;
+              if (hasB && !unique.has(7)) { flag = 1; }
+              return order.length * 1000000 + (counts.get("b") ?? 0) * 100000 + counts.size * 10000 + unique.size * 1000 + sum + flag + nested() * 0 + seed + size * 0;
+            }
+
+            function nestedRun(size: int, seed: int): int { return nested() + size + seed; }
+
+            function main(): string { return `${run(0, 0)} ${nestedRun(0, 0)}`; }
+            """;
+
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir(source);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        CSharpCompilation csharp = CSharpBackend.Emit(compilation.MirCompilation!.Program!);
+        Assert.Empty(csharp.Diagnostics);
+        RoslynCompileResult generated = RoslynCompileHelper.CompileGeneratedSource(csharp.SourceText);
+        Assert.True(generated.Success, string.Join(Environment.NewLine, generated.Diagnostics));
+        // Keys in insertion order "bac"; b counted 3 times; sizes 3 and 3; set values 3, 1, 2; nested lookups 10, 5, -1.
+        const string expected = "3333313 1049";
+        Assert.Equal(expected, Assert.IsType<string>(GeneratedModuleInvoker.Invoke(generated.Assembly!, "main")));
+        foreach (JavaScriptEmissionProfile profile in new[] { JavaScriptEmissionProfile.Diagnostic, JavaScriptEmissionProfile.Production })
+        {
+            JavaScriptCompilation javaScript = JavaScriptBackend.Emit(compilation.MirCompilation.Program!, new JavaScriptEmissionOptions { Profile = profile });
+            Assert.True(javaScript.Success, string.Join(Environment.NewLine, javaScript.Diagnostics));
+            ProcessResult node = await RunNodeAsync(javaScript.SourceText + "console.log(main());\n");
+            Assert.Equal(expected + "\n", node.StdOut);
+        }
+    }
+
+    [Fact]
     public async Task JavaScript_And_CSharp_Table_Vertical_Program_Returns_8_Repeatedly()
     {
         const string source = """

@@ -52,6 +52,29 @@ public sealed class MutableArrayTypeSymbol(TypeSymbol elementType, bool isGrowab
 }
 
 /// <summary>
+/// A keyed collection: MutableMap&lt;K, V&gt; is local construction storage and freeze()
+/// gives the read-only Map&lt;K, V&gt;. Keys are int, string or boolean, compared by value,
+/// and iteration follows insertion order on every backend.
+/// </summary>
+public sealed class MapTypeSymbol(TypeSymbol keyType, TypeSymbol valueType, bool isMutable) : TypeSymbol
+{
+    public TypeSymbol KeyType { get; } = keyType;
+    public TypeSymbol ValueType { get; } = valueType;
+    public bool IsMutable { get; } = isMutable;
+
+    public override string Name => $"{(IsMutable ? "MutableMap" : "Map")}<{KeyType.Name}, {ValueType.Name}>";
+}
+
+/// <summary>A set of int, string or boolean values; MutableSet&lt;T&gt;.freeze() gives Set&lt;T&gt;.</summary>
+public sealed class SetTypeSymbol(TypeSymbol elementType, bool isMutable) : TypeSymbol
+{
+    public TypeSymbol ElementType { get; } = elementType;
+    public bool IsMutable { get; } = isMutable;
+
+    public override string Name => $"{(IsMutable ? "MutableSet" : "Set")}<{ElementType.Name}>";
+}
+
+/// <summary>
 /// A contiguous ordered region of values. Span is a semantic, non-owning view;
 /// domains may choose different immutable compile-time representations.
 /// </summary>
@@ -427,6 +450,12 @@ public static class TypeFacts
             (MutableArrayTypeSymbol leftArray, MutableArrayTypeSymbol rightArray) =>
                 leftArray.IsGrowable == rightArray.IsGrowable && AreEquivalent(leftArray.ElementType, rightArray.ElementType),
             (SpanTypeSymbol leftSpan, SpanTypeSymbol rightSpan) => AreEquivalent(leftSpan.ElementType, rightSpan.ElementType),
+            (MapTypeSymbol leftMap, MapTypeSymbol rightMap) =>
+                leftMap.IsMutable == rightMap.IsMutable
+                && AreEquivalent(leftMap.KeyType, rightMap.KeyType)
+                && AreEquivalent(leftMap.ValueType, rightMap.ValueType),
+            (SetTypeSymbol leftSet, SetTypeSymbol rightSet) =>
+                leftSet.IsMutable == rightSet.IsMutable && AreEquivalent(leftSet.ElementType, rightSet.ElementType),
             (ResultTypeSymbol leftResult, ResultTypeSymbol rightResult) =>
                 AreEquivalent(leftResult.SuccessType, rightResult.SuccessType)
                 && AreEquivalent(leftResult.ErrorType, rightResult.ErrorType),

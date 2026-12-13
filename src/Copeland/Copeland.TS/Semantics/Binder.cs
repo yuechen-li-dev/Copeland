@@ -8815,6 +8815,10 @@ public static partial class Binder
                 {
                     return new BoundErrorExpression();
                 }
+                if (BindCollectionMethod(c, tableMember, tableReceiver) is { } collectionCall)
+                {
+                    return collectionCall;
+                }
                 if (tableReceiver.Type is MutableArrayTypeSymbol mutableArray && tableMember.NameToken.Text == "freeze")
                 {
                     if (c.Arguments.Count != 0)
@@ -9366,8 +9370,207 @@ public static partial class Binder
                 return;
             }
             _missingNativeMapReported = true;
-            ReportRepair("COPE-COLLECTION-0001", "Native MutableMap<K, V> is not yet supported. For CLR-only storage use 'using System.Collections.Generic;' and 'new Dictionary<K, V>()'; use ContainsKey before indexed reads. Cross-backend Option-valued lookup and insertion-order iteration remain unsupported.", anchor,
-                "using System.Collections.Generic; new Dictionary<K, V>()", "unsupported-capability");
+            ReportRepair("COPE-COLLECTION-0001", "Construct a map with MutableMap<K, V>() and freeze() it into a read-only Map<K, V>; 'new' is not a Copeland construction form.", anchor,
+                "MutableMap<K, V>()", "construction-form");
+        }
+
+        private TypeSymbol BindCollectionType(GenericTypeSyntax syntax)
+        {
+            string name = syntax.Identifier.Text;
+            bool isMap = name is "Map" or "MutableMap";
+            int expected = isMap ? 2 : 1;
+            if (syntax.TypeArguments.Count != expected)
+            {
+                Report("COPE-COLLECTION-0002", isMap ? $"{name} expects a key type and a value type." : $"{name} expects one element type.", syntax.Identifier);
+                return PrimitiveTypeSymbol.Error;
+            }
+            TypeSymbol key = BindType(syntax.TypeArguments[0], syntax.Identifier, "COPE-COLLECTION-0002", "collection key");
+            if (key == PrimitiveTypeSymbol.Error || !IsCollectionKey(key, syntax.Identifier))
+            {
+                return PrimitiveTypeSymbol.Error;
+            }
+            bool isMutable = name.StartsWith("Mutable", StringComparison.Ordinal);
+            if (!isMap)
+            {
+                return new SetTypeSymbol(key, isMutable);
+            }
+            TypeSymbol value = BindType(syntax.TypeArguments[1], syntax.Identifier, "COPE-COLLECTION-0002", "map value");
+            if (value == PrimitiveTypeSymbol.Error)
+            {
+                return PrimitiveTypeSymbol.Error;
+            }
+            ValidateRuntimeValueType(value, syntax.Identifier, "Map value");
+            return new MapTypeSymbol(key, value, isMutable);
+        }
+
+        // Keys and set elements compare by value on every backend: int, string or boolean.
+        private bool IsCollectionKey(TypeSymbol type, SyntaxToken anchor)
+        {
+            if (TypeFacts.IsInt(type) || type == PrimitiveTypeSymbol.String || type == PrimitiveTypeSymbol.Boolean)
+            {
+                return true;
+            }
+            Report("COPE-COLLECTION-0003", $"'{type.Name}' cannot be a map key or set element; use int, string or boolean, which compare by value on every backend.", anchor);
+            return false;
+        }
+
+        private BoundExpression? BindCollectionConstruction(GenericCallExpressionSyntax call)
+        {
+            if (call.Target is not NameExpressionSyntax { IdentifierToken.Text: "MutableMap" or "MutableSet" } name)
+            {
+                return null;
+            }
+            bool isMap = name.IdentifierToken.Text == "MutableMap";
+            if (call.TypeArguments.Count != (isMap ? 2 : 1) || call.Arguments.Count != 0)
+            {
+                Report("COPE-COLLECTION-0002", isMap ? "MutableMap<K, V>() expects a key type, a value type and no arguments." : "MutableSet<T>() expects one element type and no arguments.", name.IdentifierToken);
+                return new BoundErrorExpression();
+            }
+            TypeSymbol key = BindType(call.TypeArguments[0], call.LessToken, "COPE-COLLECTION-0002", "collection key");
+            if (key == PrimitiveTypeSymbol.Error || !IsCollectionKey(key, name.IdentifierToken))
+            {
+                return new BoundErrorExpression();
+            }
+            TypeSymbol created;
+            if (isMap)
+            {
+                TypeSymbol value = BindType(call.TypeArguments[1], call.LessToken, "COPE-COLLECTION-0002", "map value");
+                if (value == PrimitiveTypeSymbol.Error)
+                {
+                    return new BoundErrorExpression();
+                }
+                ValidateRuntimeValueType(value, name.IdentifierToken, "Map value");
+                created = new MapTypeSymbol(key, value, isMutable: true);
+            }
+            else
+            {
+                created = new SetTypeSymbol(key, isMutable: true);
+            }
+            var create = new FunctionSymbol(name.IdentifierToken.Text, [], created)
+            {
+                NativeOperation = isMap ? Copeland.TS.Mir.MirNativeOperation.MapCreate : Copeland.TS.Mir.MirNativeOperation.SetCreate,
+            };
+            return new BoundCallExpression(create, []);
+        }
+
+        private BoundExpression CollectionCall(string name, Copeland.TS.Mir.MirNativeOperation operation, TypeSymbol result, params (BoundExpression Value, TypeSymbol Type)[] arguments)
+        {
+            var parameters = arguments.Select((argument, index) => new ParameterSymbol("argument" + index, argument.Type)).ToArray();
+            var function = new FunctionSymbol(name, parameters, result) { NativeOperation = operation };
+            return new BoundCallExpression(function, arguments.Select(argument => argument.Value).ToArray());
+        }
+
+        private BoundExpression? BindCollectionMethod(CallExpressionSyntax call, MemberAccessExpressionSyntax member, BoundExpression receiver)
+        {
+            string method = member.NameToken.Text;
+            if (receiver.Type is MapTypeSymbol map)
+            {
+                (string Name, int Arity, bool Mutating)? shape = method switch
+                {
+                    "set" => ("set", 2, true),
+                    "get" => ("get", 1, false),
+                    "has" => ("has", 1, false),
+                    "keys" => ("keys", 0, false),
+                    "values" => ("values", 0, false),
+                    "freeze" => ("freeze", 0, true),
+                    _ => null,
+                };
+                if (shape is null)
+                {
+                    Report("COPE-COLLECTION-0004", $"{map.Name} supports set, get, has, keys, values, freeze and size; '{method}' is not available.", member.NameToken);
+                    return new BoundErrorExpression();
+                }
+                if (!CheckCollectionCall(call, member, shape.Value.Arity, shape.Value.Mutating, map.IsMutable, map.Name))
+                {
+                    return new BoundErrorExpression();
+                }
+                BoundExpression? key = shape.Value.Arity > 0 ? BindCollectionArgument(call.Arguments[0], map.KeyType) : null;
+                if (shape.Value.Arity > 0 && key is null)
+                {
+                    return new BoundErrorExpression();
+                }
+                switch (method)
+                {
+                    case "set":
+                        BoundExpression? value = BindCollectionArgument(call.Arguments[1], map.ValueType);
+                        return value is null
+                            ? new BoundErrorExpression()
+                            : CollectionCall("MutableMap.set", Copeland.TS.Mir.MirNativeOperation.MapSet, PrimitiveTypeSymbol.Void, (receiver, map), (key!, map.KeyType), (value, map.ValueType));
+                    case "get":
+                        return CollectionCall("Map.get", Copeland.TS.Mir.MirNativeOperation.MapGet, GetOrCreateOptionType(map.ValueType), (receiver, map), (key!, map.KeyType));
+                    case "has":
+                        return CollectionCall("Map.has", Copeland.TS.Mir.MirNativeOperation.MapHas, PrimitiveTypeSymbol.Boolean, (receiver, map), (key!, map.KeyType));
+                    case "keys":
+                        return CollectionCall("Map.keys", Copeland.TS.Mir.MirNativeOperation.MapKeys, new ArrayTypeSymbol(map.KeyType), (receiver, map));
+                    case "values":
+                        return CollectionCall("Map.values", Copeland.TS.Mir.MirNativeOperation.MapValues, new ArrayTypeSymbol(map.ValueType), (receiver, map));
+                    default:
+                        return CollectionCall("MutableMap.freeze", Copeland.TS.Mir.MirNativeOperation.MapFreeze, new MapTypeSymbol(map.KeyType, map.ValueType, isMutable: false), (receiver, map));
+                }
+            }
+            if (receiver.Type is SetTypeSymbol set)
+            {
+                (string Name, int Arity, bool Mutating)? shape = method switch
+                {
+                    "add" => ("add", 1, true),
+                    "has" => ("has", 1, false),
+                    "values" => ("values", 0, false),
+                    "freeze" => ("freeze", 0, true),
+                    _ => null,
+                };
+                if (shape is null)
+                {
+                    Report("COPE-COLLECTION-0004", $"{set.Name} supports add, has, values, freeze and size; '{method}' is not available.", member.NameToken);
+                    return new BoundErrorExpression();
+                }
+                if (!CheckCollectionCall(call, member, shape.Value.Arity, shape.Value.Mutating, set.IsMutable, set.Name))
+                {
+                    return new BoundErrorExpression();
+                }
+                BoundExpression? element = shape.Value.Arity > 0 ? BindCollectionArgument(call.Arguments[0], set.ElementType) : null;
+                if (shape.Value.Arity > 0 && element is null)
+                {
+                    return new BoundErrorExpression();
+                }
+                return method switch
+                {
+                    "add" => CollectionCall("MutableSet.add", Copeland.TS.Mir.MirNativeOperation.SetAdd, PrimitiveTypeSymbol.Void, (receiver, set), (element!, set.ElementType)),
+                    "has" => CollectionCall("Set.has", Copeland.TS.Mir.MirNativeOperation.SetHas, PrimitiveTypeSymbol.Boolean, (receiver, set), (element!, set.ElementType)),
+                    "values" => CollectionCall("Set.values", Copeland.TS.Mir.MirNativeOperation.SetValues, new ArrayTypeSymbol(set.ElementType), (receiver, set)),
+                    _ => CollectionCall("MutableSet.freeze", Copeland.TS.Mir.MirNativeOperation.SetFreeze, new SetTypeSymbol(set.ElementType, isMutable: false), (receiver, set)),
+                };
+            }
+            return null;
+        }
+
+        private bool CheckCollectionCall(CallExpressionSyntax call, MemberAccessExpressionSyntax member, int arity, bool mutating, bool isMutable, string typeName)
+        {
+            if (mutating && !isMutable)
+            {
+                Report("COPE-COLLECTION-0005", $"{typeName} is read-only; '{member.NameToken.Text}' needs the Mutable form it was frozen from.", member.NameToken);
+                return false;
+            }
+            if (call.Arguments.Count != arity)
+            {
+                Report("COPE-COLLECTION-0004", $"{typeName}.{member.NameToken.Text} expects {arity} argument{(arity == 1 ? "" : "s")}.", call.OpenParenToken);
+                return false;
+            }
+            return true;
+        }
+
+        private BoundExpression? BindCollectionArgument(ExpressionSyntax syntax, TypeSymbol expected)
+        {
+            BoundExpression value = BindExpression(syntax, expected);
+            if (value.Type == PrimitiveTypeSymbol.Error)
+            {
+                return null;
+            }
+            if (!IsAssignable(expected, value.Type))
+            {
+                ReportTypeMismatch("COPE-TYPE-0005", expected, value.Type, InferenceAnchor(syntax));
+                return null;
+            }
+            return value;
         }
 
         private BoundExpression BindNew(NewExpressionSyntax expression)
@@ -10909,6 +11112,10 @@ public static partial class Binder
                     closed.GetConstructors().Where(_clrResolver.IsMemberVisible), null, closed.FullName ?? closed.Name);
             }
 
+            if (BindCollectionConstruction(call) is { } collection)
+            {
+                return collection;
+            }
             if (call.Target is NameExpressionSyntax { IdentifierToken.Text: "MutableList" } listName)
             {
                 if (call.TypeArguments.Count != 1 || call.Arguments.Count != 0)
@@ -11384,6 +11591,8 @@ public static partial class Binder
                 RecordTypeSymbol record => record.GenericArguments.Any(IsOpenOrIllegalTypeArgument),
                 ArrayTypeSymbol array => IsOpenOrIllegalTypeArgument(array.ElementType),
                 MutableArrayTypeSymbol array => IsOpenOrIllegalTypeArgument(array.ElementType),
+                MapTypeSymbol map => IsOpenOrIllegalTypeArgument(map.KeyType) || IsOpenOrIllegalTypeArgument(map.ValueType),
+                SetTypeSymbol set => IsOpenOrIllegalTypeArgument(set.ElementType),
                 SpanTypeSymbol span => IsOpenOrIllegalTypeArgument(span.ElementType),
                 ResultTypeSymbol result => IsOpenOrIllegalTypeArgument(result.SuccessType) || IsOpenOrIllegalTypeArgument(result.ErrorType),
                 _ => false
@@ -11539,6 +11748,8 @@ public static partial class Binder
                 ColumnTypeSymbol column => "column(" + ClosedTypeIdentity(column.ElementType, depthRemaining - 1) + ")",
                 ArrayTypeSymbol array => "array(" + ClosedTypeIdentity(array.ElementType, depthRemaining - 1) + ")",
                 MutableArrayTypeSymbol array => (array.IsGrowable ? "mutable-list(" : "mutable-array(") + ClosedTypeIdentity(array.ElementType, depthRemaining - 1) + ")",
+                MapTypeSymbol map => (map.IsMutable ? "mutable-map(" : "map(") + ClosedTypeIdentity(map.KeyType, depthRemaining - 1) + "," + ClosedTypeIdentity(map.ValueType, depthRemaining - 1) + ")",
+                SetTypeSymbol set => (set.IsMutable ? "mutable-set(" : "set(") + ClosedTypeIdentity(set.ElementType, depthRemaining - 1) + ")",
                 SpanTypeSymbol span => "span(" + ClosedTypeIdentity(span.ElementType, depthRemaining - 1) + ")",
                 ResultTypeSymbol result => "result(" + ClosedTypeIdentity(result.SuccessType, depthRemaining - 1) + "," + ClosedTypeIdentity(result.ErrorType, depthRemaining - 1) + ")",
                 CallableTypeSymbol callable => "callable(" + string.Join(",", callable.Parameters.Select(parameter => ClosedTypeIdentity(parameter.Type, depthRemaining - 1))) + ")->" + ClosedTypeIdentity(callable.ReturnType, depthRemaining - 1),
@@ -11800,6 +12011,8 @@ public static partial class Binder
                 RecordTypeSymbol { GenericDefinition: not null } record => CloseHostRecord(record.GenericDefinition, record.GenericArguments.Select(argument => SubstituteType(argument, substitutions)).ToArray()),
                 ArrayTypeSymbol array => new ArrayTypeSymbol(SubstituteType(array.ElementType, substitutions)),
                 MutableArrayTypeSymbol array => new MutableArrayTypeSymbol(SubstituteType(array.ElementType, substitutions), array.IsGrowable),
+                MapTypeSymbol map => new MapTypeSymbol(SubstituteType(map.KeyType, substitutions), SubstituteType(map.ValueType, substitutions), map.IsMutable),
+                SetTypeSymbol set => new SetTypeSymbol(SubstituteType(set.ElementType, substitutions), set.IsMutable),
                 SpanTypeSymbol span => new SpanTypeSymbol(SubstituteType(span.ElementType, substitutions)),
                 IterableTypeSymbol iterable => new IterableTypeSymbol(SubstituteType(iterable.ElementType, substitutions)),
                 ResultTypeSymbol result => new ResultTypeSymbol(SubstituteType(result.SuccessType, substitutions), SubstituteType(result.ErrorType, substitutions)),
@@ -13092,6 +13305,13 @@ public static partial class Binder
                     case MutableArrayTypeSymbol array:
                         pending.Push(array.ElementType);
                         break;
+                    case MapTypeSymbol map:
+                        pending.Push(map.KeyType);
+                        pending.Push(map.ValueType);
+                        break;
+                    case SetTypeSymbol set:
+                        pending.Push(set.ElementType);
+                        break;
                     case SpanTypeSymbol span:
                         pending.Push(span.ElementType);
                         break;
@@ -13455,6 +13675,17 @@ public static partial class Binder
 
                 Report("COPE-SPAN-0002", $"Span values support only the 'length' property; '{m.NameToken.Text}' is not available.", m.NameToken);
                 return new BoundErrorExpression();
+            }
+            if (receiver.Type is MapTypeSymbol or SetTypeSymbol)
+            {
+                if (m.NameToken.Text != "size")
+                {
+                    Report("COPE-COLLECTION-0004", $"{receiver.Type.Name} has one property, 'size'; '{m.NameToken.Text}' is not available.", m.NameToken);
+                    return new BoundErrorExpression();
+                }
+                return receiver.Type is MapTypeSymbol sized
+                    ? CollectionCall("Map.size", Copeland.TS.Mir.MirNativeOperation.MapSize, PrimitiveTypeSymbol.Int, (receiver, sized))
+                    : CollectionCall("Set.size", Copeland.TS.Mir.MirNativeOperation.SetSize, PrimitiveTypeSymbol.Int, (receiver, receiver.Type));
             }
             if (receiver.Type is MutableArrayTypeSymbol mutableArray)
             {
@@ -14010,10 +14241,9 @@ public static partial class Binder
         {
             TypeSymbol? authored = BindAuthoredGenericType(syntax);
             if (authored is not null) return authored;
-            if (syntax.Identifier.Text is "Map" or "MutableMap")
+            if (syntax.Identifier.Text is "Map" or "MutableMap" or "Set" or "MutableSet")
             {
-                ReportMissingNativeMap(syntax.Identifier);
-                return PrimitiveTypeSymbol.Error;
+                return BindCollectionType(syntax);
             }
 
             if (!IsImportedGenericClrName(syntax.Identifier.Text)) return BindStructuralProjection(syntax, anchor, missingId, missingPrefix);
