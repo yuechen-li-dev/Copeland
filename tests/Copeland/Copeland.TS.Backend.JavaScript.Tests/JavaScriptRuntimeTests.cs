@@ -3115,6 +3115,76 @@ public sealed class JavaScriptRuntimeTests
     }
 
     [Fact]
+    public async Task Production_options_use_null_and_the_bare_value_except_when_nested()
+    {
+        const string source = """
+            record Item { id: int; label: string; }
+            enum Shape { Dot, Circle(radius: int), }
+
+            function find(items: Item[], id: int): Option<Item> {
+              for (const item of items) {
+                if (item.id == id) { return Some(item); }
+              }
+              return None;
+            }
+
+            function maybeInt(value: int): Option<int> {
+              if (value % 2 == 0) { return Some(value); }
+              return None;
+            }
+
+            function nested(value: int): Option<Option<int>> {
+              if (value == 0) { return None; }
+              if (value == 1) { return Some(None); }
+              return Some(Some(value));
+            }
+
+            function depth(value: Option<Option<int>>): int {
+              return match value { None => 0, Some(inner) => match inner { None => 1, Some(v) => 10 + v, }, };
+            }
+
+            function shape(value: Option<Shape>): int {
+              return match value { None => -1, Some(s) => match s { Dot => 0, Circle(r) => r, }, };
+            }
+
+            function run(size: int, seed: int): int {
+              const items: Item[] = [{ id: 1, label: "a" }, { id: 2, label: "bb" }];
+              const found: Option<Item> = find(items, size % 3);
+              const label: string = found?.label ?? "none";
+              const flag: boolean = false;
+              const asBool: Option<boolean> = Some(flag);
+              let total: int = label.length + (maybeInt(size) ?? 100) + depth(nested(size % 3)) + shape(Some(Shape.Circle(7))) + shape(None);
+              total = total + match asBool { None => 1000, Some(b) => 2000, };
+              return total + seed;
+            }
+
+            function main(): string {
+              return `${run(0, 0)} ${run(1, 0)} ${run(2, 0)} ${run(3, 0)} ${run(4, 0)} ${run(5, 0)}`;
+            }
+            """;
+
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir(source);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation production = JavaScriptBackend.Emit(
+            compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
+        JavaScriptCompilation diagnostic = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!);
+        Assert.True(production.Success, string.Join(Environment.NewLine, production.Diagnostics));
+
+        // Option<Item>, Option<int>, Option<boolean> and Option<Shape> need no wrapper; the outer
+        // Option of Option<Option<int>> keeps its tag so Some(None) stays distinct from None.
+        string script = """
+            console.log(main());
+            console.log(find([], 1), maybeInt(4), maybeInt(3), JSON.stringify(nested(1).$tag), nested(1).$p0, nested(0).$tag);
+            """;
+        ProcessResult productionResult = await RunNodeAsync(production.SourceText + "\n" + script);
+        Assert.Equal("2010 2108 2022 2110 2012 2120\nnull 4 null \"Some\" null None\n", productionResult.StdOut);
+        Assert.Equal(string.Empty, productionResult.StdErr);
+        ProcessResult diagnosticResult = await RunNodeAsync(diagnostic.SourceText + "\nconsole.log(main());\n");
+        Assert.Equal("2010 2108 2022 2110 2012 2120\n", diagnosticResult.StdOut);
+    }
+
+    [Fact]
     public async Task Match_in_expression_position_keeps_order_laziness_and_loop_reevaluation()
     {
         const string source = """

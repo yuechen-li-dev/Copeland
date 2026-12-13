@@ -212,6 +212,7 @@ public static partial class JavaScriptBackend
         try
         {
         GeneratedNames names = GeneratedNames.Create(program, catalog, results, usesUnwrap, usesTryExcept, effectiveOptions);
+        names.Catalog = catalog;
         if (effectiveOptions.UseNugetWorker)
         {
             names.NugetCalls = [];
@@ -1745,7 +1746,7 @@ public static partial class JavaScriptBackend
                     ? $"Symbol({JavaScriptLiteralWriter.WriteString(names.SymbolDescription(names.TypeToken(enumInfo), enumInfo.Definition.Name))})"
                     : registration + ".type";
                 writer.WriteLine($"const {names.TypeToken(enumInfo)} = {token};");
-                foreach (MirEnumCase enumCase in enumInfo.Definition.Cases.Where(candidate => candidate.PayloadFields.Count == 0))
+                foreach (MirEnumCase enumCase in enumInfo.Definition.Cases.Where(candidate => candidate.PayloadFields.Count == 0 && !enumInfo.IsNicheOption))
                 {
                     writer.WriteLine($"const {ProductionEnumSingletonName(names, enumInfo, enumCase)} = Object.freeze({{ $type: {names.TypeToken(enumInfo)}, $tag: {JavaScriptLiteralWriter.WriteString(enumCase.Name)} }});");
                 }
@@ -2872,6 +2873,23 @@ public static partial class JavaScriptBackend
         writer.Indent();
         if (IsProduction(names))
         {
+            if (enumInfo.IsNicheOption)
+            {
+                MirType payloadType = enumInfo.Definition.Cases.Single(candidate => candidate.PayloadFields.Count == 1).PayloadFields[0].Type;
+                writer.WriteLine("if (value === null) {");
+                writer.Indent();
+                writer.WriteLine("return;");
+                writer.Unindent();
+                writer.WriteLine("}");
+                writer.WriteLine($"if (!({PayloadTypeCondition("value", payloadType, catalog, results, names)})) {{");
+                writer.Indent();
+                writer.WriteLine($"{names.Panic}();");
+                writer.Unindent();
+                writer.WriteLine("}");
+                writer.Unindent();
+                writer.WriteLine("}");
+                return;
+            }
             writer.WriteLine($"if (typeof value !== \"object\" || value === null || value.$type !== {names.TypeToken(enumInfo)} || typeof value.$tag !== \"string\") {{");
             writer.Indent();
             writer.WriteLine($"{names.Panic}();");
@@ -3980,17 +3998,15 @@ public static partial class JavaScriptBackend
         {
             writer.WriteLine($"{names.Validator(enumInfo)}({scrutineeTemporary});");
         }
-        writer.WriteLine($"switch ({scrutineeTemporary}.$tag) {{");
+        writer.WriteLine($"switch ({EnumDiscriminant(enumInfo, scrutineeTemporary, names)}) {{");
         writer.Indent();
         foreach (MirMatchArm arm in match.Arms)
         {
-            writer.WriteLine($"case {JavaScriptLiteralWriter.WriteString(arm.CaseName)}: {{");
+            writer.WriteLine($"case {EnumCaseLabel(enumInfo, arm.CaseName, names)}: {{");
             writer.Indent();
             for (int index = 0; index < arm.PayloadBindings.Count; index += 1)
             {
-                string payload = IsProduction(names)
-                    ? $"{scrutineeTemporary}.{ProductionEnumPayloadName(index)}"
-                    : $"{scrutineeTemporary}.$payload[{index}]";
+                string payload = EnumPayloadAccess(enumInfo, scrutineeTemporary, index, names);
                 writer.WriteLine($"const {JavaScriptIdentifierEncoder.Encode(arm.PayloadBindings[index].Name)} = {payload};");
             }
             if (arm.Expression is MirMatchExpression nested)
@@ -4951,11 +4967,11 @@ public static partial class JavaScriptBackend
             writer.WriteLine($"function {tsonNames.EnumWriter(planIndex, enumIndexes[@enum.Name])}(writer, value, indentation) {{");
             writer.Indent();
             writer.WriteLine($"{names.Validator(carrier)}(value);");
-            writer.WriteLine("switch (value.$tag) {");
+            writer.WriteLine($"switch ({EnumDiscriminant(carrier, "value", names)}) {{");
             writer.Indent();
             foreach (MirTsonEnumCasePlan @case in @enum.Cases)
             {
-                writer.WriteLine($"case {JavaScriptLiteralWriter.WriteString(@case.Name)}:");
+                writer.WriteLine($"case {EnumCaseLabel(carrier, @case.Name, names)}:");
                 writer.Indent();
                 if (@case.Payloads.Count == 0)
                 {
@@ -4968,7 +4984,7 @@ public static partial class JavaScriptBackend
                     {
                         MirTsonEnumPayloadPlan payload = @case.Payloads[index];
                         writer.WriteLine("if (!writer.indent(indentation + 1)) return false;");
-                        string value = IsProduction(names) ? $"value.{ProductionEnumPayloadName(index)}" : $"value.$payload[{index}]";
+                        string value = EnumPayloadAccess(carrier, "value", index, names);
                         writer.WriteLine($"if (!{JavaScriptTsonValueWriter(planIndex, payload.ValuePlan, recordIndexes, enumIndexes, arrayPlans, tsonNames)}(writer, {value}, indentation + 1)) return false;");
                         writer.WriteLine(index + 1 < @case.Payloads.Count
                             ? "if (!writer.static(\",\\n\")) return false;"
@@ -5426,6 +5442,11 @@ public static partial class JavaScriptBackend
         }
         if (call.NativeOperation == MirNativeOperation.MatchCase)
         {
+            if (names.NicheOptionFor(call.Arguments[0].Type) is EnumInfo nicheCase
+                && call.Arguments[1] is MirLiteralExpression { Value: string caseName })
+            {
+                return $"({EnumDiscriminant(nicheCase, arguments[0], names)} === {EnumCaseLabel(nicheCase, caseName, names)})";
+            }
             return $"({arguments[0]}.$tag === {arguments[1]})";
         }
         if (call.NativeOperation == MirNativeOperation.MatchPayload)
@@ -5433,6 +5454,10 @@ public static partial class JavaScriptBackend
             if (call.Arguments[0].Type is MirResultType || !IsProduction(names))
             {
                 return $"{arguments[0]}.$payload[{arguments[3]}]";
+            }
+            if (names.NicheOptionFor(call.Arguments[0].Type) is not null)
+            {
+                return arguments[0];
             }
             int index = (int)((MirLiteralExpression)call.Arguments[3]).Value!;
             return $"{arguments[0]}.{ProductionEnumPayloadName(index)}";
@@ -6094,12 +6119,78 @@ public static partial class JavaScriptBackend
         return new EmittedExpression(prelude, buildValue(values));
     }
 
+    // Production represents Option<T> as null for None and the bare value for Some(value) whenever no T
+    // value can be null itself. Only a nested Option payload (Option<Option<T>>) or void is excluded.
+    internal static bool IsNicheOptionDefinition(MirEnum definition, Func<string, MirEnum?> lookupEnum)
+    {
+        if (!definition.IsOption || definition.Cases.Count != 2)
+        {
+            return false;
+        }
+        MirEnumCase? empty = definition.Cases.SingleOrDefault(candidate => candidate.PayloadFields.Count == 0);
+        MirEnumCase? present = definition.Cases.SingleOrDefault(candidate => candidate.PayloadFields.Count == 1);
+        if (empty is null || present is null)
+        {
+            return false;
+        }
+        MirType payload = present.PayloadFields[0].Type;
+        if (payload.Identifier == "void")
+        {
+            return false;
+        }
+        MirEnum? nested = lookupEnum(payload.Identifier);
+        return nested is null || !nested.IsOption;
+    }
+
+    private static bool UsesNicheOption(EnumInfo enumInfo, GeneratedNames names)
+        => IsProduction(names) && enumInfo.IsNicheOption;
+
+    // The value a switch dispatches on for a value of this enum.
+    private static string EnumDiscriminant(EnumInfo enumInfo, string value, GeneratedNames names)
+        => UsesNicheOption(enumInfo, names) ? $"({value} === null)" : $"{value}.$tag";
+
+    // The case label that matches EnumDiscriminant for one case.
+    private static string EnumCaseLabel(EnumInfo enumInfo, string caseName, GeneratedNames names)
+    {
+        if (!UsesNicheOption(enumInfo, names))
+        {
+            return JavaScriptLiteralWriter.WriteString(caseName);
+        }
+        MirEnumCase enumCase = enumInfo.Definition.Cases.Single(candidate => candidate.Name == caseName);
+        return enumCase.PayloadFields.Count == 0 ? "true" : "false";
+    }
+
+    private static string EnumPayloadAccess(EnumInfo enumInfo, string value, int index, GeneratedNames names)
+    {
+        if (UsesNicheOption(enumInfo, names))
+        {
+            return value;
+        }
+        return IsProduction(names) ? $"{value}.{ProductionEnumPayloadName(index)}" : $"{value}.$payload[{index}]";
+    }
+
+    // The case name as a string, for code that records which case a value is.
+    private static string EnumTagName(EnumInfo enumInfo, string value, GeneratedNames names)
+    {
+        if (!UsesNicheOption(enumInfo, names))
+        {
+            return $"{value}.$tag";
+        }
+        string empty = enumInfo.Definition.Cases.Single(candidate => candidate.PayloadFields.Count == 0).Name;
+        string present = enumInfo.Definition.Cases.Single(candidate => candidate.PayloadFields.Count == 1).Name;
+        return $"({value} === null ? {JavaScriptLiteralWriter.WriteString(empty)} : {JavaScriptLiteralWriter.WriteString(present)})";
+    }
+
     private static string EmitProductionEnumConstruction(
         EnumInfo enumInfo,
         MirEnumCase enumCase,
         GeneratedNames names,
         IReadOnlyList<string> payloads)
     {
+        if (enumInfo.IsNicheOption)
+        {
+            return enumCase.PayloadFields.Count == 0 ? "null" : payloads[0];
+        }
         if (enumCase.PayloadFields.Count == 0)
         {
             return ProductionEnumSingletonName(names, enumInfo, enumCase);
@@ -6341,17 +6432,15 @@ public static partial class JavaScriptBackend
             prelude.Add(new EmittedLine($"{names.Validator(enumInfo)}({scrutineeTemporary});", 0));
         }
         prelude.Add(new EmittedLine($"let {valueTemporary};", 0));
-        prelude.Add(new EmittedLine($"switch ({scrutineeTemporary}.$tag) {{", 0));
+        prelude.Add(new EmittedLine($"switch ({EnumDiscriminant(enumInfo, scrutineeTemporary, names)}) {{", 0));
         foreach (MirMatchArm arm in match.Arms)
         {
             EmittedExpression armExpression = EmitExpression(arm.Expression, function, catalog, results, names, flowEnabled);
-            prelude.Add(new EmittedLine($"case {JavaScriptLiteralWriter.WriteString(arm.CaseName)}:", 1));
+            prelude.Add(new EmittedLine($"case {EnumCaseLabel(enumInfo, arm.CaseName, names)}:", 1));
             prelude.Add(new EmittedLine("{", 1));
             for (int index = 0; index < arm.PayloadBindings.Count; index += 1)
             {
-                string payload = IsProduction(names)
-                    ? $"{scrutineeTemporary}.{ProductionEnumPayloadName(index)}"
-                    : $"{scrutineeTemporary}.$payload[{index}]";
+                string payload = EnumPayloadAccess(enumInfo, scrutineeTemporary, index, names);
                 prelude.Add(new EmittedLine($"const {JavaScriptIdentifierEncoder.Encode(arm.PayloadBindings[index].Name)} = {payload};", 2));
             }
             prelude.AddRange(armExpression.Prelude.Select(line => line.OffsetBy(2)));
@@ -6603,6 +6692,10 @@ public static partial class JavaScriptBackend
             }
 
             Enums = values;
+            foreach (EnumInfo info in values)
+            {
+                info.IsNicheOption = IsNicheOptionDefinition(info.Definition, name => byName.TryGetValue(name, out EnumInfo? found) ? found.Definition : null);
+            }
             Records = records;
             foreach (MirRecordDefinition record in records)
             {
@@ -6744,6 +6837,9 @@ public static partial class JavaScriptBackend
         public MirEnum Definition { get; }
 
         public int Index { get; }
+
+        // Set by the catalog: production represents this Option without a wrapper.
+        public bool IsNicheOption { get; set; }
 
         public bool TryGetCase(string name, out MirEnumCase enumCase) => cases.TryGetValue(name, out enumCase!);
     }
@@ -7309,6 +7405,17 @@ public static partial class JavaScriptBackend
         private string? booleanArrayAllocationHelper;
         public string? NodeArraySnapshotHelper { get; private set; }
         public HashSet<string> NodeArraySnapshotFunctions { get; } = new(StringComparer.Ordinal);
+
+        public EnumCatalog? Catalog { get; set; }
+
+        // The production niche-represented Option enum for a type, if the type is one.
+        public EnumInfo? NicheOptionFor(MirType type)
+            => Profile == JavaScriptEmissionProfile.Production
+                && Catalog is not null
+                && Catalog.TryGetEnum(type.Identifier, out EnumInfo enumInfo)
+                && enumInfo.IsNicheOption
+                ? enumInfo
+                : null;
 
         private GeneratedNames(
             NameAllocator allocator,
