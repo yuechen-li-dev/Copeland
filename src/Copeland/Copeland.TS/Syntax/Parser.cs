@@ -3281,6 +3281,7 @@ public sealed class Parser
             SyntaxKind.TemplateToken => ParseTemplateExpression(),
             SyntaxKind.IdentifierToken when Current.Text == "capture" => ParseCaptureExpression(),
             SyntaxKind.IdentifierToken when Current.Text == "batch" && IsBatchExpressionAhead() => ParseBatchExpression(),
+            SyntaxKind.IdentifierToken when IsCollectExpressionAhead() => ParseCollectExpression(),
             SyntaxKind.IdentifierToken when Peek(1).Kind == SyntaxKind.ArrowToken => ParseSingleParameterArrowExpression(),
             SyntaxKind.IdentifierToken => new NameExpressionSyntax(NextToken()),
             SyntaxKind.OpenBracketToken => ParseArrayLiteralExpression(),
@@ -3476,6 +3477,28 @@ public sealed class Parser
         SyntaxToken itemIdentifier = Match(SyntaxKind.IdentifierToken);
         BlockStatementSyntax body = ParseBlockStatement();
         return new BatchExpressionSyntax(batchKeyword, input, asKeyword, itemIdentifier, body);
+    }
+
+    // collect ( const|let identifier of ... — the header of a collect block.
+    private bool IsCollectExpressionAhead()
+        => Current.Text == "collect"
+            && Peek(1).Kind == SyntaxKind.OpenParenToken
+            && Peek(2).Kind is SyntaxKind.ConstKeyword or SyntaxKind.LetKeyword
+            && Peek(3).Kind == SyntaxKind.IdentifierToken
+            && Peek(4).Kind == SyntaxKind.IdentifierToken
+            && Peek(4).Text == "of";
+
+    private CollectExpressionSyntax ParseCollectExpression()
+    {
+        SyntaxToken collectKeyword = NextToken();
+        SyntaxToken openParenToken = Match(SyntaxKind.OpenParenToken);
+        SyntaxToken declarationKeyword = NextToken();
+        SyntaxToken identifier = Match(SyntaxKind.IdentifierToken);
+        SyntaxToken ofKeyword = Match(SyntaxKind.IdentifierToken);
+        ExpressionSyntax iterable = ParseRangeOrExpression();
+        SyntaxToken closeParenToken = Match(SyntaxKind.CloseParenToken);
+        BlockStatementSyntax body = ParseBlockStatement();
+        return new CollectExpressionSyntax(collectKeyword, openParenToken, declarationKeyword, identifier, ofKeyword, iterable, closeParenToken, body);
     }
 
     private bool IsBatchExpressionAhead()

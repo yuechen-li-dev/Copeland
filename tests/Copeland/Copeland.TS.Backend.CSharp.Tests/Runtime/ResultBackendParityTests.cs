@@ -100,6 +100,70 @@ public sealed class ResultBackendParityTests
     }
 
     [Fact]
+    public async Task Collect_blocks_append_yields_in_order_on_both_backends()
+    {
+        const string source = """
+            function evensSquared(values: int[]): int[] {
+              return collect (const value of values) {
+                if (value % 2 == 0) {
+                  yield value * value;
+                }
+              };
+            }
+
+            function run(size: int, seed: int): int {
+              const source: MutableArray<int> = MutableArray<int>(size);
+              for (let index: int = 0; index < size; index = index + 1) { source[index] = (index * 7 + seed) % 1000; }
+              const values: int[] = source.freeze();
+              let seen: int = 0;
+              const kept: int[] = collect (const value of values) {
+                const scaled: int = value * 3 + seed;
+                seen = seen + 1;
+                if (scaled % 3 != 0) {
+                  yield scaled;
+                }
+              };
+              const pairs: int[] = collect (const value of kept) {
+                if (value % 5 == 0) {
+                  yield value;
+                  yield value >> 1;
+                }
+              };
+              let sum: int = 0;
+              for (const value of kept) { sum = (sum + value) % 1000003; }
+              return (sum + pairs.length * 7 + evensSquared([1, 2, 3, 4]).length + seen) % 1000003;
+            }
+
+            function main(): string { return `${run(10, 7)} ${run(200000, 7)}`; }
+            """;
+
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir(source);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        CSharpCompilation csharp = CSharpBackend.Emit(compilation.MirCompilation!.Program!);
+        Assert.Empty(csharp.Diagnostics);
+        RoslynCompileResult generated = RoslynCompileHelper.CompileGeneratedSource(csharp.SourceText);
+        Assert.True(generated.Success, string.Join(Environment.NewLine, generated.Diagnostics));
+        // Reference values from the same computation written as plain JavaScript loops.
+        const string expected = "1265 859099";
+        Assert.Equal(expected, Assert.IsType<string>(GeneratedModuleInvoker.Invoke(generated.Assembly!, "main")));
+        foreach (JavaScriptEmissionProfile profile in new[] { JavaScriptEmissionProfile.Diagnostic, JavaScriptEmissionProfile.Production })
+        {
+            JavaScriptCompilation javaScript = JavaScriptBackend.Emit(compilation.MirCompilation.Program!, new JavaScriptEmissionOptions { Profile = profile });
+            Assert.True(javaScript.Success, string.Join(Environment.NewLine, javaScript.Diagnostics));
+            if (profile == JavaScriptEmissionProfile.Production)
+            {
+                // One loop per collect: no closure and no copy of the compiler-owned list.
+                string text = javaScript.SourceText!;
+                string body = text[text.IndexOf("function run(", StringComparison.Ordinal)..];
+                Assert.DoesNotContain("(() =>", body, StringComparison.Ordinal);
+                Assert.Contains(".push(", body, StringComparison.Ordinal);
+            }
+            ProcessResult node = await RunNodeAsync(javaScript.SourceText + "console.log(main());\n");
+            Assert.Equal(expected + "\n", node.StdOut);
+        }
+    }
+
+    [Fact]
     public async Task JavaScript_And_CSharp_Table_Vertical_Program_Returns_8_Repeatedly()
     {
         const string source = """

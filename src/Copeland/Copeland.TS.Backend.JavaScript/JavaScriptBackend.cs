@@ -5545,6 +5545,14 @@ public static partial class JavaScriptBackend
         {
             return EmitCollectionOperation(call, arguments, names);
         }
+        if (IsProduction(names) && call.NativeOperation == MirNativeOperation.MutableListCreate)
+        {
+            return "[]";
+        }
+        if (IsProduction(names) && call.NativeOperation == MirNativeOperation.MutableListAppend)
+        {
+            return $"void ({arguments[0]}).push({arguments[1]})";
+        }
         if (call.NativeOperation == MirNativeOperation.ArrayRangeProvenIndex)
         {
             return $"({arguments[0]} + {arguments[1]})";
@@ -5888,6 +5896,10 @@ public static partial class JavaScriptBackend
     private static EmittedExpression EmitMutableArrayFreeze(MirMutableArrayFreezeExpression freeze, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled)
     {
         EmittedExpression receiver = EmitExpression(freeze.Receiver, function, catalog, results, names, flowEnabled);
+        if (freeze.ReleasesStorage)
+        {
+            return new EmittedExpression(receiver.Prelude, $"Object.freeze({receiver.Value})");
+        }
         return new EmittedExpression(receiver.Prelude, $"Object.freeze({receiver.Value}.slice())");
     }
 

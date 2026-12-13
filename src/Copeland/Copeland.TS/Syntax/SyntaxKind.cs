@@ -243,6 +243,7 @@ public enum SyntaxKind
     IfExpression,
     TryExceptExpression,
     BatchExpression,
+    CollectExpression,
     ArrowExpression,
     CaptureExpression,
     SourceCodeBlockExpression,

@@ -739,7 +739,11 @@ public sealed record MirMutableArrayLengthExpression(MirExpression Receiver) : M
 public sealed record MirMutableArrayElementAccessExpression(MirExpression Receiver, MirExpression Index, MirType Type) : MirExpression(Type);
 public sealed record MirMutableArrayElementAssignmentExpression(MirExpression Receiver, MirExpression Index, MirExpression Value, MirType Type) : MirExpression(Type);
 public sealed record MirMutableArrayIterableExpression(MirExpression Receiver, MirIterableType IterableType) : MirExpression(IterableType);
-public sealed record MirMutableArrayFreezeExpression(MirExpression Receiver, MirArrayType ArrayType) : MirExpression(ArrayType);
+public sealed record MirMutableArrayFreezeExpression(MirExpression Receiver, MirArrayType ArrayType) : MirExpression(ArrayType)
+{
+    // The storage is compiler-owned and never used again (a collect list), so freezing may reuse it.
+    public bool ReleasesStorage { get; init; }
+}
 public sealed record MirBatchExpression(
     MirExpression Input,
     MirLocal Item,

@@ -6282,10 +6282,106 @@ public static partial class Binder
         }
 
         private BoundStatement BindBlockItem(StatementSyntax statement)
-            => statement is VariableDeclarationStatementSyntax
-                { Initializer: IndexExpressionSyntax { Index: RangeExpressionSyntax range } slice } declaration
-                ? BindLocalArrayRange(declaration, slice, range)
-                : BindStatement(statement);
+            => statement switch
+            {
+                VariableDeclarationStatementSyntax { Initializer: IndexExpressionSyntax { Index: RangeExpressionSyntax range } slice } declaration
+                    => BindLocalArrayRange(declaration, slice, range),
+                VariableDeclarationStatementSyntax { Initializer: CollectExpressionSyntax collect } declaration
+                    => BindCollectDeclaration(declaration, collect),
+                _ => BindStatement(statement),
+            };
+
+        // The list a collect body appends to, and the function whose yields it receives.
+        private readonly Stack<(VariableSymbol List, TypeSymbol Element, FunctionSymbol? Owner)> _collectTargets = new();
+
+        private BoundExpression ReportMisplacedCollect(CollectExpressionSyntax collect)
+        {
+            Report("COPE-COLLECT-0001", "collect builds an array as a statement-level initializer: 'const values: T[] = collect (...) { ... };' or 'return collect (...) { ... };'.", collect.CollectKeyword);
+            return new BoundErrorExpression();
+        }
+
+        private BoundStatement BindCollectDeclaration(VariableDeclarationStatementSyntax declaration, CollectExpressionSyntax collect)
+        {
+            if (declaration.Type is null)
+            {
+                Report("COPE-COLLECT-0002", "Declare the element type of a collect result: 'const values: T[] = collect (...) { ... };'.", declaration.Identifier);
+                return new BoundExpressionStatement(new BoundErrorExpression());
+            }
+            TypeSymbol declared = BindType(declaration.Type, declaration.Identifier, "COPE-COLLECT-0002", "collect result");
+            if (declared == PrimitiveTypeSymbol.Error)
+            {
+                return new BoundExpressionStatement(new BoundErrorExpression());
+            }
+            if (BindCollect(collect, declared) is not { } collected)
+            {
+                return new BoundExpressionStatement(new BoundErrorExpression());
+            }
+            var variable = new VariableSymbol(declaration.Identifier.Text, declared, declaration.Keyword.Kind == SyntaxKind.ConstKeyword);
+            if (!_scope.TryDeclare(variable))
+            {
+                Report("COPE-BIND-0002", $"Duplicate declaration '{variable.Name}'.", declaration.Identifier);
+                return new BoundExpressionStatement(new BoundErrorExpression());
+            }
+            return new BoundBlockStatement([.. collected.Statements, new BoundVariableDeclaration(variable, collected.Result)]);
+        }
+
+        // Lowers collect to: a fresh MutableList, one for...of loop whose yields append to it, then
+        // freeze(). The body is ordinary statements in the enclosing function: no closure, no capture.
+        private (BoundStatement[] Statements, BoundExpression Result)? BindCollect(CollectExpressionSyntax collect, TypeSymbol expected)
+        {
+            if (expected is not ArrayTypeSymbol arrayType)
+            {
+                Report("COPE-COLLECT-0002", $"collect produces an array, but '{expected.Name}' is expected here.", collect.CollectKeyword);
+                return null;
+            }
+            var listType = new MutableArrayTypeSymbol(arrayType.ElementType, isGrowable: true);
+            var list = new VariableSymbol(TemporarySourceName("collect", collect.CollectKeyword.Position), listType, isReadOnly: true);
+            var create = new FunctionSymbol("MutableList", [], listType)
+            {
+                NativeOperation = Copeland.TS.Mir.MirNativeOperation.MutableListCreate,
+            };
+            var loop = new ForOfStatementSyntax(collect.CollectKeyword, collect.OpenParenToken, collect.DeclarationKeyword,
+                collect.Identifier, collect.OfKeyword, collect.Iterable, collect.CloseParenToken, collect.Body);
+            _collectTargets.Push((list, arrayType.ElementType, _currentFunction));
+            BoundStatement boundLoop;
+            try
+            {
+                boundLoop = BindStatement(loop);
+            }
+            finally
+            {
+                _collectTargets.Pop();
+            }
+            return (
+                [new BoundVariableDeclaration(list, new BoundCallExpression(create, [])), boundLoop],
+                new BoundMutableArrayFreezeExpression(new BoundVariableExpression(list), arrayType) { ReleasesStorage = true });
+        }
+
+        private BoundStatement BindCollectYield(YieldStatementSyntax statement, VariableSymbol list, TypeSymbol element)
+        {
+            if (statement.Expression is null || statement.StarToken is not null || statement.BreakKeyword is not null)
+            {
+                Report("COPE-COLLECT-0003", "Inside collect, 'yield value;' adds one element; 'yield*' and 'yield break' are not available.", statement.YieldKeyword);
+                return new BoundExpressionStatement(new BoundErrorExpression());
+            }
+            BoundExpression value = BindExpression(statement.Expression, element);
+            if (value.Type == PrimitiveTypeSymbol.Error)
+            {
+                return new BoundExpressionStatement(new BoundErrorExpression());
+            }
+            if (!IsAssignable(element, value.Type))
+            {
+                ReportTypeMismatch("COPE-TYPE-0005", element, value.Type, InferenceAnchor(statement.Expression));
+                return new BoundExpressionStatement(new BoundErrorExpression());
+            }
+            var listType = (MutableArrayTypeSymbol)list.Type;
+            var append = new FunctionSymbol("MutableList.append",
+                [new ParameterSymbol("list", listType), new ParameterSymbol("value", element)], PrimitiveTypeSymbol.Void)
+            {
+                NativeOperation = Copeland.TS.Mir.MirNativeOperation.MutableListAppend,
+            };
+            return new BoundExpressionStatement(new BoundCallExpression(append, [new BoundVariableExpression(list), value]));
+        }
 
         private BoundStatement BindExpressionStatement(ExpressionStatementSyntax statement)
         {
@@ -6720,6 +6816,12 @@ public static partial class Binder
 
         private BoundStatement BindReturn(ReturnStatementSyntax r)
         {
+            if (r.Expression is CollectExpressionSyntax collect && _currentFunction is { IsGenerator: false, IsAsync: false } collector)
+            {
+                return BindCollect(collect, collector.ReturnType) is { } collected
+                    ? new BoundBlockStatement([.. collected.Statements, new BoundReturnStatement(collected.Result)])
+                    : new BoundExpressionStatement(new BoundErrorExpression());
+            }
             if (_currentFunction?.IsGenerator == true)
             {
                 if (r.Expression is not null)
@@ -6771,6 +6873,11 @@ public static partial class Binder
 
         private BoundStatement BindYield(YieldStatementSyntax statement)
         {
+            if (_collectTargets.Count > 0 && ReferenceEquals(_collectTargets.Peek().Owner, _currentFunction))
+            {
+                var target = _collectTargets.Peek();
+                return BindCollectYield(statement, target.List, target.Element);
+            }
             if (_currentFunction?.IsGenerator != true)
             {
                 Report("COPE-GEN-0003", "'yield' is valid only inside a generator function.", statement.YieldKeyword);
@@ -6837,6 +6944,7 @@ public static partial class Binder
                 UnwrapExpressionSyntax u => BindUnwrap(u),
                 TryExceptExpressionSyntax t => BindTryExcept(t, contextualType),
                 BatchExpressionSyntax batch => BindBatch(batch),
+                CollectExpressionSyntax collect => ReportMisplacedCollect(collect),
                 AwaitExpressionSyntax a => BindAwait(a),
                 UnaryExpressionSyntax u => BindUnary(u),
                 BinaryExpressionSyntax b => BindBinary(b),

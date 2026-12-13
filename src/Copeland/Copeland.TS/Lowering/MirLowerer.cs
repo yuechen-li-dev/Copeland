@@ -1458,7 +1458,10 @@ public static class MirLowerer
             BoundMutableArrayElementAccessExpression access => new MirMutableArrayElementAccessExpression(LowerExpression(access.Receiver), LowerExpression(access.Index), ToMirType(access.Type)),
             BoundMutableArrayElementAssignmentExpression assignment => new MirMutableArrayElementAssignmentExpression(LowerExpression(assignment.Receiver), LowerExpression(assignment.Index), LowerExpression(assignment.Value), ToMirType(assignment.Type)),
             BoundMutableArrayIterableExpression iterable => new MirMutableArrayIterableExpression(LowerExpression(iterable.Receiver), (MirIterableType)ToMirType(iterable.Type)),
-            BoundMutableArrayFreezeExpression freeze => new MirMutableArrayFreezeExpression(LowerExpression(freeze.Receiver), (MirArrayType)ToMirType(freeze.Type)),
+            BoundMutableArrayFreezeExpression freeze => new MirMutableArrayFreezeExpression(LowerExpression(freeze.Receiver), (MirArrayType)ToMirType(freeze.Type))
+            {
+                ReleasesStorage = freeze.ReleasesStorage,
+            },
             BoundBatchExpression batch => new MirBatchExpression(
                 LowerExpression(batch.Input),
                 new MirLocal(batch.Item.Name, ToMirType(batch.Item.Type), true),
