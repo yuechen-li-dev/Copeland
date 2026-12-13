@@ -10,19 +10,19 @@ public sealed class JavaScriptSymbolicCorpusTests
 {
     [Theory]
     [InlineData("tests/Copeland/Copeland.TS.Backend.JavaScript.Tests/TestData/Corpus/main-returns-42.ts", 148, "5D8B155F9019A9C94DA044E829D27D02CE86CD8FF0CE96A5B34E1E47BB6E9784")]
-    [InlineData("tests/Copeland/Copeland.TS.Backend.JavaScript.Tests/TestData/Corpus/payload-enum-match.ts", 3752, "739F0E3CBB2E470D9D378D846A7FC94CD89EA6AD55EC200764CBE763E49FB384")]
+    [InlineData("tests/Copeland/Copeland.TS.Backend.JavaScript.Tests/TestData/Corpus/payload-enum-match.ts", 3902, "6F95371CA0E21C644D8E3AE31257F2BC69FFE5FFC680965CE0DBFF56D8312DA3")]
     [InlineData("tests/Copeland/Copeland.TS.Backend.JavaScript.Tests/TestData/Corpus/result-propagation.ts", 1524, "C985DCBA3E110DE6FF22B99934E37A46506CF18A944B41FEF8D3E45F66D01E39")]
     [InlineData("tests/Copeland/Copeland.TS.Backend.JavaScript.Tests/TestData/Corpus/try-except-success.ts", 3434, "0C772ECBE8D6F6A023098494B85A9380840AA3C4E9944110CBE49C431E7A0D7B")]
     [InlineData("tests/Copeland/Copeland.TS.Backend.JavaScript.Tests/TestData/Corpus/record-basic.ts", 2439, "08A8660EDFA7EA4DBD1B4C311F003B6851E83ED6E9B3DE0CA46AF5159E684B3A")]
     [InlineData("tests/Copeland/Copeland.TS.Backend.JavaScript.Tests/TestData/Corpus/record-order-with.ts", 1654, "302B57990326174B71C70BA29A9F740DE50241C12A1E31A0EF9991E0A7D6DBFA")]
     [InlineData("tests/Copeland/Copeland.TS.Backend.JavaScript.Tests/TestData/Corpus/inferred-reuse.ts", 1819, "75116BFD2227A9F84C271F1D18D3849109EB3C2B13A1BB29E71EC69874FE737B")]
-    [InlineData("tests/Copeland/Copeland.TS.Backend.JavaScript.Tests/TestData/Corpus/m2-table-basic.ts", 14757, "450688A95F266FD4B2002C840137F6595497C361877271C8C287B5A17885A217")]
-    [InlineData("tests/Copeland/Copeland.TS.Backend.JavaScript.Tests/TestData/Corpus/nominal-union.ts", 4219, "15284C1CA6911F2BA63F797A7EB3B6D8A557325EDB42C08199FA1F7BF8A73313")]
+    [InlineData("tests/Copeland/Copeland.TS.Backend.JavaScript.Tests/TestData/Corpus/m2-table-basic.ts", 14955, "450390DAB28B980FF297E235820B8AE12CFE585B74CC1DCEFB9EC82A2B3811C1")]
+    [InlineData("tests/Copeland/Copeland.TS.Backend.JavaScript.Tests/TestData/Corpus/nominal-union.ts", 4168, "8B154FFB8403B851FF49B512261A1F2C8FE0DD1654C052D11469B6C1C2F9F875")]
     [InlineData("tests/Copeland/Copeland.TS.Tests/TestData/Corpus/cts-class-m1/main.ts", 9073, "6472D5067817EC9C762159DE4723942DDD0AD22787A477634CD86361488731DA")]
     [InlineData("tests/Copeland/Copeland.TS.Tests/TsonEncoding/Corpus/record/main.ts", 11336, "9748133949F9E308A3D3610E395A120EB5A08ECDFDC14960901C5803799C694C")]
     [InlineData("tests/Copeland/Copeland.TS.Tests/TsonEncoding/Corpus/arrays/main.ts", 19599, "E85863C5900795FFFCC4EFF00C11B462C16936743F16F0681E84DB5741D4418D")]
     [InlineData("tests/Copeland/Copeland.TS.Tests/TsonEncoding/Corpus/tables-m2/main.ts", 41635, "1D73D3277FD50553C2E3C7F9AD864900113FBF68FCB18AD50B140583D1390AB7")]
-    [InlineData("tests/Copeland/Copeland.TS.Tests/TsonTableAssets/Corpus/representative/main.ts", 25272, "65B39CBFEB8A1754FB62BF9B2EEC199DCF8B0309F558BB9A39BC63CE3F7263CE")]
+    [InlineData("tests/Copeland/Copeland.TS.Tests/TsonTableAssets/Corpus/representative/main.ts", 25401, "19149AA815301E93C2039294AB5D91C36AD3AC5F94358D84814AE43C7A1D5D09")]
     public void Symbolic_corpus_has_stable_bytes_and_hashes(string relativeSourcePath, int expectedByteLength, string expectedSha256)
     {
         string repoRoot = GetRepoRoot();

@@ -2940,6 +2940,15 @@ public static partial class JavaScriptBackend
         }
     }
 
+    private static string RecursiveEnumBrandCondition(string expression, EnumInfo enumInfo, GeneratedNames names)
+    {
+        if (IsProduction(names))
+        {
+            return $"(typeof {expression} === \"object\" && {expression} !== null && {expression}.$type === {names.TypeToken(enumInfo)})";
+        }
+        return $"{names.EnumInstances(enumInfo)}.has({expression})";
+    }
+
     private static string PayloadTypeCondition(string expression, MirType type, EnumCatalog catalog, ResultCatalog results, GeneratedNames names)
     {
         return type switch
@@ -2956,6 +2965,8 @@ public static partial class JavaScriptBackend
             MirColumnType => $"({names.ColumnValidator}({expression}), true)",
             MirArrayType => $"Array.isArray({expression})",
             MirMutableArrayType => $"Array.isArray({expression})",
+            MirType named when named is not MirArrayType and not MirResultType && catalog.TryGetEnum(named.Identifier, out EnumInfo recursiveEnum) && catalog.IsRecursive(recursiveEnum)
+                => RecursiveEnumBrandCondition(expression, recursiveEnum, names),
             MirType named when named is not MirArrayType and not MirResultType && catalog.TryGetEnum(named.Identifier, out EnumInfo enumInfo) => $"({names.Validator(enumInfo)}({expression}), true)",
             _ => "false",
         };
@@ -3826,6 +3837,9 @@ public static partial class JavaScriptBackend
             case MirReturnStatement returnStatement when returnStatement.Expression is null:
                 writer.WriteLine(flowEnabled ? $"return {names.FlowValue}(undefined);" : "return;");
                 break;
+            case MirReturnStatement { Expression: MirMatchExpression returnedMatch } when !flowEnabled:
+                EmitReturnedEnumMatch(writer, returnedMatch, function, catalog, results, names, flowEnabled);
+                break;
             case MirReturnStatement returnStatement:
                 EmittedExpression returned = EmitExpression(returnStatement.Expression!, function, catalog, results, names, flowEnabled);
                 WritePrelude(writer, returned.Prelude);
@@ -3892,6 +3906,53 @@ public static partial class JavaScriptBackend
             default:
                 throw new InvalidOperationException($"Validated JavaScript emission received unsupported statement {statement.GetType().Name}.");
         }
+    }
+
+    // 'return match value { ... }' returns from each arm, so no result temporary is needed.
+    // A nested match in an arm's result position is returned the same way.
+    private static void EmitReturnedEnumMatch(JavaScriptTextWriter writer, MirMatchExpression match, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled)
+    {
+        EnumInfo enumInfo = catalog.GetEnum(match.Scrutinee.Type.Identifier);
+        EmittedExpression scrutinee = EmitExpression(match.Scrutinee, function, catalog, results, names, flowEnabled);
+        WritePrelude(writer, scrutinee.Prelude);
+        string scrutineeTemporary = names.NextMatchScrutinee();
+        writer.WriteLine($"const {scrutineeTemporary} = {scrutinee.Value};");
+        if (!IsProduction(names))
+        {
+            writer.WriteLine($"{names.Validator(enumInfo)}({scrutineeTemporary});");
+        }
+        writer.WriteLine($"switch ({scrutineeTemporary}.$tag) {{");
+        writer.Indent();
+        foreach (MirMatchArm arm in match.Arms)
+        {
+            writer.WriteLine($"case {JavaScriptLiteralWriter.WriteString(arm.CaseName)}: {{");
+            writer.Indent();
+            for (int index = 0; index < arm.PayloadBindings.Count; index += 1)
+            {
+                string payload = IsProduction(names)
+                    ? $"{scrutineeTemporary}.{ProductionEnumPayloadName(index)}"
+                    : $"{scrutineeTemporary}.$payload[{index}]";
+                writer.WriteLine($"const {JavaScriptIdentifierEncoder.Encode(arm.PayloadBindings[index].Name)} = {payload};");
+            }
+            if (arm.Expression is MirMatchExpression nested)
+            {
+                EmitReturnedEnumMatch(writer, nested, function, catalog, results, names, flowEnabled);
+            }
+            else
+            {
+                EmittedExpression armValue = EmitExpression(arm.Expression, function, catalog, results, names, flowEnabled);
+                WritePrelude(writer, armValue.Prelude);
+                writer.WriteLine($"return {armValue.Value};");
+            }
+            writer.Unindent();
+            writer.WriteLine("}");
+        }
+        writer.WriteLine("default:");
+        writer.Indent();
+        writer.WriteLine($"return {names.Panic}();");
+        writer.Unindent();
+        writer.Unindent();
+        writer.WriteLine("}");
     }
 
     private static void EmitIfStatement(JavaScriptTextWriter writer, MirIfStatement conditional, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled)
@@ -6004,48 +6065,12 @@ public static partial class JavaScriptBackend
                 : $"{names.MakeValue}({names.TypeToken(enumInfo)}, {JavaScriptLiteralWriter.WriteString(value.CaseName)}, [{string.Join(", ", values)}])");
     }
 
+    // A match in expression position becomes a switch that assigns a temporary in the enclosing
+    // statement's prelude. It never allocates a closure: an immediately invoked arrow per evaluation
+    // cost about half the run time of recursive matches on Node.
     private static EmittedExpression EmitEnumMatchExpression(MirMatchExpression match, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled)
     {
-        if (ContainsControlFlow(match))
-        {
-            return EmitStructuredEnumMatch(match, function, catalog, results, names, flowEnabled);
-        }
-
-        EnumInfo enumInfo = catalog.GetEnum(match.Scrutinee.Type.Identifier);
-        var scrutinee = names.NextMatchScrutinee();
-        EmittedExpression input = EmitExpression(match.Scrutinee, function, catalog, results, names, flowEnabled);
-        var parts = new List<string> { "(() => {" };
-        parts.AddRange(input.Prelude.Select(line => line.Text));
-        parts.Add($"const {scrutinee} = {input.Value};");
-        if (!IsProduction(names))
-        {
-            parts.Add($"{names.Validator(enumInfo)}({scrutinee});");
-        }
-        parts.Add($"switch ({scrutinee}.$tag) {{");
-
-        foreach (MirMatchArm arm in match.Arms)
-        {
-            parts.Add($"case {JavaScriptLiteralWriter.WriteString(arm.CaseName)}: {{");
-            for (int index = 0; index < arm.PayloadBindings.Count; index += 1)
-            {
-                string binding = JavaScriptIdentifierEncoder.Encode(arm.PayloadBindings[index].Name);
-                string payload = IsProduction(names)
-                    ? $"{scrutinee}.{ProductionEnumPayloadName(index)}"
-                    : $"{scrutinee}.$payload[{index}]";
-                parts.Add($"const {binding} = {payload};");
-            }
-
-            EmittedExpression branch = EmitExpression(arm.Expression, function, catalog, results, names, flowEnabled);
-            parts.AddRange(branch.Prelude.Select(line => line.Text));
-            parts.Add($"return {branch.Value};");
-            parts.Add("}");
-        }
-
-        parts.Add("default:");
-        parts.Add($"return {names.Panic}();");
-        parts.Add("}");
-        parts.Add("})()");
-        return EmittedExpression.ValueOnly(string.Join(" ", parts));
+        return EmitStructuredEnumMatch(match, function, catalog, results, names, flowEnabled);
     }
 
     private static EmittedExpression EmitResultConstruction(MirExpression payload, MirResultType type, string tag, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled)
@@ -6497,6 +6522,8 @@ public static partial class JavaScriptBackend
 
     private sealed class EnumCatalog
     {
+        private readonly Dictionary<string, bool> recursive = new(StringComparer.Ordinal);
+
         private readonly Dictionary<string, EnumInfo> byName = new(StringComparer.Ordinal);
         private readonly Dictionary<MirRecordTypeId, MirRecordDefinition> recordsById = [];
         private readonly Dictionary<MirTableId, MirTableDefinition> tablesById = [];
@@ -6602,37 +6629,41 @@ public static partial class JavaScriptBackend
                 }
             }
 
-            foreach (EnumInfo enumInfo in Enums)
-            {
-                if (HasRecursivePayloadShape(enumInfo, new HashSet<string>(StringComparer.Ordinal), new HashSet<string>(StringComparer.Ordinal)))
-                {
-                    AddUnsupported(diagnostics, $"recursive payload enum '{enumInfo.Definition.Name}'");
-                }
-            }
         }
 
-        private bool HasRecursivePayloadShape(EnumInfo current, HashSet<string> visiting, HashSet<string> visited)
+        // A recursive enum reaches itself through its payloads (Tree -> Node(Tree, Tree)).
+        // Its validators check a recursive payload by brand only; each value is checked in
+        // full when it is itself matched or encoded, so validation stays O(1) per node.
+        public bool IsRecursive(EnumInfo enumInfo)
         {
-            if (!visiting.Add(current.Definition.Name))
+            if (!recursive.TryGetValue(enumInfo.Definition.Name, out bool isRecursive))
             {
-                return true;
+                isRecursive = ReachesEnum(enumInfo, enumInfo.Definition.Name, new HashSet<string>(StringComparer.Ordinal));
+                recursive[enumInfo.Definition.Name] = isRecursive;
             }
+            return isRecursive;
+        }
 
-            if (!visited.Add(current.Definition.Name))
+        private bool ReachesEnum(EnumInfo current, string target, HashSet<string> visited)
+        {
+            foreach (MirEnumCase enumCase in current.Definition.Cases)
             {
-                visiting.Remove(current.Definition.Name);
-                return false;
-            }
-
-            foreach (MirType payloadType in current.Definition.Cases.SelectMany(enumCase => enumCase.PayloadFields).Select(field => field.Type))
-            {
-                if (TryGetEnum(payloadType.Name, out EnumInfo nested) && HasRecursivePayloadShape(nested, visiting, visited))
+                foreach (MirEnumPayloadField field in enumCase.PayloadFields)
                 {
-                    return true;
+                    if (!TryGetEnum(field.Type.Name, out EnumInfo nested))
+                    {
+                        continue;
+                    }
+                    if (nested.Definition.Name == target)
+                    {
+                        return true;
+                    }
+                    if (visited.Add(nested.Definition.Name) && ReachesEnum(nested, target, visited))
+                    {
+                        return true;
+                    }
                 }
             }
-
-            visiting.Remove(current.Definition.Name);
             return false;
         }
     }

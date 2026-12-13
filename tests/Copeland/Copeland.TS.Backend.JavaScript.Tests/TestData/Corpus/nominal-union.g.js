@@ -89,32 +89,26 @@ function main() {
     const shape = __cope_m3_make_1(__cope_m3_type_13, "Circle", [circle]);
     const __cope_m3_match_17 = shape;
     __cope_m3_validate_15(__cope_m3_match_17);
-    let __cope_m3_match_value_18;
     switch (__cope_m3_match_17.$tag) {
-        case "Circle":
-        {
+        case "Circle": {
             const value = __cope_m3_match_17.$payload[0];
+            const __cope_m3_record_receiver_18 = value;
+            __cope_m3_record_require_r1_5(__cope_m3_record_receiver_18);
+            const __cope_m3_ordered_20 = __cope_m3_record_receiver_18[__cope_m3_record_field___cope_00720031002e00660030_6];
             const __cope_m3_record_receiver_19 = value;
             __cope_m3_record_require_r1_5(__cope_m3_record_receiver_19);
-            const __cope_m3_ordered_21 = __cope_m3_record_receiver_19[__cope_m3_record_field___cope_00720031002e00660030_6];
-            const __cope_m3_record_receiver_20 = value;
-            __cope_m3_record_require_r1_5(__cope_m3_record_receiver_20);
-            __cope_m3_match_value_18 = (__cope_m3_ordered_21 * __cope_m3_record_receiver_20[__cope_m3_record_field___cope_00720031002e00660030_6]);
-            break;
+            return (__cope_m3_ordered_20 * __cope_m3_record_receiver_19[__cope_m3_record_field___cope_00720031002e00660030_6]);
         }
-        case "Rectangle":
-        {
+        case "Rectangle": {
             const value = __cope_m3_match_17.$payload[0];
+            const __cope_m3_record_receiver_21 = value;
+            __cope_m3_record_require_r2_10(__cope_m3_record_receiver_21);
+            const __cope_m3_ordered_23 = __cope_m3_record_receiver_21[__cope_m3_record_field___cope_00720032002e00660030_11];
             const __cope_m3_record_receiver_22 = value;
             __cope_m3_record_require_r2_10(__cope_m3_record_receiver_22);
-            const __cope_m3_ordered_24 = __cope_m3_record_receiver_22[__cope_m3_record_field___cope_00720032002e00660030_11];
-            const __cope_m3_record_receiver_23 = value;
-            __cope_m3_record_require_r2_10(__cope_m3_record_receiver_23);
-            __cope_m3_match_value_18 = (__cope_m3_ordered_24 * __cope_m3_record_receiver_23[__cope_m3_record_field___cope_00720032002e00660031_12]);
-            break;
+            return (__cope_m3_ordered_23 * __cope_m3_record_receiver_22[__cope_m3_record_field___cope_00720032002e00660031_12]);
         }
         default:
-            __cope_m3_panic_0();
+            return __cope_m3_panic_0();
     }
-    return __cope_m3_match_value_18;
 }

@@ -84,5 +84,38 @@ function __cope_m3_validate_7(value) {
 
 function main() {
     const outer = __cope_m3_make_1(__cope_m3_type_5, "Nested", [__cope_m3_make_1(__cope_m3_type_2, "Number", [9])]);
-    return (() => { const __cope_m3_match_8 = outer; __cope_m3_validate_7(__cope_m3_match_8); switch (__cope_m3_match_8.$tag) { case "Empty": { return "empty"; } case "Single": { const value = __cope_m3_match_8.$payload[0]; return "single"; } case "Pair": { const first = __cope_m3_match_8.$payload[0]; const second = __cope_m3_match_8.$payload[1]; return second; } case "Nested": { const inner = __cope_m3_match_8.$payload[0]; return (() => { const __cope_m3_match_9 = inner; __cope_m3_validate_4(__cope_m3_match_9); switch (__cope_m3_match_9.$tag) { case "None": { return "none"; } case "Number": { const value = __cope_m3_match_9.$payload[0]; return "nested"; } default: return __cope_m3_panic_0(); } })(); } default: return __cope_m3_panic_0(); } })();
+    const __cope_m3_match_8 = outer;
+    __cope_m3_validate_7(__cope_m3_match_8);
+    switch (__cope_m3_match_8.$tag) {
+        case "Empty": {
+            return "empty";
+        }
+        case "Single": {
+            const value = __cope_m3_match_8.$payload[0];
+            return "single";
+        }
+        case "Pair": {
+            const first = __cope_m3_match_8.$payload[0];
+            const second = __cope_m3_match_8.$payload[1];
+            return second;
+        }
+        case "Nested": {
+            const inner = __cope_m3_match_8.$payload[0];
+            const __cope_m3_match_9 = inner;
+            __cope_m3_validate_4(__cope_m3_match_9);
+            switch (__cope_m3_match_9.$tag) {
+                case "None": {
+                    return "none";
+                }
+                case "Number": {
+                    const value = __cope_m3_match_9.$payload[0];
+                    return "nested";
+                }
+                default:
+                    return __cope_m3_panic_0();
+            }
+        }
+        default:
+            return __cope_m3_panic_0();
+    }
 }

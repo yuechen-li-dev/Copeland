@@ -2928,7 +2928,7 @@ public sealed class JavaScriptRuntimeTests
         JavaScriptCompilation emitted = Emit(source);
         Assert.True(emitted.Success);
         Assert.Single(Regex.Matches(emitted.SourceText!, @"const __cope_m3_match_\d+ = make\(\);").Cast<Match>());
-        Assert.Contains("default: return __cope_m3_panic_", emitted.SourceText, StringComparison.Ordinal);
+        Assert.Matches(@"default:\s*return __cope_m3_panic_", emitted.SourceText);
 
         string script = emitted.SourceText + """
             console.log(main());
@@ -2965,6 +2965,152 @@ public sealed class JavaScriptRuntimeTests
         Assert.Equal("1\nCopeland JavaScript backend invariant failure.\nCopeland JavaScript backend invariant failure.\nCopeland JavaScript backend invariant failure.\n", first.StdOut);
         Assert.Equal(string.Empty, first.StdErr);
         Assert.Equal(first, second);
+    }
+
+    [Fact]
+    public async Task Recursive_payload_enums_run_in_both_profiles_without_deep_validation()
+    {
+        const string source = """
+            enum List {
+              End,
+              Cons(head: int, tail: List),
+            }
+
+            enum Tree {
+              Leaf(value: int),
+              Node(left: Tree, right: Tree),
+            }
+
+            enum Even { Zero, NextOdd(odd: Odd), }
+            enum Odd { NextEven(even: Even), }
+
+            function total(list: List): int {
+              let sum: int = 0;
+              let cursor: List = list;
+              let running: boolean = true;
+              while (running) {
+                const next: List = match cursor {
+                  End => cursor,
+                  Cons(head, tail) => tail,
+                };
+                sum = sum + match cursor { End => 0, Cons(head, tail) => head, };
+                running = match cursor { End => false, Cons(head, tail) => true, };
+                cursor = next;
+              }
+              return sum;
+            }
+
+            function build(depth: int, seed: int): Tree {
+              if (depth == 0) {
+                return Tree.Leaf(seed);
+              }
+              return Tree.Node(build(depth - 1, seed * 2), build(depth - 1, seed * 2 + 1));
+            }
+
+            function sumTree(tree: Tree): int {
+              return match tree {
+                Leaf(value) => value,
+                Node(left, right) => sumTree(left) + sumTree(right),
+              };
+            }
+
+            function parity(value: Even): int {
+              return match value {
+                Zero => 0,
+                NextOdd(odd) => match odd { NextEven(even) => 2 + parity(even), },
+              };
+            }
+
+            function main(): int {
+              let list: List = List.End;
+              for (let index: int = 0; index < 200000; index = index + 1) {
+                list = List.Cons(index % 7, list);
+              }
+              let even: Even = Even.Zero;
+              for (let index: int = 0; index < 50; index = index + 1) {
+                even = Even.NextOdd(Odd.NextEven(even));
+              }
+              return total(list) + sumTree(build(10, 1)) + parity(even);
+            }
+            """;
+
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir(source);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation diagnostic = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!);
+        JavaScriptCompilation production = JavaScriptBackend.Emit(
+            compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
+        Assert.True(diagnostic.Success, string.Join(Environment.NewLine, diagnostic.Diagnostics));
+        Assert.True(production.Success, string.Join(Environment.NewLine, production.Diagnostics));
+
+        // A recursive payload is checked by brand, so no validator calls itself on a child value.
+        foreach (string text in new[] { diagnostic.SourceText!, production.SourceText! })
+        {
+            foreach (Match validator in Regex.Matches(text, @"function (__cope_m3_validate_\d+)\(value\) \{(?:(?!\nfunction ).)*", RegexOptions.Singleline).Cast<Match>())
+            {
+                string name = validator.Groups[1].Value;
+                Assert.DoesNotContain(name + "(value.", validator.Value, StringComparison.Ordinal);
+            }
+            Assert.DoesNotMatch(@"\(\(\) => \{ const __cope_m3_match", text);
+        }
+
+        // sum of index % 7 below 200000 is 599994; leaves 1024..2047 sum to 1572352; parity is 100.
+        ProcessResult diagnosticResult = await RunNodeAsync(diagnostic.SourceText + "\nconsole.log(main());\n");
+        ProcessResult productionResult = await RunNodeAsync(production.SourceText + "\nconsole.log(main());\n");
+        Assert.Equal("2172446\n", diagnosticResult.StdOut);
+        Assert.Equal(string.Empty, diagnosticResult.StdErr);
+        Assert.Equal(diagnosticResult, productionResult);
+    }
+
+    [Fact]
+    public async Task Match_in_expression_position_keeps_order_laziness_and_loop_reevaluation()
+    {
+        const string source = """
+            enum Choice {
+              Off,
+              On(value: int),
+            }
+
+            function note(log: MutableArray<int>, mark: int, choice: Choice): Choice {
+              log[0] = log[0] * 10 + mark;
+              return choice;
+            }
+
+            function weight(log: MutableArray<int>, mark: int): int {
+              log[0] = log[0] * 10 + mark;
+              return mark;
+            }
+
+            function main(): int {
+              const log: MutableArray<int> = MutableArray<int>(1);
+              const ordered: int = weight(log, 1) + match note(log, 2, Choice.On(5)) { Off => 0, On(value) => value, };
+              const skipped: boolean = false && match note(log, 9, Choice.Off) { Off => true, On(value) => false, };
+              let remaining: Choice = Choice.On(3);
+              let loops: int = 0;
+              while (match remaining { Off => false, On(value) => value > 0, }) {
+                remaining = match remaining { Off => Choice.Off, On(value) => Choice.On(value - 1), };
+                loops = loops + 1;
+              }
+              let flag: int = 0;
+              if (!skipped) {
+                flag = 1;
+              }
+              return log[0] * 1000 + ordered * 100 + loops * 10 + flag;
+            }
+            """;
+
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir(source);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        foreach (JavaScriptEmissionProfile profile in new[] { JavaScriptEmissionProfile.Diagnostic, JavaScriptEmissionProfile.Production })
+        {
+            JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!, new JavaScriptEmissionOptions { Profile = profile });
+            Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+            Assert.DoesNotMatch(@"\(\(\) => \{ const __cope_m3_match", emitted.SourceText!);
+            ProcessResult result = await RunNodeAsync(emitted.SourceText + "\nconsole.log(main());\n");
+            // log 12: weight before note and the skipped note never runs; ordered 6; three loops; flag 1.
+            Assert.Equal("12631\n", result.StdOut);
+            Assert.Equal(string.Empty, result.StdErr);
+        }
     }
 
     [Fact]

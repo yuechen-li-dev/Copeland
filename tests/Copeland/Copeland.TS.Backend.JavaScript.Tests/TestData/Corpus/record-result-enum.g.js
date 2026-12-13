@@ -93,21 +93,17 @@ function main() {
     const event = __cope_m3_make_2(__cope_m3_type_9, "Moved", [__cope_m3_unwrap_16.$payload[0]]);
     const __cope_m3_match_17 = event;
     __cope_m3_validate_11(__cope_m3_match_17);
-    let __cope_m3_match_value_18;
     switch (__cope_m3_match_17.$tag) {
-        case "Moved":
-        {
+        case "Moved": {
             const point = __cope_m3_match_17.$payload[0];
+            const __cope_m3_record_receiver_18 = point;
+            __cope_m3_record_require_r1_6(__cope_m3_record_receiver_18);
+            const __cope_m3_ordered_20 = __cope_m3_record_receiver_18[__cope_m3_record_field___cope_00720031002e00660030_7];
             const __cope_m3_record_receiver_19 = point;
             __cope_m3_record_require_r1_6(__cope_m3_record_receiver_19);
-            const __cope_m3_ordered_21 = __cope_m3_record_receiver_19[__cope_m3_record_field___cope_00720031002e00660030_7];
-            const __cope_m3_record_receiver_20 = point;
-            __cope_m3_record_require_r1_6(__cope_m3_record_receiver_20);
-            __cope_m3_match_value_18 = (__cope_m3_ordered_21 + __cope_m3_record_receiver_20[__cope_m3_record_field___cope_00720031002e00660031_8]);
-            break;
+            return (__cope_m3_ordered_20 + __cope_m3_record_receiver_19[__cope_m3_record_field___cope_00720031002e00660031_8]);
         }
         default:
-            __cope_m3_panic_0();
+            return __cope_m3_panic_0();
     }
-    return __cope_m3_match_value_18;
 }

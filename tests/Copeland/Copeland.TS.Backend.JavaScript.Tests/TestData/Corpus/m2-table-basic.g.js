@@ -293,22 +293,42 @@ function bounds(index) {
     __cope_m3_column_require_16(__cope_m3_column_receiver_55);
     const __cope_m3_column_element_57 = __cope_m3_column_receiver_55[__cope_m3_column_read_15](__cope_m3_column_index_56);
     __cope_m3_result_validate_7(__cope_m3_column_element_57);
-    const __cope_m3_result_match_59 = __cope_m3_column_element_57;
-    __cope_m3_result_validate_7(__cope_m3_result_match_59);
-    let __cope_m3_result_value_60;
-    switch (__cope_m3_result_match_59.$tag) {
+    const __cope_m3_result_match_60 = __cope_m3_column_element_57;
+    __cope_m3_result_validate_7(__cope_m3_result_match_60);
+    let __cope_m3_result_value_61;
+    switch (__cope_m3_result_match_60.$tag) {
         case "ok": {
-            const value = __cope_m3_result_match_59.$payload[0];
-            __cope_m3_result_value_60 = value;
+            const value = __cope_m3_result_match_60.$payload[0];
+            __cope_m3_result_value_61 = value;
             break;
         }
         case "err": {
-            const error = __cope_m3_result_match_59.$payload[0];
-            __cope_m3_result_value_60 = (() => { const __cope_m3_match_58 = error; __cope_m3_validate_5(__cope_m3_match_58); switch (__cope_m3_match_58.$tag) { case "InvalidIndex": { const value = __cope_m3_match_58.$payload[0]; return 10; } case "OutOfBounds": { const value = __cope_m3_match_58.$payload[0]; const rowCount = __cope_m3_match_58.$payload[1]; return rowCount; } default: return __cope_m3_panic_0(); } })();
+            const error = __cope_m3_result_match_60.$payload[0];
+            const __cope_m3_match_58 = error;
+            __cope_m3_validate_5(__cope_m3_match_58);
+            let __cope_m3_match_value_59;
+            switch (__cope_m3_match_58.$tag) {
+                case "InvalidIndex":
+                {
+                    const value = __cope_m3_match_58.$payload[0];
+                    __cope_m3_match_value_59 = 10;
+                    break;
+                }
+                case "OutOfBounds":
+                {
+                    const value = __cope_m3_match_58.$payload[0];
+                    const rowCount = __cope_m3_match_58.$payload[1];
+                    __cope_m3_match_value_59 = rowCount;
+                    break;
+                }
+                default:
+                    __cope_m3_panic_0();
+            }
+            __cope_m3_result_value_61 = __cope_m3_match_value_59;
             break;
         }
         default:
             __cope_m3_panic_0();
     }
-    return __cope_m3_result_value_60;
+    return __cope_m3_result_value_61;
 }

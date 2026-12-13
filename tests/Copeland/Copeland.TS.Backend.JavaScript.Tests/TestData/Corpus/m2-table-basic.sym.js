@@ -266,22 +266,42 @@ function bounds(index) {
   $列验甲($临壬);
   const $临甲甲 = $临壬[$列取甲]($临癸);
   $果验甲($临甲甲);
-  const $临甲乙 = $临甲甲;
-  $果验甲($临甲乙);
-  let $临甲丙;
-  switch ($临甲乙.$tag) {
+  const $临甲丁 = $临甲甲;
+  $果验甲($临甲丁);
+  let $临甲戊;
+  switch ($临甲丁.$tag) {
     case "ok": {
-      const value = $临甲乙.$payload[0];
-      $临甲丙 = value;
+      const value = $临甲丁.$payload[0];
+      $临甲戊 = value;
       break;
     }
     case "err": {
-      const error = $临甲乙.$payload[0];
-      $临甲丙 = (() => { const $配临甲 = error; $枚验甲($配临甲); switch ($配临甲.$tag) { case "InvalidIndex": { const value = $配临甲.$payload[0]; return 10; } case "OutOfBounds": { const value = $配临甲.$payload[0]; const rowCount = $配临甲.$payload[1]; return rowCount; } default: return $终甲(); } })();
+      const error = $临甲丁.$payload[0];
+      const $临甲乙 = error;
+      $枚验甲($临甲乙);
+      let $临甲丙;
+      switch ($临甲乙.$tag) {
+        case "InvalidIndex":
+        {
+          const value = $临甲乙.$payload[0];
+          $临甲丙 = 10;
+          break;
+        }
+        case "OutOfBounds":
+        {
+          const value = $临甲乙.$payload[0];
+          const rowCount = $临甲乙.$payload[1];
+          $临甲丙 = rowCount;
+          break;
+        }
+        default:
+          $终甲();
+      }
+      $临甲戊 = $临甲丙;
       break;
     }
     default:
       $终甲();
   }
-  return $临甲丙;
+  return $临甲戊;
 }

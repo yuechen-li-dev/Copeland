@@ -437,7 +437,7 @@ function prove(): number {
             ["nominal-union.ts"] = (357, "FE2E63779FDC9C6B2497C1E43B79446212F6CCDB5B3A8D49571F263B02361296"),
             ["nominal-union.cope"] = (608, "69CEDD1030B756AFC481942309E7BF85D4E5AAEB7E636B5C0645EC364C051033"),
             ["nominal-union.g.cs"] = (1268, "56EDE4777585B3886F37F86B48332556AFE78CEEA86AEF5EBDC2BA43AF2BC34C"),
-            ["nominal-union.g.js"] = (6272, "BBAAA7FA856306904D74F64947A072BFA80958A46DA8C8E274660E7ABB37AAEC"),
+            ["nominal-union.g.js"] = (6114, "900D522491356F2515D98435456670B8E790E3EE5D2A0979A3933F347DD79439"),
         };
 
         foreach ((string fileName, (int expectedLength, string expectedHash)) in expected)

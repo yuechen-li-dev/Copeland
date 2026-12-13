@@ -42,7 +42,7 @@ public sealed class JavaScriptCorpusTests
         JavaScriptCompilation emitted = JavaScriptBackend.Emit(mir.Program!);
         Assert.True(emitted.Success);
         Assert.Equal(File.ReadAllText(expectedPath).Replace("\r\n", "\n", StringComparison.Ordinal), emitted.SourceText);
-        Assert.Equal("BBAAA7FA856306904D74F64947A072BFA80958A46DA8C8E274660E7ABB37AAEC", Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(expectedPath))));
+        Assert.Equal("900D522491356F2515D98435456670B8E790E3EE5D2A0979A3933F347DD79439", Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(expectedPath))));
     }
 
     [Fact]
@@ -72,8 +72,8 @@ public sealed class JavaScriptCorpusTests
     }
 
     [Theory]
-    [InlineData("payload-enum-match.g.js", "C62AF03259B14E94A41B5D6F58696E0E25F0E5CAA76DA31C63531934EE9FE1EC")]
-    [InlineData("nominal-enum-types.g.js", "242874B3B43AB5A206FDDFF81748B1BE3F80A19AD62864C74A99A0FF4E7B36A3")]
+    [InlineData("payload-enum-match.g.js", "5E6DE4CC18F00AB28C781B3178D7EB01D395B1E9D5534D9CB894180F2BD36C1B")]
+    [InlineData("nominal-enum-types.g.js", "4D38EC3A3E982DBFC95F7602B6649F99D11D553B894566190EBE10F2E93B210F")]
     [InlineData("result-construction-match.g.js", "37CDB992A39F0EE1E983DB4A7684766A22713492166F5DC56E4453F2DCEF0E59")]
     [InlineData("result-propagation.g.js", "B87568C95250D9415E1FDBB2DC46D4CD6FA893F8C8320D642E4E53B595607865")]
     public void Payload_Enum_Artifacts_Have_Stable_Hashes(string fileName, string expectedHash)
@@ -96,7 +96,7 @@ public sealed class JavaScriptCorpusTests
     }
 
     [Theory]
-    [InlineData("m2-table-basic.g.js", "2265D17F318247C97E32B2DFF03645C85A22D0D8B2083C9C16539BC52FC03A6B")]
+    [InlineData("m2-table-basic.g.js", "48A9DAE0257601F70365256DACC7DE22BC175DF3EC69E319E7367BB567C0AB71")]
     [InlineData("m2-table-nested.g.js", "7BC531341C558A4C7B0A29F80828B71649B07519477794B10148FC830DD1C4DA")]
     public void Table_Artifacts_Have_Stable_Hashes(string fileName, string expectedHash)
     {
@@ -109,7 +109,7 @@ public sealed class JavaScriptCorpusTests
     [Theory]
     [InlineData("record-basic.g.js", "3B67FE70D2912123FCF6BEF4D5D1ADA0C9B1D21F3F931335CD1405589BA473D0")]
     [InlineData("record-order-with.g.js", "A2A34C7F2CFEF31AA2186740C799249770D7050BE3C7FDD9052F8FE99D7BE146")]
-    [InlineData("record-result-enum.g.js", "8DEACC0FE023E665B4C777CBA364D2262673DB6F65EACDC9C548EA7014A64732")]
+    [InlineData("record-result-enum.g.js", "799F1E96DCC988079DA69E0C53283C186E38D73B38F8E419F62A86D372595CBA")]
     [InlineData("record-try-except.g.js", "E246048D818F5F6FF7DF932C546F112D7E4889C9A6CDB49EAB238BE47F0D7903")]
     [InlineData("inferred-reuse.g.js", "2A620DE6C9EAA21AC2DA56512A60DC8200F231CB34BBE245AA6516E6CFEE3EE5")]
     public void Record_Artifacts_Have_Stable_Hashes(string fileName, string expectedHash)

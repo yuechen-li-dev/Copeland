@@ -163,23 +163,36 @@ function main() {
   const $临乙 = box;
   $录验甲($临乙);
   const choice = $值造甲($枚型甲, "Value", [$临乙[$录域甲]]);
-  const result = $值造甲($果型甲, "ok", [(() => { const $配临甲 = choice; $枚验甲($配临甲); switch ($配临甲.$tag) { case "Value": { const operation = $配临甲.$payload[0]; return operation; } default: return $终甲(); } })()]);
-  const $临丙 = result;
-  $果验甲($临丙);
+  const $临丙 = choice;
+  $枚验甲($临丙);
   let $临丁;
   switch ($临丙.$tag) {
-    case "ok": {
+    case "Value":
+    {
       const operation = $临丙.$payload[0];
-      $临丁 = apply(operation, 1);
-      break;
-    }
-    case "err": {
-      const error = $临丙.$payload[0];
-      $临丁 = 0;
+      $临丁 = operation;
       break;
     }
     default:
       $终甲();
   }
-  return $临丁;
+  const result = $值造甲($果型甲, "ok", [$临丁]);
+  const $临戊 = result;
+  $果验甲($临戊);
+  let $临己;
+  switch ($临戊.$tag) {
+    case "ok": {
+      const operation = $临戊.$payload[0];
+      $临己 = apply(operation, 1);
+      break;
+    }
+    case "err": {
+      const error = $临戊.$payload[0];
+      $临己 = 0;
+      break;
+    }
+    default:
+      $终甲();
+  }
+  return $临己;
 }

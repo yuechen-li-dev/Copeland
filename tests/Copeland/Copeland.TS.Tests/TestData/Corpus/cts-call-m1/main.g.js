@@ -183,23 +183,36 @@ function main() {
     const __cope_m3_record_receiver_16 = box;
     __cope_m3_record_require_r1_5(__cope_m3_record_receiver_16);
     const choice = __cope_m3_make_1(__cope_m3_type_7, "Value", [__cope_m3_record_receiver_16[__cope_m3_record_field___cope_00720031002e00660030_6]]);
-    const result = __cope_m3_make_1(__cope_m3_result_type_13, "ok", [(() => { const __cope_m3_match_17 = choice; __cope_m3_validate_9(__cope_m3_match_17); switch (__cope_m3_match_17.$tag) { case "Value": { const operation = __cope_m3_match_17.$payload[0]; return operation; } default: return __cope_m3_panic_0(); } })()]);
-    const __cope_m3_result_match_18 = result;
-    __cope_m3_result_validate_14(__cope_m3_result_match_18);
-    let __cope_m3_result_value_19;
-    switch (__cope_m3_result_match_18.$tag) {
-        case "ok": {
-            const operation = __cope_m3_result_match_18.$payload[0];
-            __cope_m3_result_value_19 = apply(operation, 1);
-            break;
-        }
-        case "err": {
-            const error = __cope_m3_result_match_18.$payload[0];
-            __cope_m3_result_value_19 = 0;
+    const __cope_m3_match_17 = choice;
+    __cope_m3_validate_9(__cope_m3_match_17);
+    let __cope_m3_match_value_18;
+    switch (__cope_m3_match_17.$tag) {
+        case "Value":
+        {
+            const operation = __cope_m3_match_17.$payload[0];
+            __cope_m3_match_value_18 = operation;
             break;
         }
         default:
             __cope_m3_panic_0();
     }
-    return __cope_m3_result_value_19;
+    const result = __cope_m3_make_1(__cope_m3_result_type_13, "ok", [__cope_m3_match_value_18]);
+    const __cope_m3_result_match_19 = result;
+    __cope_m3_result_validate_14(__cope_m3_result_match_19);
+    let __cope_m3_result_value_20;
+    switch (__cope_m3_result_match_19.$tag) {
+        case "ok": {
+            const operation = __cope_m3_result_match_19.$payload[0];
+            __cope_m3_result_value_20 = apply(operation, 1);
+            break;
+        }
+        case "err": {
+            const error = __cope_m3_result_match_19.$payload[0];
+            __cope_m3_result_value_20 = 0;
+            break;
+        }
+        default:
+            __cope_m3_panic_0();
+    }
+    return __cope_m3_result_value_20;
 }
