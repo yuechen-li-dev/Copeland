@@ -3063,6 +3063,58 @@ public sealed class JavaScriptRuntimeTests
     }
 
     [Fact]
+    public async Task Production_callables_are_direct_functions_with_snapshot_captures()
+    {
+        const string source = """
+            type Operation = (value: int) => int;
+            record Box { operation: Operation; }
+            enum Choice { Value(operation: Operation), }
+
+            function triple(value: int): int { return value * 3; }
+
+            function makeAdder(base: int): Operation {
+                return capture { base } (value: int) => base + value;
+            }
+
+            function apply(operation: Operation, value: int): int {
+                return operation(value);
+            }
+
+            function main(): int {
+                let base: int = 1;
+                const adder: Operation = capture { base } (value: int) => base + value;
+                base = 100;
+                const box: Box = { operation: makeAdder(10) };
+                const choice: Choice = Choice.Value(triple);
+                const fromChoice: int = match choice { Value(operation) => operation(2), };
+                return apply(adder, 1) * 10000 + box.operation(5) * 100 + fromChoice + apply(triple, 0);
+            }
+            """;
+
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir(source);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation production = JavaScriptBackend.Emit(
+            compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
+        JavaScriptCompilation diagnostic = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!);
+        Assert.True(production.Success, string.Join(Environment.NewLine, production.Diagnostics));
+        string apply = Regex.Match(production.SourceText!, @"function apply\(operation, value\) \{[^}]*\}").Value;
+        Assert.Equal("function apply(operation, value) {\n    return (operation)(value);\n}", apply);
+
+        // The capture snapshots base = 1; the later assignment of 100 is not observed.
+        string script = """
+            console.log(main());
+            console.log(__cope_callable_instances.has(makeAdder(1)), typeof makeAdder(1));
+            try { __cope_callable_invoke(makeAdder(1), "(named:int)->named:boolean", [1]); } catch (error) { console.log(error.message); }
+            """;
+        ProcessResult productionResult = await RunNodeAsync(production.SourceText + "\n" + script);
+        Assert.Equal("21506\ntrue function\nCOPE-PANIC-CALLABLE: invalid callable\n", productionResult.StdOut);
+        Assert.Equal(string.Empty, productionResult.StdErr);
+        ProcessResult diagnosticResult = await RunNodeAsync(diagnostic.SourceText + "\nconsole.log(main());\n");
+        Assert.Equal("21506\n", diagnosticResult.StdOut);
+    }
+
+    [Fact]
     public async Task Match_in_expression_position_keeps_order_laziness_and_loop_reevaluation()
     {
         const string source = """

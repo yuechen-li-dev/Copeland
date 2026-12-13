@@ -285,7 +285,7 @@ public static partial class JavaScriptBackend
         if (usesCallables)
         {
             writer.WriteLine();
-            EmitCallableRuntime(writer, usesCapturedCallables, usesSharedBrowserInteropRuntime);
+            EmitCallableRuntime(writer, usesCapturedCallables, usesSharedBrowserInteropRuntime, IsProduction(names));
         }
 
         bool usesValueRuntime = catalog.Enums.Count > 0 || catalog.Records.Count > 0
@@ -371,7 +371,6 @@ public static partial class JavaScriptBackend
             EmitInvariantPanic(writer, names);
         }
         names.EmitArrayHelpers(writer);
-        names.EmitFixedCallableHelpers(writer, usesCapturedCallables || usesSharedBrowserInteropRuntime);
         JavaScriptNodeProjectionBindings? sharedNodeProjections = null;
         if (effectiveOptions.EmitNodeInterop && effectiveOptions.CaptureProjectSections)
         {
@@ -1833,11 +1832,11 @@ public static partial class JavaScriptBackend
         }
     }
 
-    private static void EmitCallableRuntime(JavaScriptTextWriter writer, bool usesCapturedCallables, bool shareAcrossModules)
+    private static void EmitCallableRuntime(JavaScriptTextWriter writer, bool usesCapturedCallables, bool shareAcrossModules, bool production)
     {
         if (!shareAcrossModules)
         {
-            EmitLocalCallableRuntime(writer, usesCapturedCallables);
+            EmitLocalCallableRuntime(writer, usesCapturedCallables, production);
             return;
         }
 
@@ -1861,80 +1860,22 @@ public static partial class JavaScriptBackend
         writer.WriteLine("const __cope_callable_environment_instances = __cope_callable_runtime.environmentInstances;");
         writer.WriteLine("const __cope_callable_environment_values = __cope_callable_runtime.environmentValues;");
         writer.WriteLine("const __cope_callable_host_carriers = __cope_callable_runtime.hostCarriers;");
-        writer.WriteLine("function __cope_callable_ref(signature, code) {");
-        writer.Indent();
-        writer.WriteLine("const carrier = Object.create(null);");
-        writer.WriteLine("__cope_callable_signatures.set(carrier, signature);");
-        writer.WriteLine("__cope_callable_codes.set(carrier, code);");
-        writer.WriteLine("__cope_callable_instances.add(carrier);");
-        writer.WriteLine("return Object.freeze(carrier);");
-        writer.Unindent();
-        writer.WriteLine("}");
-        writer.WriteLine("function __cope_callable_host(signature, hostCallable) {");
-        writer.Indent();
-        writer.WriteLine("if (typeof hostCallable !== \"function\") throw new Error(\"COPE-PANIC-CALLABLE: host returned a non-callable value\");");
-        writer.WriteLine("return __cope_callable_ref(signature, (...argumentsInOrder) => hostCallable(...argumentsInOrder));");
-        writer.Unindent();
-        writer.WriteLine("}");
-        writer.WriteLine("function __cope_callable_host_retained(signature, hostCallable) {");
-        writer.Indent();
-        writer.WriteLine("if (typeof hostCallable !== \"function\") throw new Error(\"COPE-PANIC-CALLABLE: host supplied a non-callable callback argument\");");
-        writer.WriteLine("let bySignature = __cope_callable_host_carriers.get(hostCallable);");
-        writer.WriteLine("if (bySignature === undefined) {");
-        writer.Indent();
-        writer.WriteLine("bySignature = new Map();");
-        writer.WriteLine("__cope_callable_host_carriers.set(hostCallable, bySignature);");
-        writer.Unindent();
-        writer.WriteLine("}");
-        writer.WriteLine("let carrier = bySignature.get(signature);");
-        writer.WriteLine("if (carrier === undefined) {");
-        writer.Indent();
-        writer.WriteLine("carrier = __cope_callable_host(signature, hostCallable);");
-        writer.WriteLine("bySignature.set(signature, carrier);");
-        writer.Unindent();
-        writer.WriteLine("}");
-        writer.WriteLine("return carrier;");
-        writer.Unindent();
-        writer.WriteLine("}");
-        writer.WriteLine("function __cope_callable_capture(signature, code, values) {");
-        writer.Indent();
-        writer.WriteLine("const environment = Object.create(null);");
-        writer.WriteLine("__cope_callable_environment_values.set(environment, Object.freeze(values.slice()));");
-        writer.WriteLine("__cope_callable_environment_instances.add(environment);");
-        writer.WriteLine("Object.freeze(environment);");
-        writer.WriteLine("const carrier = Object.create(null);");
-        writer.WriteLine("__cope_callable_signatures.set(carrier, signature);");
-        writer.WriteLine("__cope_callable_codes.set(carrier, code);");
-        writer.WriteLine("__cope_callable_environments.set(carrier, environment);");
-        writer.WriteLine("__cope_callable_instances.add(carrier);");
-        writer.WriteLine("return Object.freeze(carrier);");
-        writer.Unindent();
-        writer.WriteLine("}");
-        EmitCallableDispatch(writer, "__cope_callable_invoke", signature: null, arity: 0, usesEnvironments: true);
-    }
-
-    private static void EmitLocalCallableRuntime(JavaScriptTextWriter writer, bool usesCapturedCallables)
-    {
-        writer.WriteLine("const __cope_callable_instances = new WeakSet();");
-        writer.WriteLine("const __cope_callable_signatures = new WeakMap();");
-        writer.WriteLine("const __cope_callable_codes = new WeakMap();");
-        writer.WriteLine("const __cope_callable_host_carriers = new WeakMap();");
-        if (usesCapturedCallables)
+        if (production)
         {
-            writer.WriteLine("const __cope_callable_environments = new WeakMap();");
-            writer.WriteLine("const __cope_callable_environment_instances = new WeakSet();");
-            writer.WriteLine("const __cope_callable_environment_values = new WeakMap();");
+            EmitProductionCallableReference(writer);
         }
-
-        writer.WriteLine("function __cope_callable_ref(signature, code) {");
-        writer.Indent();
-        writer.WriteLine("const carrier = Object.create(null);");
-        writer.WriteLine("__cope_callable_signatures.set(carrier, signature);");
-        writer.WriteLine("__cope_callable_codes.set(carrier, code);");
-        writer.WriteLine("__cope_callable_instances.add(carrier);");
-        writer.WriteLine("return Object.freeze(carrier);");
-        writer.Unindent();
-        writer.WriteLine("}");
+        else
+        {
+            writer.WriteLine("function __cope_callable_ref(signature, code) {");
+            writer.Indent();
+            writer.WriteLine("const carrier = Object.create(null);");
+            writer.WriteLine("__cope_callable_signatures.set(carrier, signature);");
+            writer.WriteLine("__cope_callable_codes.set(carrier, code);");
+            writer.WriteLine("__cope_callable_instances.add(carrier);");
+            writer.WriteLine("return Object.freeze(carrier);");
+            writer.Unindent();
+            writer.WriteLine("}");
+        }
         writer.WriteLine("function __cope_callable_host(signature, hostCallable) {");
         writer.Indent();
         writer.WriteLine("if (typeof hostCallable !== \"function\") throw new Error(\"COPE-PANIC-CALLABLE: host returned a non-callable value\");");
@@ -1961,7 +1902,11 @@ public static partial class JavaScriptBackend
         writer.WriteLine("return carrier;");
         writer.Unindent();
         writer.WriteLine("}");
-        if (usesCapturedCallables)
+        if (production)
+        {
+            EmitProductionCallableCapture(writer);
+        }
+        else
         {
             writer.WriteLine("function __cope_callable_capture(signature, code, values) {");
             writer.Indent();
@@ -1978,8 +1923,122 @@ public static partial class JavaScriptBackend
             writer.Unindent();
             writer.WriteLine("}");
         }
+        EmitCallableDispatch(writer, "__cope_callable_invoke", signature: null, arity: 0, usesEnvironments: true);
+    }
+
+    private static void EmitLocalCallableRuntime(JavaScriptTextWriter writer, bool usesCapturedCallables, bool production)
+    {
+        writer.WriteLine("const __cope_callable_instances = new WeakSet();");
+        writer.WriteLine("const __cope_callable_signatures = new WeakMap();");
+        writer.WriteLine("const __cope_callable_codes = new WeakMap();");
+        writer.WriteLine("const __cope_callable_host_carriers = new WeakMap();");
+        if (usesCapturedCallables)
+        {
+            writer.WriteLine("const __cope_callable_environments = new WeakMap();");
+            writer.WriteLine("const __cope_callable_environment_instances = new WeakSet();");
+            writer.WriteLine("const __cope_callable_environment_values = new WeakMap();");
+        }
+
+        if (production)
+        {
+            EmitProductionCallableReference(writer);
+        }
+        else
+        {
+            writer.WriteLine("function __cope_callable_ref(signature, code) {");
+            writer.Indent();
+            writer.WriteLine("const carrier = Object.create(null);");
+            writer.WriteLine("__cope_callable_signatures.set(carrier, signature);");
+            writer.WriteLine("__cope_callable_codes.set(carrier, code);");
+            writer.WriteLine("__cope_callable_instances.add(carrier);");
+            writer.WriteLine("return Object.freeze(carrier);");
+            writer.Unindent();
+            writer.WriteLine("}");
+        }
+        writer.WriteLine("function __cope_callable_host(signature, hostCallable) {");
+        writer.Indent();
+        writer.WriteLine("if (typeof hostCallable !== \"function\") throw new Error(\"COPE-PANIC-CALLABLE: host returned a non-callable value\");");
+        writer.WriteLine("return __cope_callable_ref(signature, (...argumentsInOrder) => hostCallable(...argumentsInOrder));");
+        writer.Unindent();
+        writer.WriteLine("}");
+        writer.WriteLine("function __cope_callable_host_retained(signature, hostCallable) {");
+        writer.Indent();
+        writer.WriteLine("if (typeof hostCallable !== \"function\") throw new Error(\"COPE-PANIC-CALLABLE: host supplied a non-callable callback argument\");");
+        writer.WriteLine("let bySignature = __cope_callable_host_carriers.get(hostCallable);");
+        writer.WriteLine("if (bySignature === undefined) {");
+        writer.Indent();
+        writer.WriteLine("bySignature = new Map();");
+        writer.WriteLine("__cope_callable_host_carriers.set(hostCallable, bySignature);");
+        writer.Unindent();
+        writer.WriteLine("}");
+        writer.WriteLine("let carrier = bySignature.get(signature);");
+        writer.WriteLine("if (carrier === undefined) {");
+        writer.Indent();
+        writer.WriteLine("carrier = __cope_callable_host(signature, hostCallable);");
+        writer.WriteLine("bySignature.set(signature, carrier);");
+        writer.Unindent();
+        writer.WriteLine("}");
+        writer.WriteLine("return carrier;");
+        writer.Unindent();
+        writer.WriteLine("}");
+        if (usesCapturedCallables)
+        {
+            if (production)
+            {
+                EmitProductionCallableCapture(writer);
+            }
+            else
+            {
+                writer.WriteLine("function __cope_callable_capture(signature, code, values) {");
+                writer.Indent();
+                writer.WriteLine("const environment = Object.create(null);");
+                writer.WriteLine("__cope_callable_environment_values.set(environment, Object.freeze(values.slice()));");
+                writer.WriteLine("__cope_callable_environment_instances.add(environment);");
+                writer.WriteLine("Object.freeze(environment);");
+                writer.WriteLine("const carrier = Object.create(null);");
+                writer.WriteLine("__cope_callable_signatures.set(carrier, signature);");
+                writer.WriteLine("__cope_callable_codes.set(carrier, code);");
+                writer.WriteLine("__cope_callable_environments.set(carrier, environment);");
+                writer.WriteLine("__cope_callable_instances.add(carrier);");
+                writer.WriteLine("return Object.freeze(carrier);");
+                writer.Unindent();
+                writer.WriteLine("}");
+            }
+        }
 
         EmitCallableDispatch(writer, "__cope_callable_invoke", signature: null, arity: 0, usesCapturedCallables);
+    }
+
+    // Production callables are plain JavaScript functions: a reference is the function itself and a
+    // capture is the code function bound to its snapshot values. Each one is registered when it is
+    // created, so the checked boundary invoke and the validators keep working, while calls inside
+    // generated code are direct calls with no registry lookups.
+    private static void EmitProductionCallableReference(JavaScriptTextWriter writer)
+    {
+        writer.WriteLine("function __cope_callable_register(signature, carrier) {");
+        writer.Indent();
+        writer.WriteLine("__cope_callable_signatures.set(carrier, signature);");
+        writer.WriteLine("__cope_callable_codes.set(carrier, carrier);");
+        writer.WriteLine("__cope_callable_instances.add(carrier);");
+        writer.WriteLine("return carrier;");
+        writer.Unindent();
+        writer.WriteLine("}");
+        writer.WriteLine("function __cope_callable_ref(signature, code) {");
+        writer.Indent();
+        writer.WriteLine("if (__cope_callable_signatures.get(code) === signature) return code;");
+        writer.WriteLine("if (__cope_callable_instances.has(code)) return __cope_callable_register(signature, (...argumentsInOrder) => code(...argumentsInOrder));");
+        writer.WriteLine("return __cope_callable_register(signature, code);");
+        writer.Unindent();
+        writer.WriteLine("}");
+    }
+
+    private static void EmitProductionCallableCapture(JavaScriptTextWriter writer)
+    {
+        writer.WriteLine("function __cope_callable_capture(signature, code, values) {");
+        writer.Indent();
+        writer.WriteLine("return __cope_callable_register(signature, code.bind(undefined, ...values));");
+        writer.Unindent();
+        writer.WriteLine("}");
     }
 
     private static void EmitCallableDispatch(JavaScriptTextWriter writer, string name, string? signature, int arity, bool usesEnvironments)
@@ -5444,10 +5503,10 @@ public static partial class JavaScriptBackend
         var expressions = new List<EmittedExpression> { EmitExpression(invoke.Callee, function, catalog, results, names, flowEnabled) };
         expressions.AddRange(invoke.Arguments.Select(argument => EmitExpression(argument, function, catalog, results, names, flowEnabled)));
         string signature = invoke.Callee.Type is MirCallableType callable ? CallableTypeIdentity(callable) : "invalid";
-        if (IsProduction(names) && invoke.Callee.Type is MirCallableType && invoke.Arguments.Count <= 4)
+        if (IsProduction(names) && invoke.Callee.Type is MirCallableType)
         {
-            string helper = names.FixedCallableHelper(signature, invoke.Arguments.Count);
-            return CombineOrdered(expressions, names, values => $"{helper}({string.Join(", ", values)})");
+            // Production callables are registered JavaScript functions, trusted inside generated code.
+            return CombineOrdered(expressions, names, values => $"({values[0]})({string.Join(", ", values.Skip(1))})");
         }
         return CombineOrdered(expressions, names, values => $"__cope_callable_invoke({values[0]}, {JavaScriptLiteralWriter.WriteString(signature)}, [{string.Join(", ", values.Skip(1))}])");
     }
@@ -7248,7 +7307,6 @@ public static partial class JavaScriptBackend
         private string? presentElementHelper;
         private string? arrayAllocationHelper;
         private string? booleanArrayAllocationHelper;
-        private readonly Dictionary<(string Signature, int Arity), string> fixedCallableHelpers = [];
         public string? NodeArraySnapshotHelper { get; private set; }
         public HashSet<string> NodeArraySnapshotFunctions { get; } = new(StringComparer.Ordinal);
 
@@ -7395,25 +7453,6 @@ public static partial class JavaScriptBackend
 
         public JavaScriptNodeProjectionBindings AllocateNodeProjections()
             => new(allocator.AllocateRuntimeHelper("node_check"), allocator.AllocateRuntimeHelper("node_array"));
-
-        public string FixedCallableHelper(string signature, int arity)
-        {
-            if (!fixedCallableHelpers.TryGetValue((signature, arity), out string? name))
-            {
-                name = allocator.AllocateRuntimeHelper("call");
-                fixedCallableHelpers.Add((signature, arity), name);
-            }
-            return name;
-        }
-
-        public void EmitFixedCallableHelpers(JavaScriptTextWriter writer, bool usesEnvironments)
-        {
-            foreach (var (key, name) in fixedCallableHelpers)
-            {
-                writer.WriteLine();
-                EmitCallableDispatch(writer, name, key.Signature, key.Arity, usesEnvironments);
-            }
-        }
 
         public void EmitArrayHelpers(JavaScriptTextWriter writer)
         {
