@@ -8450,7 +8450,8 @@ public static partial class Binder
             }
             if (op is SyntaxKind.EqualsEqualsToken or SyntaxKind.BangEqualsToken)
             {
-                if (l.Type == r.Type && IsPrimitiveEqualityType(l.Type))
+                // 'number' is a transparent alias of 'float', so equivalence, not symbol identity, decides.
+                if (TypeFacts.AreEquivalent(l.Type, r.Type) && IsPrimitiveEqualityType(l.Type))
                 {
                     return new BoundBinaryExpression(l, op, r, PrimitiveTypeSymbol.Boolean);
                 }
