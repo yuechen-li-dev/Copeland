@@ -2743,12 +2743,30 @@ public static partial class JavaScriptBackend
 
         writer.WriteLine();
         string parameters = string.Join(", ", record.Fields.Select((_, index) => $"field{index}"));
+        string productionClass = names.RecordConstructor(record) + "_carrier";
+        if (IsProduction(names))
+        {
+            // One class per record: its instances share one hidden class and hold only their fields,
+            // the same shape an ordinary TypeScript class gets. The nominal brand lives on the prototype.
+            writer.WriteLine($"class {productionClass} {{");
+            writer.Indent();
+            writer.WriteLine($"constructor({parameters}) {{");
+            writer.Indent();
+            for (int index = 0; index < record.Fields.Count; index += 1)
+            {
+                writer.WriteLine($"this.{ProductionRecordFieldName(record, record.Fields[index])} = field{index};");
+            }
+            writer.Unindent();
+            writer.WriteLine("}");
+            writer.Unindent();
+            writer.WriteLine("}");
+            writer.WriteLine($"Object.defineProperty({productionClass}.prototype, {typeToken}, {{ value: {typeToken} }});");
+        }
         writer.WriteLine($"function {names.RecordConstructor(record)}({parameters}) {{");
         writer.Indent();
         if (IsProduction(names))
         {
-            string properties = string.Join(", ", record.Fields.Select((field, index) => $"{ProductionRecordFieldName(record, field)}: field{index}"));
-            writer.WriteLine($"return {{ [{typeToken}]: {typeToken}, {properties} }};");
+            writer.WriteLine($"return new {productionClass}({parameters});");
         }
         else
         {
@@ -2783,7 +2801,7 @@ public static partial class JavaScriptBackend
                 "value === null",
                 $"value[{typeToken}] !== {typeToken}",
                 $"Object.keys(value).length !== {record.Fields.Count}",
-                "Object.getOwnPropertySymbols(value).length !== 1",
+                "Object.getOwnPropertySymbols(value).length !== 0",
             };
             productionConditions.AddRange(record.Fields.Select(field => $"!Object.prototype.hasOwnProperty.call(value, {JavaScriptLiteralWriter.WriteString(ProductionRecordFieldName(record, field))})"));
             writer.WriteLine($"if ({string.Join(" || ", productionConditions)}) {{");

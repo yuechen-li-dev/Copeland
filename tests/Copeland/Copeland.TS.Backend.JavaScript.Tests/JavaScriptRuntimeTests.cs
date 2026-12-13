@@ -610,9 +610,10 @@ public sealed class JavaScriptRuntimeTests
 
             const output = [null];
             console.log(local(7), store(11, output), output[0].$f0);
-            console.log(Object.getOwnPropertySymbols(output[0]).length, Object.getOwnPropertySymbols(returned(13)).length);
+            console.log(Object.getPrototypeOf(output[0]) !== Object.prototype, Object.getPrototypeOf(returned(13)) !== Object.prototype);
             """);
-        Assert.Equal("7 11 11\n1 1\n", result.StdOut);
+        // Escaping records are instances of the record's carrier class, which holds the brand.
+        Assert.Equal("7 11 11\ntrue true\n", result.StdOut);
     }
 
     [Fact]
@@ -3399,7 +3400,7 @@ public sealed class JavaScriptRuntimeTests
 
         Assert.True(validated.Success, string.Join(Environment.NewLine, validated.Diagnostics));
         Assert.True(production.Success, string.Join(Environment.NewLine, production.Diagnostics));
-        Assert.Contains("return { [", production.SourceText, StringComparison.Ordinal);
+        Assert.Matches(@"class __cope_m3_record_make_\w+_carrier \{", production.SourceText);
         Assert.Contains("$f0", production.SourceText, StringComparison.Ordinal);
         Assert.Contains("$p0", production.SourceText, StringComparison.Ordinal);
         Assert.DoesNotContain("new WeakSet()", production.SourceText, StringComparison.Ordinal);
