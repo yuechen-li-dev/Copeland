@@ -2850,6 +2850,10 @@ public static partial class CSharpBackend
                     .Concat(loop.Condition is null ? [] : EnumerateCallableConstructions(loop.Condition))
                     .Concat(loop.Increment is null ? [] : EnumerateCallableConstructions(loop.Increment))
                     .Concat(loop.BodyStatements.SelectMany(EnumerateCallableConstructions));
+            case MirForOfStatement loop:
+                return EnumerateCallableConstructions(loop.Iterable).Concat(loop.BodyStatements.SelectMany(EnumerateCallableConstructions));
+            case MirYieldStatement { Expression: not null } yielded:
+                return EnumerateCallableConstructions(yielded.Expression);
             default:
                 return [];
         }

@@ -53,8 +53,9 @@ function __cope_native_StringFromCode(code) {
 }
 
 // ASCII case mapping: only A-Z and a-z change, so the result is the same on every backend.
+const __cope_native_non_ascii = /[^\x00-\x7F]/;
 function __cope_native_StringAsciiLower(value) {
-    if (!/[^\x00-\x7F]/.test(value)) {
+    if (!__cope_native_non_ascii.test(value)) {
         return value.toLowerCase();
     }
     let result = "";
@@ -66,7 +67,7 @@ function __cope_native_StringAsciiLower(value) {
 }
 
 function __cope_native_StringAsciiUpper(value) {
-    if (!/[^\x00-\x7F]/.test(value)) {
+    if (!__cope_native_non_ascii.test(value)) {
         return value.toUpperCase();
     }
     let result = "";
@@ -91,6 +92,10 @@ function __cope_native_StringMatches(value, pattern) {
 // Stable order by precomputed keys: equal keys keep their original order. Strings compare by
 // UTF-16 code unit, the same ordinal order .NET uses. A count of -1 keeps every item.
 function __cope_native_SortByKeys(items, keys, descending, count) {
+    const packed = __cope_native_PackIntegerKeys(keys, descending);
+    if (packed !== null) {
+        return __cope_native_TakeByPackedOrder(items, packed, count);
+    }
     const order = new Array(items.length);
     for (let index = 0; index < order.length; index += 1) {
         order[index] = index;
@@ -114,6 +119,53 @@ function __cope_native_SortByKeys(items, keys, descending, count) {
     const result = new Array(length);
     for (let index = 0; index < length; index += 1) {
         result[index] = items[order[index]];
+    }
+    return Object.freeze(result);
+}
+
+// Integer keys sort fastest as numbers: each slot holds (rank of key) * length + index, so a
+// plain numeric sort orders by key and, for equal keys, by original position. Returns null when
+// a key is not an integer or the packed value would leave the exact double range.
+function __cope_native_PackIntegerKeys(keys, descending) {
+    const length = keys.length;
+    if (length === 0) {
+        return null;
+    }
+    let low = keys[0];
+    let high = keys[0];
+    for (let index = 0; index < length; index += 1) {
+        const key = keys[index];
+        if (!Number.isInteger(key)) {
+            return null;
+        }
+        if (key < low) {
+            low = key;
+        }
+        if (key > high) {
+            high = key;
+        }
+    }
+    if ((high - low + 1) * length > Number.MAX_SAFE_INTEGER) {
+        return null;
+    }
+    const packed = new Float64Array(length);
+    for (let index = 0; index < length; index += 1) {
+        const rank = descending ? high - keys[index] : keys[index] - low;
+        packed[index] = rank * length + index;
+    }
+    packed.sort();
+    return packed;
+}
+
+function __cope_native_TakeByPackedOrder(items, packed, count) {
+    const length = items.length;
+    let taken = length;
+    if (count >= 0 && count < taken) {
+        taken = count;
+    }
+    const result = new Array(taken);
+    for (let index = 0; index < taken; index += 1) {
+        result[index] = items[packed[index] % length];
     }
     return Object.freeze(result);
 }
