@@ -1,8 +1,8 @@
 # Copeland TS JSON design (CTS-JSON-M0a)
 
-**Status:** accepted design, documentation only. Implementation follows the
-milestone ladder at the end of this document. No compiler behavior changes in
-M0a.
+**Status:** accepted and implemented. CTS-JSON-M1 through M5 implement it; see
+[Implementation record](#implementation-record) for the places where
+measurement or the codebase changed a decision.
 
 ## Executive decision
 
@@ -15,9 +15,10 @@ Copeland handles JSON with one schema and two timings.
   value or a typed error that names the path that failed.
 - **Compile time:** data the program owns at build time (configuration,
   fixtures, seed data, assets) is compiled in. Authored data is already handled
-  by `.obj.ts` and `.tson` assets. CTS-JSON-M5 adds `.json` files as
-  compile-time assets decoded with the same mapping rules as runtime JSON. That
-  data is never parsed or stringified at runtime.
+  by `.obj.ts` and `.tson` assets. `.json` files are compile-time assets too:
+  `const config: Config = jsonAsset("config.json");` decodes the file with the
+  same mapping rules as runtime JSON, strictly. That data is never parsed or
+  stringified at runtime.
 - **Runtime:** data that crosses a process boundary while the program runs
   (HTTP bodies, user files, other processes) uses two reserved intrinsics:
 
@@ -136,8 +137,9 @@ parity choice, not an oversight.
 
 These follow the rules for `tsonEncode`:
 
-- The three names are reserved. They cannot be declared, shadowed or used as
-  first-class values.
+- The four intrinsic names (`jsonEncode`, `jsonDecode`, `jsonDecodeStrict`,
+  `jsonAsset`) and the three compiler-owned type names are reserved. They
+  cannot be declared, shadowed or used as first-class values.
 - Each takes exactly one argument.
 - An unsupported type anywhere reachable from the root is a compile-time error
   that names the path to the offending field.
@@ -152,13 +154,13 @@ These follow the rules for `tsonEncode`:
 | `float`, `number` | number | any finite number | ECMAScript `Number::toString`; non-finite is `NonFiniteNumber` |
 | `T[]` | array | every element decoded as `T` | elements in order |
 | `Set<T>` | array | duplicates collapse, keeping the first occurrence | insertion order |
-| `Map<string, V>` | object | see [Map key order](#map-key-order) | insertion order |
+| `Map<string, V>` | object | see [Map key order](#map-key-order) | ECMAScript property order, see [Map key order](#map-key-order) |
 | `Map<int, V>` | object, keys in canonical int form (`"12"`, `"-3"`) | non-canonical keys (`"012"`, `"1.0"`) are `WrongType` | key written in canonical form |
 | record | object | fields matched by name; unknown keys ignored (or `UnknownField` in strict mode); duplicate keys take the last value | fields in declaration order |
 | `Option<T>` record field (incl. `field?: T`) | key present or absent | an absent key or `null` is `None` | `None` leaves the key out |
 | `Option<T>` elsewhere (array element, Map value, root) | `null` or the value | `null` is `None` | `None` is `null` |
 | enum whose cases all have no payload | string, the case name exactly as declared | an unknown name is `UnknownCase` | the case name |
-| enum with any payload case, nominal union | object `{ "kind": "Case", ...payload }` | dispatch on `kind`, then decode the payload as a record | `kind` first, then payload fields in declaration order |
+| enum with any payload case, nominal union | object `{ "kind": "Case", ...payload }` | dispatch on `kind`, then decode the payload fields | `kind` first, then payload fields in declaration order |
 | `Result`, callables, `Mutable*`, async, iterable, tables, `long`, classes, external or host types | none | compile-time error | compile-time error |
 
 Details:
@@ -166,7 +168,10 @@ Details:
 - **Union payloads are flattened.** In a nominal union such as
   `type Shape = Circle | Rectangle`, the case name is the member record's name,
   and that record's fields sit next to `kind`. In a payload enum such as
-  `Node(left: Tree, right: Tree)`, the payload field names become keys.
+  `Node(left: Tree, right: Tree)`, the payload field names become keys. The
+  rule is structural: any case written `Name(value: Name)`, which is exactly
+  what a union declares, flattens. A union and its equivalent payload enum
+  therefore encode identically, as the union design requires.
 - **`kind` is reserved inside tagged objects.** A payload field or union member
   field named `kind` is a compile-time error. A per-type override of the tag key
   is deferred until a real API needs it.
@@ -185,15 +190,22 @@ Details:
 
 ### Map key order
 
-`JSON.parse` returns objects in ECMAScript property order: keys that are array
-indexes (canonical integers from 0 to 2^32 - 2) come first in ascending numeric
-order, and then all other keys in the order they appear in the text. A
-duplicate key keeps the position of its first occurrence and takes the value of
-its last. The JavaScript decoder iterates in that order. The .NET decoder reads
-the text in order, so it must reproduce the same ordering explicitly, including
-the duplicate-key rule. The `Map` that results has the same insertion order on
-both backends. Record fields are not affected, because they are looked up by
-name.
+JavaScript objects use ECMAScript property order: keys that are array indexes
+(canonical integers from 0 to 2^32 - 2) come first in ascending numeric order,
+and then all other keys in insertion order. Both directions follow it.
+
+- **Decode.** `JSON.parse` returns objects in this order, with array-index keys
+  first and the rest in text order. A duplicate key keeps the position of its
+  first occurrence and takes the value of its last. The JavaScript decoder
+  iterates in that order. The .NET decoder reads the text in order, so it
+  reproduces the same ordering explicitly, including the duplicate-key rule.
+- **Encode.** A `Map` is written as `JSON.stringify(Object.fromEntries(map))`
+  would write it: array-index keys first, then the rest in insertion order.
+  `Map<int, V>` keys are compared in their decimal form, so non-negative keys
+  come first. Encoding a decoded `Map` therefore reproduces the same order.
+
+The `Map` that results has the same insertion order on both backends. Record
+fields are not affected, because they are looked up by name.
 
 ## Encoding parity
 
@@ -212,10 +224,10 @@ and send them over the wire. Both backends must produce exactly the text that
   form when the decimal exponent is from -6 through 20, otherwise as `1e+21`
   or `1.5e-7`. `-0` is written as `0`.
 
-On JavaScript this falls out of the host. On .NET it is generated code:
-`System.Text.Json`'s writer escapes differently by default, and .NET's
-round-trip number formatting uses different exponent rules. The .NET runtime
-therefore contains:
+On JavaScript this falls out of the host, because the encoder calls
+`JSON.stringify`. On .NET it is generated code: `System.Text.Json`'s writer
+escapes differently by default, and .NET's round-trip number formatting uses
+different exponent rules. The .NET runtime therefore contains:
 
 - a string escaper that follows the list above;
 - a port of `Number::toString` that takes its shortest round-trip digits from
@@ -232,90 +244,102 @@ they agree on `kind` and `path`, which is always `$`.
 Decoding treats input as hostile. The limits are fixed in v1 and shared by both
 backends:
 
-- nesting depth: 64;
+- nesting depth of the decoded value: 64;
 - input length: 64 Mi UTF-16 code units;
 - elements in one array, object or Map: 1,048,576.
 
 When a limit is exceeded, decoding returns `LimitExceeded` with the path where
-it happened. Before anything is allocated, the JavaScript decoder checks the
-input length. The .NET decoder sets `JsonReaderOptions.MaxDepth` to 64 and maps
-the reader's exception to the error. Recursion in the generated code is bounded
-by the same depth counter, so recursive types (`Tree`, `Option<Node>` chains)
-cannot overflow the stack.
+it happened. Before parsing, both decoders check the input length. The depth
+limit applies to the value being decoded. Recursion in the generated code is
+bounded by the same depth counter, so recursive types (`Tree`, `Option<Node>`
+chains) cannot overflow the stack. Nesting inside ignored fields is not
+limited: V8's `JSON.parse` has no depth limit, so the .NET parser runs with
+`MaxDepth = int.MaxValue` and both backends skip such fields the same way.
 
 ## Compiler architecture
 
 ### Frontend and MIR
 
-The binder recognizes the three intrinsics, checks the type argument or operand
-type, and builds one `MirJsonPlan` per root type. The plan sits beside
-`MirTsonEncodingPlan` and follows the same model:
+The binder recognizes the intrinsics, checks the operand or type argument
+against the mapping (reporting the path to the first unsupported part), and
+lowers each call to a typed native operation: `JsonEncode`, `JsonDecode` or
+`JsonDecodeStrict`. The root type is carried by the call's own types: the
+argument type for encode, and the Result success type for decode. Native
+operations already flow through every MIR traversal, so JSON needs no new
+expression kind.
 
-- the root type;
-- the reachable definitions in a canonical order. For each record: fields in
-  declaration order with their JSON keys. For each enum: its shape (string or
-  tagged object) and its cases with payload fields;
+Shape rules live in one place, `MirJson`, which both backends and
+`MirValidator` use:
+
+- which enums are string-shaped;
+- which cases flatten;
+- which types are reachable from a root, in a deterministic order;
 - the limits.
 
-Two expressions refer to the plan by id:
+`MirValidator` checks that every reachable type of a JSON call is supported and
+that the compiler-owned error types are declared. The generated functions are
+demand-driven: one per reachable type, shared by all roots in a program.
 
-- `MirJsonEncodeExpression(operand, planId)`;
-- `MirJsonDecodeExpression(text, planId, strict)`.
-
-`MirValidator` checks that each plan is closed: every reachable type is
-supported, there is no `kind` collision, and there is no nested Option. Backends
-receive no frontend state. As with TSON, the plan is the only authority. Neither
-backend inspects host objects or reconstructs schema facts.
-
-The generated functions are demand-driven and shared per type within a
-compilation unit. Many plans that reach `LineItem` share one `LineItem` reader
-and one writer.
+The compiler-owned types (`JsonEncodeError`, `JsonDecodeErrorKind`,
+`JsonDecodeError`) are shared singletons, like `Length`. `JsonDecodeError` uses
+a reserved record identity above every module's numbered range, so a project
+that uses JSON in several modules has exactly one of each. They are declared
+only in sources that mention a JSON intrinsic or type name, so programs that do
+not use JSON compile to the same MIR as before.
 
 ### JavaScript backend
 
+- **Encode:** a generated function per type builds a plain JavaScript mirror
+  of the value. Records become object literals in declaration order, a `None`
+  field becomes `undefined`, which `JSON.stringify` omits, union cases become
+  `{ kind, ...fields }`, and Maps become null-prototype objects. Arrays of
+  strings, ints and booleans are used as they are. Floats get a finiteness
+  check that reports the failing path. The root calls `JSON.stringify` once,
+  so the bytes are `JSON.stringify`'s by construction. CTS-JSON-M4 measured
+  this against building the text in JavaScript: on json-orders' 16,384 orders,
+  encoding took 57 ms with string building and 9.6 ms with the mirror, against
+  7.5 ms for `JSON.stringify` of an equivalent plain value.
 - **Decode:** `JSON.parse(text)`, then a generated converter per type. Each
-  converter checks the shape and calls the production constructor directly: the
-  record class, the enum carrier, or the niche for an Option. On the success
-  path no path strings are built. A converter that fails throws a private error
-  that collects path segments as it unwinds. The top-level call catches it and
-  returns `Err`. A `SyntaxError` from `JSON.parse` maps to `Syntax`. Strings are
-  checked with `String.prototype.isWellFormed`.
-- **Encode:** a generated writer per type that concatenates precomputed key
-  fragments (`'{"id":'`) with values. It escapes strings with `JSON.stringify`,
-  because that is exactly the escaping required and V8's fast path does it. It
-  writes numbers with `String(n)` after a finiteness check for `float`.
-  Production records are class instances with private field names, so plain
-  `JSON.stringify(record)` cannot be used directly anyway. Whether fragment
-  concatenation or building a plain object tree for one `JSON.stringify` call is
-  faster for large outputs is measured in CTS-JSON-M4 and decided by the
-  numbers.
-- **Diagnostic profile:** the same functions, plus the profile's usual validation
-  of carriers.
+  converter checks the shape and calls the production constructor directly:
+  the record class, the enum carrier, or the niche for an Option. On the
+  success path no path strings are built. A converter that fails throws a
+  private error that collects path segments as it unwinds. Each record or
+  array function has one `try`, and an integer marks the field being read. A
+  `SyntaxError` from `JSON.parse` maps to `Syntax`. Strings and object keys are
+  checked with `String.prototype.isWellFormed`. Keys inherited from
+  `Object.prototype` (`constructor`, `toString`, `__proto__` and others) are
+  read as own properties only.
+- **Diagnostic profile:** the same functions, plus the profile's usual
+  validation of carriers.
 
 ### .NET backend
 
-- **Decode:** the text is transcoded to UTF-8 into a pooled buffer, then
-  generated per-type readers run over `Utf8JsonReader`. There is no DOM,
-  `JsonSerializer` or reflection. Unknown keys are skipped with `Skip()`.
-  Duplicate keys assign the same local again, so the last value wins. Maps
-  collect their entries and are then reordered by the
-  [Map key order](#map-key-order) rule.
-- **Encode:** a generated writer per type into a string builder, using the
+- **Decode:** `JsonDocument.Parse`, then generated per-type readers over
+  `JsonElement`. This is the same tree walk the JavaScript decoder does over
+  `JSON.parse`'s result, so both backends make the same decisions in the same
+  order. A missing key reads as an `Undefined` element, just as JavaScript
+  reads it as `undefined`. There is no reflection and no `JsonSerializer`. A
+  streaming `Utf8JsonReader` decoder is a later optimization; this design
+  favours parity first.
+- **Encode:** a generated writer per type into a `StringBuilder`, using the
   Copeland string escaper and number formatter above. It does not use
   `Utf8JsonWriter`, whose escaping differs.
 - Generated code stays NativeAOT-friendly and trimming-safe: closed, with no
   reflection.
 
-### Compile-time `.json` assets (CTS-JSON-M5)
+### Compile-time `.json` assets
 
-A `.json` asset is decoded at compile time against its declared type, using the
-same `MirJsonPlan` mapping. The compiler host implements the decoder
-with `System.Text.Json` and follows the existing asset pipeline: resolution,
-SHA-256 evidence, and expansion into ordinary bound record, enum and literal
-nodes. The asset leaves no JSON code or text in the output. This completes the
-"JSON is just object literals" idea for owned data. Because compile-time and
-runtime decoding implement the same mapping twice, each tests the other: the
-M5 corpus decodes the same files both ways and compares the results.
+`jsonAsset("file.json")` is allowed only as the initializer of an explicitly
+typed local `const`, the same position as `tsonAsset`. It resolves the file
+through the existing asset resolver and parses it with `System.Text.Json` in
+the compiler. It decodes the file against the declared type with
+`jsonDecodeStrict`'s rules, using a second, independent implementation of the
+mapping, and expands the value into ordinary bound record, enum, array and
+literal nodes. Decoding is strict because owned data should not carry keys its
+type does not declare: a mistyped key is a compile error. Maps and Sets are not
+supported in assets yet, because there is no bound literal form for them. A
+test decodes the same file at compile time and at runtime and requires
+identical results on both backends.
 
 ## Diagnostics
 
@@ -326,6 +350,9 @@ M5 corpus decodes the same files both ways and compares the results.
 | COPE-JSON-0003 | `Option<Option<T>>` is reachable. |
 | COPE-JSON-0004 | A reserved intrinsic is declared, shadowed, used as a value, or called with the wrong number of arguments. |
 | COPE-JSON-0005 | `jsonDecode` is called without a type argument. |
+| COPE-JSON-ASSET-0001 | `jsonAsset` is used outside a typed local `const`, takes the wrong arguments, or targets a Map or Set. |
+| COPE-JSON-ASSET-0002 | The asset path is not a resolvable `.json` file (or `tsonAsset` was given a `.json` file). |
+| COPE-JSON-ASSET-0003 | The asset is not valid JSON, or does not decode strictly: the message gives the kind, path and expected type. |
 
 ## Example: the json-orders workload
 
@@ -359,7 +386,8 @@ matches with no adapter.
 - `long`, record tables, and UTF-8 byte input and output.
 - Streaming or incremental decoding, and pretty-printed output.
 - Pasting JSON into `.obj.ts` source. That would require `null` in source.
-  CTS-JSON-M5's `.json` assets cover the need instead.
+  `.json` assets cover the need instead.
+- Maps and Sets in compile-time assets.
 
 ## Milestone ladder
 
@@ -371,3 +399,45 @@ matches with no adapter.
 | **CTS-JSON-M3** | A hostile-input and parity corpus shared by both backends: truncated, deeply nested, oversized, wrong-type, duplicate-key, integer-like-key and lone-surrogate inputs. | Same `Ok` value, or same error `kind` and `path`, on JavaScript and .NET for every vector. |
 | **CTS-JSON-M4** | The json-orders Copeland port in TypeScriptBench; JavaScript encode strategy chosen by measurement; profiling pass. | The oracle digest matches. Ratios against TS7 are recorded for both lanes. |
 | **CTS-JSON-M5** | Compile-time `.json` assets. | Asset tests. Compile-time and runtime decoding agree on the M3 corpus. |
+
+## Implementation record
+
+The decisions above stand, with four refinements made while implementing:
+
+1. **No new MIR expression kinds.** The calls are typed native operations, and
+   the shape rules live in `MirJson`. Every MIR traversal already handles
+   native calls, so this avoided extending more than fifteen traversal
+   switches, several of which have silent defaults.
+2. **Map encoding follows ECMAScript property order** instead of insertion
+   order. It is the order `JSON.stringify` gives the equivalent object and the
+   order decoding produces, so a round trip is stable. It also lets the
+   JavaScript encoder hand Maps to `JSON.stringify`.
+3. **The JavaScript encoder builds a plain mirror and calls `JSON.stringify`.**
+   M4 measured it at about six times faster than building text in JavaScript
+   (see above).
+4. **.NET decodes through `JsonDocument`** rather than a streaming reader, so
+   both backends walk the same tree. Streaming remains an optimization for
+   later.
+
+### json-orders results (CTS-JSON-M4)
+
+The TypeScriptBench `json-orders` Copeland port matches the oracle digest on
+both backends, so its encoded text is byte-identical to `JSON.stringify`.
+These are local late-batch medians on a noisy two-core machine, as TS7 time
+divided by lane time:
+
+| Lane | Median | Ratio |
+| --- | --- | --- |
+| TypeScript 7 → Node | 29.3 ms | 1.00× |
+| Copeland → JS → Node | 49.8 ms | 0.59× |
+| Copeland → C# → .NET | 51.4 ms | 0.57× |
+
+The JavaScript lane builds its orders twice as fast as TS7 (7.7 ms against
+15.4 ms). It encodes within 2 ms of native `JSON.stringify`, and decodes about
+4 ms slower than `JSON.parse` alone. The remaining gap is garbage collection:
+41% of the profile. TS7's objects are already `JSON.stringify` input and
+`JSON.parse` output. Copeland's production records are class instances with
+private `$fN` slots, so encoding builds one extra object graph and decoding
+builds another. The next lever is a production record representation whose
+instances are JSON-shaped, which would make both copies unnecessary. That is a
+compiler-wide representation decision and belongs to its own design pass.

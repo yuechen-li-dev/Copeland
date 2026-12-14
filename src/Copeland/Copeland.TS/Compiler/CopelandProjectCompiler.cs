@@ -657,9 +657,10 @@ public static class CopelandProjectCompiler
         // Length is one compiler-owned carrier, shared by all modules. Authored
         // duplicate identities remain visible to MIR validation.
         string lengthIdentity = LengthTypeSymbol.Instance.Id.ToString();
+        string jsonErrorIdentity = JsonTypeSymbols.DecodeErrorId.ToString();
         return programs.SelectMany(program => program.Records)
             .GroupBy(record => record.Id.Value)
-            .SelectMany(group => group.Key == lengthIdentity ? group.Take(1) : group)
+            .SelectMany(group => group.Key == lengthIdentity || group.Key == jsonErrorIdentity ? group.Take(1) : group)
             .ToArray();
     }
 
@@ -692,7 +693,8 @@ public static class CopelandProjectCompiler
             .GroupBy(@enum => @enum.Name, StringComparer.Ordinal))
         {
             if ((group.Key.StartsWith("__CopeOption_", StringComparison.Ordinal)
-                    || group.Key is "TableBoundsError" or "TableKeyError" or "TableEditError" or "TableRelationError")
+                    || group.Key is "TableBoundsError" or "TableKeyError" or "TableEditError" or "TableRelationError"
+                        or MirJson.EncodeErrorEnum or MirJson.DecodeErrorKindEnum)
                 && group.Skip(1).All(candidate => OptionEnumShapeEquals(group.First(), candidate)))
             {
                 result.Add(group.First());

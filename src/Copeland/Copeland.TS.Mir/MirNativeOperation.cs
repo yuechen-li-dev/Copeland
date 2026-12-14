@@ -59,6 +59,9 @@ public enum MirNativeOperation
     StringAsciiLower,
     StringAsciiUpper,
     StringMatches,
+    JsonEncode,
+    JsonDecode,
+    JsonDecodeStrict,
 }
 
 public static class MirNativeOperations
@@ -232,6 +235,10 @@ public static class MirNativeOperations
         if (operation is >= MirNativeOperation.MapCreate and <= MirNativeOperation.SetFreeze)
         {
             return IsValidCollectionOperation(operation, call);
+        }
+        if (operation is MirNativeOperation.JsonEncode or MirNativeOperation.JsonDecode or MirNativeOperation.JsonDecodeStrict)
+        {
+            return MirJson.IsValidCall(operation, call);
         }
         if (operation == MirNativeOperation.SortByKeys)
         {

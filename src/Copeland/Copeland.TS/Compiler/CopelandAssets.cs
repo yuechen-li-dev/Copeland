@@ -54,9 +54,10 @@ internal sealed class CopelandAssetResolver(
             ? ".obj.ts"
             : Path.GetExtension(portablePath);
         if (!string.Equals(extension, ".obj.ts", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(extension, ".tson", StringComparison.OrdinalIgnoreCase))
+            && !string.Equals(extension, ".tson", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(extension, ".json", StringComparison.OrdinalIgnoreCase))
         {
-            error = $"TSON asset path '{authoredPath}' must end in '.obj.ts' or '.tson'.";
+            error = $"Asset path '{authoredPath}' must end in '.obj.ts', '.tson' or '.json'.";
             return false;
         }
 

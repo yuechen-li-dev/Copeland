@@ -231,6 +231,7 @@ public static partial class Binder
             PredeclareTableKeyError();
             PredeclareTableChangeErrors();
             PredeclareTsonEncodeError();
+            PredeclareJsonTypes();
             AnalyzeAliasTypeNameCollisions(_tree.Root);
             PredeclareInterfaces(_tree.Root);
             PredeclareAliases(_tree.Root);
@@ -323,6 +324,7 @@ public static partial class Binder
             {
                 _enums.Insert(0, new BoundEnumDeclaration(_tsonEncodeErrorType));
             }
+            DeclareUsedJsonTypes();
             BindComponentCapsules();
             foreach (FunctionSymbol generic in _genericBodies.Keys.Where(function => function.GenericNpmImports is null))
             {
@@ -1425,6 +1427,10 @@ public static partial class Binder
                     continue;
                 }
 
+                if (ReportReservedJsonName(declaration.Identifier))
+                {
+                    continue;
+                }
                 if (declaration.Identifier.Text == "TsonEncodeError")
                 {
                     Report(
@@ -2579,6 +2585,10 @@ public static partial class Binder
                     continue;
                 }
 
+                if (ReportReservedJsonName(declaration.Identifier))
+                {
+                    continue;
+                }
                 if (declaration.Identifier.Text is "tsonAsset" or "tsonEncode")
                 {
                     string name = declaration.Identifier.Text;
@@ -2622,6 +2632,10 @@ public static partial class Binder
 
             foreach (var declaration in declarations)
             {
+                if (ReportReservedJsonName(declaration.Identifier))
+                {
+                    continue;
+                }
                 if (declaration.Identifier.Text is "tsonAsset" or "tsonEncode" or "TsonEncodeError")
                 {
                     Report("COPE-CLASS-0002", $"'{declaration.Identifier.Text}' is compiler-owned and cannot be a class name.", declaration.Identifier);
@@ -3441,6 +3455,10 @@ public static partial class Binder
         {
             foreach (var m in root.Members.OfType<FunctionDeclarationSyntax>())
             {
+                if (ReportReservedJsonName(m.Identifier))
+                {
+                    continue;
+                }
                 if (m.Identifier.Text is "tsonAsset" or "tsonEncode")
                 {
                     string name = m.Identifier.Text;
@@ -3461,6 +3479,7 @@ public static partial class Binder
                 var seen = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var p in m.Parameters)
                 {
+                    ReportReservedJsonName(p.Identifier);
                     if (p.Identifier.Text is "tsonEncode" or "TsonEncodeError")
                     {
                         Report(
@@ -3517,6 +3536,10 @@ public static partial class Binder
                     continue;
                 }
 
+                if (ReportReservedJsonName(m.Identifier))
+                {
+                    continue;
+                }
                 if (m.Identifier.Text is "tsonAsset" or "tsonEncode")
                 {
                     string name = m.Identifier.Text;
@@ -6402,6 +6425,7 @@ public static partial class Binder
                 return new BoundExpressionStatement(new BoundErrorExpression());
             }
             if (v.Keyword.Kind == SyntaxKind.VarKeyword) Report("COPE-PROFILE-0001", "'var' is not supported by Browser TypeScript Profile v1.", v.Keyword);
+            ReportReservedJsonName(v.Identifier);
             if (v.Identifier.Text is "$schema" or "tsonAsset" or "tsonEncode" or "TsonEncodeError")
             {
                 string message = v.Identifier.Text switch
@@ -6429,7 +6453,14 @@ public static partial class Binder
                 ? PrimitiveTypeSymbol.Error
                 : BindType(v.Type, v.Identifier, "COPE-TYPE-0002", "variable");
             BoundExpression init;
-            if (IsTsonAssetCall(v.Initializer))
+            if (IsJsonAssetCall(v.Initializer))
+            {
+                bool isSupportedPosition = !ReferenceEquals(_scope, _global)
+                    && v.Keyword.Kind == SyntaxKind.ConstKeyword
+                    && v.Type is not null;
+                init = BindJsonAsset((CallExpressionSyntax)v.Initializer, type, isSupportedPosition);
+            }
+            else if (IsTsonAssetCall(v.Initializer))
             {
                 bool isSupportedPosition = !ReferenceEquals(_scope, _global)
                     && v.Keyword.Kind == SyntaxKind.ConstKeyword
@@ -7773,6 +7804,11 @@ public static partial class Binder
                 Report("COPE-TSON-ENCODE-0001", "'tsonEncode' is a compiler intrinsic and cannot be used as a value.", n.IdentifierToken);
                 return new BoundErrorExpression();
             }
+            if (JsonIntrinsicNames.Contains(n.IdentifierToken.Text))
+            {
+                Report("COPE-JSON-0004", $"'{n.IdentifierToken.Text}' is a compiler intrinsic and cannot be used as a value.", n.IdentifierToken);
+                return new BoundErrorExpression();
+            }
             if (!_scope.TryLookup(n.IdentifierToken.Text, out var symbol) || symbol is null)
             {
                 if (n.IdentifierToken.Text == "undefined")
@@ -8978,6 +9014,21 @@ public static partial class Binder
                 return new BoundErrorExpression();
             }
 
+            if (IsJsonIntrinsicCall(c.Target, out string jsonIntrinsic))
+            {
+                var jsonName = (NameExpressionSyntax)c.Target;
+                switch (jsonIntrinsic)
+                {
+                    case "jsonEncode":
+                        return BindJsonEncode(c, jsonName);
+                    case "jsonAsset":
+                        BindAndDiscardArguments(c.Arguments);
+                        Report("COPE-JSON-ASSET-0001", "'jsonAsset' is supported only as the initializer of an explicitly typed local const.", jsonName.IdentifierToken);
+                        return new BoundErrorExpression();
+                    default:
+                        return ReportJsonDecodeWithoutType(c, jsonName);
+                }
+            }
             if (c.Target is NameExpressionSyntax tsonEncodeName
                 && tsonEncodeName.IdentifierToken.Text == "tsonEncode")
             {
@@ -11228,6 +11279,10 @@ public static partial class Binder
             {
                 return collection;
             }
+            if (BindJsonDecode(call) is { } decoded)
+            {
+                return decoded;
+            }
             if (call.Target is NameExpressionSyntax { IdentifierToken.Text: "MutableList" } listName)
             {
                 if (call.TypeArguments.Count != 1 || call.Arguments.Count != 0)
@@ -12680,6 +12735,11 @@ public static partial class Binder
             }
 
             string authoredPath = (string)pathLiteral.LiteralToken.Value!;
+            if (authoredPath.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+            {
+                Report("COPE-TSON-ASSET-0002", $"'{authoredPath}' is JSON; load it with jsonAsset.", pathLiteral.LiteralToken);
+                return new BoundErrorExpression();
+            }
             if (!_assetResolver.TryResolve(authoredPath, out var asset, out string? resolutionError))
             {
                 Report(

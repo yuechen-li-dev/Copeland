@@ -1052,7 +1052,7 @@ public static partial class MirValidator
         {
             foreach (MirStatement statement in function.Body)
             {
-                ValidateTsonEncodingExpression(statement, plans, diagnostics);
+                ValidateTsonEncodingExpression(statement, plans, program, diagnostics);
             }
         }
     }
@@ -1388,27 +1388,28 @@ public static partial class MirValidator
     private static void ValidateTsonEncodingExpression(
         MirStatement statement,
         IReadOnlyDictionary<MirTsonEncodingPlanId, MirTsonEncodingPlan> plans,
+        MirProgram program,
         List<MirValidationDiagnostic> diagnostics)
     {
         switch (statement)
         {
-            case MirVariableDeclarationStatement declaration: ValidateTsonEncodingExpression(declaration.Initializer, plans, diagnostics); break;
-            case MirExpressionStatement expression: ValidateTsonEncodingExpression(expression.Expression, plans, diagnostics); break;
-            case MirReturnStatement { Expression: not null } returned: ValidateTsonEncodingExpression(returned.Expression, plans, diagnostics); break;
+            case MirVariableDeclarationStatement declaration: ValidateTsonEncodingExpression(declaration.Initializer, plans, program, diagnostics); break;
+            case MirExpressionStatement expression: ValidateTsonEncodingExpression(expression.Expression, plans, program, diagnostics); break;
+            case MirReturnStatement { Expression: not null } returned: ValidateTsonEncodingExpression(returned.Expression, plans, program, diagnostics); break;
             case MirIfStatement conditional:
-                ValidateTsonEncodingExpression(conditional.Condition, plans, diagnostics);
-                foreach (MirStatement nested in conditional.ThenStatements) ValidateTsonEncodingExpression(nested, plans, diagnostics);
-                if (conditional.ElseStatements is not null) foreach (MirStatement nested in conditional.ElseStatements) ValidateTsonEncodingExpression(nested, plans, diagnostics);
+                ValidateTsonEncodingExpression(conditional.Condition, plans, program, diagnostics);
+                foreach (MirStatement nested in conditional.ThenStatements) ValidateTsonEncodingExpression(nested, plans, program, diagnostics);
+                if (conditional.ElseStatements is not null) foreach (MirStatement nested in conditional.ElseStatements) ValidateTsonEncodingExpression(nested, plans, program, diagnostics);
                 break;
             case MirWhileStatement loop:
-                ValidateTsonEncodingExpression(loop.Condition, plans, diagnostics);
-                foreach (MirStatement nested in loop.BodyStatements) ValidateTsonEncodingExpression(nested, plans, diagnostics);
+                ValidateTsonEncodingExpression(loop.Condition, plans, program, diagnostics);
+                foreach (MirStatement nested in loop.BodyStatements) ValidateTsonEncodingExpression(nested, plans, program, diagnostics);
                 break;
             case MirForStatement loop:
-                if (loop.Initializer is not null) ValidateTsonEncodingExpression(loop.Initializer, plans, diagnostics);
-                if (loop.Condition is not null) ValidateTsonEncodingExpression(loop.Condition, plans, diagnostics);
-                if (loop.Increment is not null) ValidateTsonEncodingExpression(loop.Increment, plans, diagnostics);
-                foreach (MirStatement nested in loop.BodyStatements) ValidateTsonEncodingExpression(nested, plans, diagnostics);
+                if (loop.Initializer is not null) ValidateTsonEncodingExpression(loop.Initializer, plans, program, diagnostics);
+                if (loop.Condition is not null) ValidateTsonEncodingExpression(loop.Condition, plans, program, diagnostics);
+                if (loop.Increment is not null) ValidateTsonEncodingExpression(loop.Increment, plans, program, diagnostics);
+                foreach (MirStatement nested in loop.BodyStatements) ValidateTsonEncodingExpression(nested, plans, program, diagnostics);
                 break;
         }
     }
@@ -1416,8 +1417,13 @@ public static partial class MirValidator
     private static void ValidateTsonEncodingExpression(
         MirExpression expression,
         IReadOnlyDictionary<MirTsonEncodingPlanId, MirTsonEncodingPlan> plans,
+        MirProgram program,
         List<MirValidationDiagnostic> diagnostics)
     {
+        if (expression is MirCallExpression jsonCall && MirJson.IsJsonOperation(jsonCall.NativeOperation))
+        {
+            ValidateJsonCall(jsonCall, program, diagnostics);
+        }
         if (expression is MirTsonEncodeExpression encode)
         {
             if (!plans.TryGetValue(encode.PlanId, out MirTsonEncodingPlan? plan))
@@ -1469,7 +1475,30 @@ public static partial class MirValidator
         }
         foreach (MirExpression child in EnumerateTsonExpressionChildren(expression))
         {
-            ValidateTsonEncodingExpression(child, plans, diagnostics);
+            ValidateTsonEncodingExpression(child, plans, program, diagnostics);
+        }
+    }
+
+    // JSON calls need their whole reachable type mapped, and their compiler-owned error types declared.
+    private static void ValidateJsonCall(MirCallExpression call, MirProgram program, List<MirValidationDiagnostic> diagnostics)
+    {
+        if (!MirNativeOperations.IsValid(call))
+        {
+            return;
+        }
+        MirType root = MirJson.RootType(call);
+        string? problem = MirJson.FindUnsupported(
+            root,
+            id => program.Records.FirstOrDefault(record => record.Id == id),
+            name => program.Enums.FirstOrDefault(definition => definition.Name == name));
+        if (problem is not null)
+        {
+            diagnostics.Add(new MirValidationDiagnostic($"JSON {call.NativeOperation} has an unsupported type: {problem}."));
+        }
+        string errorType = call.NativeOperation == MirNativeOperation.JsonEncode ? MirJson.EncodeErrorEnum : MirJson.DecodeErrorKindEnum;
+        if (!program.Enums.Any(definition => definition.Name == errorType))
+        {
+            diagnostics.Add(new MirValidationDiagnostic($"JSON {call.NativeOperation} requires the compiler-owned {errorType} enum."));
         }
     }
 

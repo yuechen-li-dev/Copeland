@@ -727,6 +727,39 @@ public sealed class ContributionStreamTests
             """, files));
     }
 
+    [Fact]
+    public async Task Json_intrinsics_work_in_several_modules_of_one_project()
+    {
+        CopelandProjectCompilation compilation = CopelandProjectCompiler.CompileToMir(
+        [
+            new CopelandProjectSource("Model.ts", "Model.ts", """
+                export record Item { sku: string; qty: int; }
+                export function parseItem(text: string): Item ! JsonDecodeError { return jsonDecode<Item>(text); }
+                export function itemText(item: Item): string { return jsonEncode(item)!; }
+                """),
+            new CopelandProjectSource("Main.ts", "Main.ts", """
+                import { Item, parseItem, itemText } from "./Model";
+                export function Main(): string {
+                    const items: Item[] ! JsonDecodeError = jsonDecode<Item[]>(`[{"sku":"a","qty":1}]`);
+                    const first: string = match items { ok(list) => jsonEncode(list)!, err(error) => error.path, };
+                    const second: string = match parseItem(`{"sku":"b"}`) { ok(item) => itemText(item), err(error) => error.path, };
+                    return first + " " + second;
+                }
+                """),
+        ], Options());
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        foreach (JavaScriptEmissionProfile profile in new[] { JavaScriptEmissionProfile.Diagnostic, JavaScriptEmissionProfile.Production })
+        {
+            JavaScriptProjectCompilation emitted = JavaScriptProjectEmitter.Emit(compilation.MirProjectGraph!, new JavaScriptEmissionOptions { Profile = profile });
+            Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+            var files = new Dictionary<string, string>(emitted.Files) { ["package.json"] = "{\"type\":\"module\"}" };
+            Assert.Equal("[{\"sku\":\"a\",\"qty\":1}] $.qty", await RunNode("""
+                import { Main } from './Main.js';
+                console.log(Main());
+                """, files));
+        }
+    }
+
     private static CopelandProjectCompilation Compile(string source)
         => CopelandProjectCompiler.CompileToMir(
             [new CopelandProjectSource("Main.tsx", "Main.tsx", "import { createElement } from \"react\";\n" + source)], Options());

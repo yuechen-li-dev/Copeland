@@ -229,6 +229,8 @@ public static partial class CSharpBackend
         CurrentTables.Value = program.Tables.ToDictionary(table => table.Id);
         bool previousNativeStrings = UsesNativeStrings.Value;
         UsesNativeStrings.Value = false;
+        JsonRootSet? previousJsonRoots = CurrentJsonRoots.Value;
+        CurrentJsonRoots.Value = new JsonRootSet();
         bool previousArrayRanges = UsesArrayRanges.Value;
         UsesArrayRanges.Value = false;
         bool previousTensorMatMul = UsesTensorMatMul.Value;
@@ -361,6 +363,7 @@ public static partial class CSharpBackend
             bool usesWebSleep = UsesWebSleep.Value;
             if (usesWebSleep) EmitWebSleep(writer);
             if (UsesNativeStrings.Value) NativeStringRuntime.Emit(writer);
+            EmitJsonRuntime(writer, program, recordsById);
             if (UsesArrayRanges.Value) ArrayRangeRuntime.Emit(writer);
             if (UsesTensorMatMul.Value) TensorMatMulRuntime.Emit(writer);
             if (UsesTensorCsrMatVec.Value) TensorCsrMatVecRuntime.Emit(writer);
@@ -390,6 +393,7 @@ public static partial class CSharpBackend
             CurrentOptions.Value = previousOptions;
             CurrentNugetProjection.Value = previousProjection;
             UsesNativeStrings.Value = previousNativeStrings;
+            CurrentJsonRoots.Value = previousJsonRoots;
             UsesArrayRanges.Value = previousArrayRanges;
             UsesTensorMatMul.Value = previousTensorMatMul;
             UsesTensorCsrMatVec.Value = previousTensorCsrMatVec;
@@ -2388,6 +2392,10 @@ public static partial class CSharpBackend
     private static string? NativeCallName(MirCallExpression call)
     {
         if (call.NativeOperation is null) return null;
+        if (MirJson.IsJsonOperation(call.NativeOperation))
+        {
+            throw new InvalidOperationException("JSON calls are emitted through EmitJsonCall, not as plain native calls.");
+        }
         if (call.NativeOperation == MirNativeOperation.TensorMatMul)
         {
             UsesTensorMatMul.Value = true;
@@ -2435,6 +2443,10 @@ public static partial class CSharpBackend
             enumNames,
             ref tempIndex,
             diagnostics).ToArray();
+        if (MirJson.IsJsonOperation(call.NativeOperation))
+        {
+            return EmitJsonCall(call, arguments);
+        }
         if (call.NativeOperation is >= MirNativeOperation.MapCreate and <= MirNativeOperation.SetFreeze)
         {
             return EmitCollectionOperation(writer, call, arguments, ref tempIndex);
@@ -2507,6 +2519,10 @@ public static partial class CSharpBackend
 
     private static string EmitNativeOrDirectCall(MirCallExpression call, IReadOnlyList<string> arguments, string owner = "")
     {
+        if (MirJson.IsJsonOperation(call.NativeOperation))
+        {
+            return EmitJsonCall(call, arguments);
+        }
         if (call.NativeOperation == MirNativeOperation.ArrayRangeProvenIndex)
         {
             return $"({arguments[0]} + {arguments[1]})";
@@ -4049,7 +4065,12 @@ public static partial class CSharpBackend
     private static string MapValueStorageType(MirType type) => type is MirNamedType { Identifier: "void" } ? "CopeUnit" : MapType(type);
     private static string MapResultComponentType(MirType type) => type is MirNamedType { Identifier: "void" } ? "CopeUnit" : MapType(type);
 
-    private static bool ProgramUsesResult(MirProgram program) => EnumerateTypes(program).Any(MirTypeFacts.ContainsResult);
+    // JSON calls return Results that may never appear in a declaration (jsonEncode(value)! unwraps
+    // at once). Their compiler-owned error types are declared only when a program uses JSON.
+    private static bool ProgramUsesResult(MirProgram program)
+        => EnumerateTypes(program).Any(MirTypeFacts.ContainsResult)
+            || program.Enums.Any(definition => definition.Name == MirJson.EncodeErrorEnum)
+            || program.Records.Any(record => record.Name == MirJson.DecodeErrorRecord);
 
     private static bool ProgramUsesUnwrap(MirProgram program)
         => program.Functions.Any(function => function.Body.Any(StatementUsesUnwrap));

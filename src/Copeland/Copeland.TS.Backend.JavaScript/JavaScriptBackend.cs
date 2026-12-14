@@ -362,6 +362,7 @@ public static partial class JavaScriptBackend
                 """);
         }
         if (UsesNativeStrings.Value) NativeStringRuntime.Emit(writer);
+        EmitJsonRuntime(writer, catalog, results, names);
         // Map.get into a tagged Option reads the value once into this slot; no user code runs between.
         if (UsesCollectionScratch.Value) writer.WriteLine("let __cope_collection_scratch;");
         if (UsesArrayRanges.Value) ArrayRangeRuntime.Emit(writer);
@@ -5516,6 +5517,10 @@ public static partial class JavaScriptBackend
     private static string? NativeCallName(MirCallExpression call)
     {
         if (call.NativeOperation is null) return null;
+        if (MirJson.IsJsonOperation(call.NativeOperation))
+        {
+            throw new InvalidOperationException("JSON calls are emitted through EmitJsonCall, not as plain native calls.");
+        }
         if (call.NativeOperation == MirNativeOperation.TensorMatMul)
         {
             UsesTensorMatMul.Value = true;
@@ -5541,6 +5546,10 @@ public static partial class JavaScriptBackend
 
     private static string EmitNativeOrDirectCall(MirCallExpression call, IReadOnlyList<string> arguments, GeneratedNames names)
     {
+        if (MirJson.IsJsonOperation(call.NativeOperation))
+        {
+            return EmitJsonCall(call, arguments, names);
+        }
         if (call.NativeOperation is >= MirNativeOperation.MapCreate and <= MirNativeOperation.SetFreeze)
         {
             return EmitCollectionOperation(call, arguments, names);
@@ -7585,6 +7594,30 @@ public static partial class JavaScriptBackend
         public MirPresentationAdapter? PresentationAdapter { get; private set; }
         public bool UsesBoundaryPanic { get; set; }
         public bool UsesWebSleep { get; set; }
+
+        private readonly Dictionary<MirType, int> jsonEncodeRootIndexes = [];
+        private readonly Dictionary<MirType, int> jsonDecodeRootIndexes = [];
+
+        /// <summary>Types passed to jsonEncode, in first-use order.</summary>
+        public List<MirType> JsonEncodeRoots { get; } = [];
+
+        /// <summary>Types requested from jsonDecode or jsonDecodeStrict, in first-use order.</summary>
+        public List<MirType> JsonDecodeRoots { get; } = [];
+
+        public int UseJsonEncodeRoot(MirType type) => UseJsonRoot(type, JsonEncodeRoots, jsonEncodeRootIndexes);
+
+        public int UseJsonDecodeRoot(MirType type) => UseJsonRoot(type, JsonDecodeRoots, jsonDecodeRootIndexes);
+
+        private static int UseJsonRoot(MirType type, List<MirType> roots, Dictionary<MirType, int> indexes)
+        {
+            if (!indexes.TryGetValue(type, out int index))
+            {
+                index = roots.Count;
+                roots.Add(type);
+                indexes.Add(type, index);
+            }
+            return index;
+        }
 
         private readonly Dictionary<EnumInfo, JavaScriptBindingReference> typeTokens;
         private readonly Dictionary<EnumInfo, JavaScriptBindingReference> enumInstances;
