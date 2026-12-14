@@ -57,6 +57,16 @@ library. Copeland's generated modules live under `dist/src/`. For a Node
 facade that passes records or callbacks, add `--node-interop` to the build and
 import the generated `*.node.js` module.
 
+Hand-written JavaScript should call Copeland only through `*.node.js`. That
+facade checks every argument and converts plain JavaScript values into
+Copeland values. `Option` crosses it as an explicit `{ tag: "None" }` or
+`{ tag: "Some", value }`, and `null` or `undefined` is rejected with a
+`TypeError` wherever a value is expected. The plain `*.js` modules are the
+internal interface Copeland modules use to import each other. In the
+production profile they trust their callers and use internal representations
+(for example, `None` is stored as `null`), so a JavaScript caller that goes
+around the facade gets no checks.
+
 For example, a facade beside the two builds can route the two-string
 `diffLines` contract while retaining support for legacy options and callbacks.
 `ported-lines.mjs` is the adapter over the generated Copeland module.

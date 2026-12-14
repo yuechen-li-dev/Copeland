@@ -669,6 +669,64 @@ public sealed class ContributionStreamTests
             && diagnostic.Message.Contains("Rename the conflicting external import", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task Production_node_facade_never_lets_null_or_undefined_stand_in_for_an_option_or_value()
+    {
+        // Production stores None as null internally, so the facade must be the only way JS values
+        // enter: absence has to arrive as an explicit { tag: "None" }, never as null or undefined.
+        CopelandProjectCompilation compilation = CopelandProjectCompiler.CompileToMir(
+        [
+            new CopelandProjectSource("Main.ts", "Main.ts", """
+                export record Item { id: int; note: Option<string>; }
+
+                export function Describe(item: Option<Item>): string {
+                    return match item {
+                        None => "none",
+                        Some(found) => match found.note { None => `${found.id}:-`, Some(text) => `${found.id}:${text}`, },
+                    };
+                }
+
+                export function Id(item: Item): int { return item.id; }
+
+                export function Ask(source: () => Option<int>): int {
+                    return match source() { None => -1, Some(value) => value, };
+                }
+
+                export function Lookup(id: int): Option<Item> {
+                    if (id == 0) { return None; }
+                    return Some({ id: id, note: None });
+                }
+                """),
+        ], Options());
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptProjectCompilation emitted = JavaScriptProjectEmitter.Emit(compilation.MirProjectGraph!,
+            new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production, EmitNodeInterop = true });
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        var files = new Dictionary<string, string>(emitted.Files) { ["package.json"] = "{\"type\":\"module\"}" };
+        Assert.Equal("ok", await RunNode("""
+            import assert from 'node:assert/strict';
+            import { Describe, Id, Ask, Lookup } from './Main.node.js';
+
+            assert.equal(Describe({ tag: 'None' }), 'none');
+            assert.equal(Describe({ tag: 'Some', value: { id: 4, note: { tag: 'None' } } }), '4:-');
+            assert.equal(Describe({ tag: 'Some', value: { id: 4, note: { tag: 'Some', value: 'x' } } }), '4:x');
+            for (const absent of [undefined, null]) {
+                assert.throws(() => Describe(absent), TypeError);
+                assert.throws(() => Describe({ tag: 'Some', value: absent }), TypeError);
+                assert.throws(() => Describe({ tag: 'Some', value: { id: 4, note: absent } }), TypeError);
+                assert.throws(() => Id(absent), TypeError);
+                assert.throws(() => Ask(() => absent), TypeError);
+            }
+            assert.throws(() => Describe({ tag: 'Some' }), TypeError);
+            assert.throws(() => Describe({ tag: 'Nothing' }), TypeError);
+            assert.equal(Ask(() => ({ tag: 'None' })), -1);
+            assert.equal(Ask(() => ({ tag: 'Some', value: 9 })), 9);
+            assert.deepEqual(Lookup(0), { tag: 'None' });
+            assert.deepEqual(Lookup(3), { tag: 'Some', value: { id: 3, note: { tag: 'None' } } });
+            console.log('ok');
+            """, files));
+    }
+
     private static CopelandProjectCompilation Compile(string source)
         => CopelandProjectCompiler.CompileToMir(
             [new CopelandProjectSource("Main.tsx", "Main.tsx", "import { createElement } from \"react\";\n" + source)], Options());

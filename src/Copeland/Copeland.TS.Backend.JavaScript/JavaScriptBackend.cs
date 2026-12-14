@@ -6253,8 +6253,11 @@ public static partial class JavaScriptBackend
         return new EmittedExpression(prelude, buildValue(values));
     }
 
-    // Production represents Option<T> as null for None and the bare value for Some(value) whenever no T
-    // value can be null itself. Only a nested Option payload (Option<Option<T>>) or void is excluded.
+    // Production represents Option<T> as null for None and the bare value for Some(value), but only when
+    // no T value can be null itself. This is an allow-list: a payload type qualifies only when its
+    // production representation is known never to be null. Anything else (nested Options, void,
+    // external or host types, tables) keeps the tagged representation, so a type added later is safe
+    // by default and can be opted in once its representation is known.
     internal static bool IsNicheOptionDefinition(MirEnum definition, Func<string, MirEnum?> lookupEnum)
     {
         if (!definition.IsOption || definition.Cases.Count != 2)
@@ -6267,13 +6270,49 @@ public static partial class JavaScriptBackend
         {
             return false;
         }
-        MirType payload = present.PayloadFields[0].Type;
-        if (payload.Identifier == "void")
+        return IsNeverNullInProduction(present.PayloadFields[0].Type, lookupEnum);
+    }
+
+    private static bool IsNeverNullInProduction(MirType type, Func<string, MirEnum?> lookupEnum)
+    {
+        switch (type)
         {
-            return false;
+            case MirRecordType:
+            case MirArrayType:
+            case MirMutableArrayType:
+            case MirMapType:
+            case MirSetType:
+            case MirResultType:
+            case MirCallableType:
+                // Class instances, arrays, Map/Set objects, tagged Result objects and plain functions.
+                return true;
+            case MirNamedType named:
+                if (IsNeverNullScalar(named.Identifier))
+                {
+                    return true;
+                }
+                // A user enum is a tagged object, unless it is itself an Option (which may be null).
+                MirEnum? enumDefinition = lookupEnum(named.Identifier);
+                return enumDefinition is not null && !enumDefinition.IsOption;
+            default:
+                return false;
         }
-        MirEnum? nested = lookupEnum(payload.Identifier);
-        return nested is null || !nested.IsOption;
+    }
+
+    private static bool IsNeverNullScalar(string identifier)
+    {
+        switch (identifier)
+        {
+            case "boolean":
+            case "int":
+            case "long":
+            case "float":
+            case "number":
+            case "string":
+                return true;
+            default:
+                return false;
+        }
     }
 
     private static bool UsesNicheOption(EnumInfo enumInfo, GeneratedNames names)

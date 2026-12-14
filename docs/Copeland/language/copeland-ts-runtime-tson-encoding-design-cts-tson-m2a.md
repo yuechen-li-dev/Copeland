@@ -67,7 +67,7 @@ The CLI composes frontend, BCL-only MIR, and MIR-only backends as recorded by th
 | B. Compiled value to runtime TSON representation | Private writer events only; no public operation. |
 | C. Compiled value to canonical TSON | Designed here; implement bounded text encoding in M2b. |
 | D. Canonical TSON to compiled value | Deferred; no cross-backend runtime parser. |
-| E. TSON to JSON/other compatibility form | Deferred; never bypass TSON semantics. |
+| E. TSON to JSON/other compatibility form | Deferred; never bypass TSON semantics. JSON is designed separately by [CTS-JSON-M0a](copeland-ts-json-design-cts-json-m0a.md) as a sibling projection of the same nominal declarations, not a TSON conversion. |
 
 ## Exact source API
 

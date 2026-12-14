@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Copeland.TS.Backend.JavaScript;
 using Copeland.TS.Compiler;
+using Copeland.TS.Mir;
 using Copeland.TS.Tests.TestSupport;
 using Xunit;
 
@@ -3114,6 +3115,59 @@ public sealed class JavaScriptRuntimeTests
         ProcessResult diagnosticResult = await RunNodeAsync(diagnostic.SourceText + "\nconsole.log(main());\n");
         Assert.Equal("21506\n", diagnosticResult.StdOut);
     }
+
+    [Fact]
+    public void Option_null_niche_is_an_allow_list_of_types_that_are_never_null()
+    {
+        var shape = new MirEnum("Shape", [new MirEnumCase("Dot", [])]);
+        var innerOption = OptionOf("Option_int", new MirNamedType("int"));
+        var enums = new Dictionary<string, MirEnum>
+        {
+            ["Shape"] = shape,
+            ["Option_int"] = innerOption,
+        };
+        MirEnum? Lookup(string name) => enums.GetValueOrDefault(name);
+
+        MirType[] allowed =
+        [
+            new MirNamedType("int"),
+            new MirNamedType("float"),
+            new MirNamedType("boolean"),
+            new MirNamedType("string"),
+            new MirNamedType("long"),
+            new MirNamedType("Shape"),
+            new MirRecordType(new MirRecordTypeId("Item"), "Item"),
+            new MirArrayType(new MirNamedType("int")),
+            new MirMapType(new MirNamedType("string"), new MirNamedType("int"), IsMutable: false),
+            new MirSetType(new MirNamedType("int"), IsMutable: false),
+            new MirResultType(new MirNamedType("int"), new MirNamedType("string")),
+            new MirCallableType([], new MirNamedType("int")),
+        ];
+        MirType[] excluded =
+        [
+            new MirNamedType("void"),
+            new MirNamedType("Option_int"),
+            // External and host types might be null on the JS side, so they keep the tag.
+            new MirNamedType("ReactNode"),
+            new MirNamedType("Document"),
+            new MirAsyncType(new MirNamedType("int")),
+        ];
+
+        foreach (MirType payload in allowed)
+        {
+            Assert.True(JavaScriptBackend.IsNicheOptionDefinition(OptionOf("Option_x", payload), Lookup), payload.Name);
+        }
+        foreach (MirType payload in excluded)
+        {
+            Assert.False(JavaScriptBackend.IsNicheOptionDefinition(OptionOf("Option_x", payload), Lookup), payload.Name);
+        }
+    }
+
+    private static MirEnum OptionOf(string name, MirType payload)
+        => new(name, [new MirEnumCase("None", []), new MirEnumCase("Some", [new MirEnumPayloadField("value", payload)])])
+        {
+            IsOption = true,
+        };
 
     [Fact]
     public async Task Production_options_use_null_and_the_bare_value_except_when_nested()
