@@ -823,7 +823,7 @@ public static partial class JavaScriptBackend
             writer.WriteLine("throw __cope_json_at(error, \"[\" + index + \"]\");");
             writer.Unindent();
             writer.WriteLine("}");
-            writer.WriteLine("return Object.freeze(items);");
+            writer.WriteLine(IsProduction(names) ? "return items;" : "return Object.freeze(items);");
             writer.Unindent();
             writer.WriteLine("}");
         }

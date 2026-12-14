@@ -294,7 +294,7 @@ public sealed class ContributionStreamTests
     [InlineData(JavaScriptEmissionProfile.Diagnostic)]
     [InlineData(JavaScriptEmissionProfile.Symbolic)]
     [InlineData(JavaScriptEmissionProfile.Production)]
-    public async Task Imported_collection_helpers_evaluate_callbacks_once_and_return_frozen_snapshots(JavaScriptEmissionProfile profile)
+    public async Task Imported_collection_helpers_evaluate_callbacks_once_and_freeze_snapshots_in_checked_profiles(JavaScriptEmissionProfile profile)
     {
         DirectoryInfo? directory = new(AppContext.BaseDirectory);
         while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Copeland.slnx")))
@@ -338,7 +338,10 @@ public sealed class ContributionStreamTests
             const result = Main(counts);
             console.log(JSON.stringify({ result, counts, frozen: Object.isFrozen(result) }));
             """, files);
-        Assert.Equal("{\"result\":[8,6,2],\"counts\":[3,3],\"frozen\":true}", output);
+        // Production relies on the type system for array immutability and leaves arrays unfrozen,
+        // which keeps V8's fast paths for join, spread and copying.
+        string frozen = profile == JavaScriptEmissionProfile.Production ? "false" : "true";
+        Assert.Equal($"{{\"result\":[8,6,2],\"counts\":[3,3],\"frozen\":{frozen}}}", output);
     }
 
     [Fact]

@@ -62,7 +62,34 @@ internal static string __cope_native_StringSlice(string value, int start, int en
     int length = value.Length;
     start = start < 0 ? global::System.Math.Max(length + start, 0) : global::System.Math.Min(start, length);
     end = end < 0 ? global::System.Math.Max(length + end, 0) : global::System.Math.Min(end, length);
+    if (end - start == 1)
+    {
+        return __cope_native_SingleCharacter(value[start]);
+    }
     return value.Substring(start, global::System.Math.Max(end - start, 0));
+}
+
+// One-character strings for ASCII are shared, as V8 shares them, so reading a string one character
+// at a time does not allocate.
+private static readonly string[] __cope_native_ascii_strings = __cope_native_CreateAsciiStrings();
+
+private static string[] __cope_native_CreateAsciiStrings()
+{
+    var strings = new string[128];
+    for (int code = 0; code < strings.Length; code++)
+    {
+        strings[code] = ((char)code).ToString();
+    }
+    return strings;
+}
+
+private static string __cope_native_SingleCharacter(char character)
+{
+    if (character < 128)
+    {
+        return __cope_native_ascii_strings[character];
+    }
+    return character.ToString();
 }
 
 internal static string __cope_native_StringJoin(string[] parts, string separator)
@@ -76,7 +103,7 @@ internal static string __cope_native_StringFromCode(int code)
     {
         throw new global::System.InvalidOperationException("Invalid UTF-16 code unit.");
     }
-    return ((char)code).ToString();
+    return __cope_native_SingleCharacter((char)code);
 }
 
 // ASCII case mapping: only A-Z and a-z change, so the result is the same on every backend.
@@ -105,19 +132,23 @@ internal static string __cope_native_StringAsciiUpper(string value)
 }
 
 // Every non-overlapping match. ECMAScript mode reads the portable pattern subset like JavaScript.
+// Each pattern compiles once (the interpreter is used where compilation is unavailable, as under
+// NativeAOT). Matches are enumerated as spans, so no Match object is allocated per token; on
+// word-frequency this halved the run time.
 private static readonly global::System.Collections.Concurrent.ConcurrentDictionary<string, global::System.Text.RegularExpressions.Regex> __cope_native_patterns = new();
 
 internal static string[] __cope_native_StringMatches(string value, string pattern)
 {
     var expression = __cope_native_patterns.GetOrAdd(pattern, static text => new global::System.Text.RegularExpressions.Regex(
-        text, global::System.Text.RegularExpressions.RegexOptions.ECMAScript));
-    var matches = expression.Matches(value);
-    var result = new string[matches.Count];
-    for (int index = 0; index < result.Length; index++)
+        text,
+        global::System.Text.RegularExpressions.RegexOptions.ECMAScript
+            | global::System.Text.RegularExpressions.RegexOptions.Compiled));
+    var result = new global::System.Collections.Generic.List<string>();
+    foreach (var match in expression.EnumerateMatches(value))
     {
-        result[index] = matches[index].Value;
+        result.Add(value.Substring(match.Index, match.Length));
     }
-    return result;
+    return result.ToArray();
 }
 
 // Stable order by precomputed keys: equal keys keep their original order. Strings compare

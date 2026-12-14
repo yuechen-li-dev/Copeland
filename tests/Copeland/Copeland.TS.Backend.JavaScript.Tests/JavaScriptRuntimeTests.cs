@@ -568,7 +568,8 @@ public sealed class JavaScriptRuntimeTests
             console.log(Array.isArray(data), data[0], data[1], Object.isFrozen(data));
             try { flags(2, 1, 2147483647); } catch (error) { console.log(error instanceof RangeError); }
             """);
-        Assert.Equal("true boolean false\ntrue false true true\ntrue\n", result.StdOut);
+        // Production leaves immutable arrays unfrozen; the type system keeps them immutable.
+        Assert.Equal("true boolean false\ntrue false true false\ntrue\n", result.StdOut);
     }
 
     [Fact]

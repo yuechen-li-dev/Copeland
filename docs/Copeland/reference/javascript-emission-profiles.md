@@ -46,6 +46,16 @@ wrongly typed fields are rejected. Code that needs nominal record identity at a
 boundary should use the `Diagnostic` profile. Enums keep their private type
 tokens (below).
 
+## Arrays
+
+Production does not freeze arrays. Immutable Copeland arrays (`T[]`, `freeze()` results, map
+keys and values, `collect` results, string matches, sorted copies, decoded JSON arrays) are plain
+JavaScript arrays whose immutability the type system enforces, as it does for records. V8's fast
+paths for `join`, spread and copying do not apply to frozen arrays: joining a frozen array of
+262,144 strings measured 15 ms against 8 ms for the same array unfrozen. Code outside Copeland can
+mutate a returned array; that is outside the production contract, as mutating a returned record is.
+The checked profiles still freeze arrays.
+
 ## Enums
 
 Production enums use `$type`, `$tag`, and deterministic `$pN` payload fields. Pattern matching is a direct `switch (value.$tag)` in trusted code. Zero-payload cases are one frozen canonical singleton per generated enum case; payload-bearing cases allocate a fresh stable object and never allocate a payload array.

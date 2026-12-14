@@ -19,7 +19,8 @@ public sealed partial class MirFixedArrayBounds
         Dictionary<MirBinaryExpression, bool> MaskedRemainders,
         HashSet<MirExpression> PrivateBooleanStorage,
         HashSet<MirVariableDeclarationStatement> ScalarRecordLocals,
-        Dictionary<MirRecordFieldAccessExpression, MirVariableDeclarationStatement> ScalarRecordReads);
+        Dictionary<MirRecordFieldAccessExpression, MirVariableDeclarationStatement> ScalarRecordReads,
+        Dictionary<MirForStatement, MirLoopVersion> LoopVersions);
 
     private readonly Dictionary<MirFunction, Proof?> _proofs = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, Dictionary<int, int>> _parameterMinimums = new(StringComparer.Ordinal);
@@ -259,7 +260,7 @@ public sealed partial class MirFixedArrayBounds
                     scalarReads.Add(read, owner);
                 }
             }
-            return new Proof(_bounds, _maskedRemainders, privateStorage, _scalarRecords, scalarReads);
+            return new Proof(_bounds, _maskedRemainders, privateStorage, _scalarRecords, scalarReads, LoopVersions());
         }
 
         private void VisitBlock(IReadOnlyList<MirStatement> statements, State state)
@@ -423,7 +424,9 @@ public sealed partial class MirFixedArrayBounds
                 AssumeCondition(loop.Condition, body);
             }
             State? incrementBindings = loop.Increment is MirAssignmentExpression ? body.Fork(includeFacts: false) : null;
+            LoopFrame frame = EnterLoop(loop, body);
             VisitBlock(loop.BodyStatements, body);
+            ExitLoop(frame);
             if (loop.Increment is MirAssignmentExpression step)
             {
                 // A continue can reach the increment with fewer facts than fallthrough, but in the same loop scope.
@@ -782,6 +785,14 @@ public sealed partial class MirFixedArrayBounds
                 ? RefuteLiteralIndex(index, array)
                 : null;
             RecordAccess(operation, bounds, refutation);
+            if (bounds == Bounds.InBounds)
+            {
+                NoteUnguardedVisit(operation);
+            }
+            else
+            {
+                TryGuardAccess(operation, receiver, index, state);
+            }
             return array;
         }
 

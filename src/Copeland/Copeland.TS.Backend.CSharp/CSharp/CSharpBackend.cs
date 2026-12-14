@@ -82,6 +82,7 @@ public static partial class CSharpBackend
     private static readonly AsyncLocal<string?> CurrentSourcePath = new();
     private static readonly AsyncLocal<CSharpEmissionOptions?> CurrentOptions = new();
     private static readonly AsyncLocal<bool> UsesNativeStrings = new();
+    private static readonly AsyncLocal<bool> UsesStringBuilderCache = new();
     private static readonly AsyncLocal<bool> UsesArrayRanges = new();
     private static readonly AsyncLocal<bool> UsesTensorMatMul = new();
     private static readonly AsyncLocal<bool> UsesTensorCsrMatVec = new();
@@ -233,6 +234,8 @@ public static partial class CSharpBackend
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
         bool previousNativeStrings = UsesNativeStrings.Value;
         UsesNativeStrings.Value = false;
+        bool previousStringBuilderCache = UsesStringBuilderCache.Value;
+        UsesStringBuilderCache.Value = false;
         JsonRootSet? previousJsonRoots = CurrentJsonRoots.Value;
         CurrentJsonRoots.Value = new JsonRootSet();
         bool previousArrayRanges = UsesArrayRanges.Value;
@@ -367,6 +370,7 @@ public static partial class CSharpBackend
             bool usesWebSleep = UsesWebSleep.Value;
             if (usesWebSleep) EmitWebSleep(writer);
             if (UsesNativeStrings.Value) NativeStringRuntime.Emit(writer);
+            if (UsesStringBuilderCache.Value) EmitStringBuilderCache(writer);
             EmitJsonRuntime(writer, program, recordsById);
             if (UsesArrayRanges.Value) ArrayRangeRuntime.Emit(writer);
             if (UsesTensorMatMul.Value) TensorMatMulRuntime.Emit(writer);
@@ -398,6 +402,7 @@ public static partial class CSharpBackend
             CurrentOptions.Value = previousOptions;
             CurrentNugetProjection.Value = previousProjection;
             UsesNativeStrings.Value = previousNativeStrings;
+            UsesStringBuilderCache.Value = previousStringBuilderCache;
             CurrentJsonRoots.Value = previousJsonRoots;
             UsesArrayRanges.Value = previousArrayRanges;
             UsesTensorMatMul.Value = previousTensorMatMul;

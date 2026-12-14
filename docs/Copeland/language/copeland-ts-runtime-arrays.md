@@ -87,6 +87,26 @@ Declare a view as an inferred `const` in a synchronous function. Read its
 The compiler can eliminate relative bounds checks for a loop over
 `0 .. window.length` and for proven offsets within a fixed-width view.
 
+## Loop versioning
+
+Some loops index arrays in ways the compiler cannot prove safe in advance, but can check once at
+loop entry. The production JavaScript profile then emits the loop twice. When the guard holds, a
+copy without those bounds checks runs; otherwise the original checked loop runs, so errors and
+partial effects are unchanged. Two guard shapes are recognized, for arrays and operands that
+stay fixed for the whole loop:
+
+- `values[v + c]` for the loop variable `v` of `for (let v = start; v < end; v = v + 1)`, with
+  `c` a literal (often 0): guarded by `start + c >= 0 && end + c <= values.length`.
+- `values[i * m + j]` with `i < n` and `j < m` from enclosing loops that start at zero or
+  above: guarded by `n * m <= values.length` on the outermost loop where `n`, `m` and `values` are
+  fixed.
+
+Guards are evaluated in binary64, so neither the sum nor the product can wrap. An index that
+depends on array contents, such as `vectors[base + columns[entry]]`, keeps its check. Loops with
+more than 200 statements are not duplicated. On TypeScriptBench this moved matrix-multiply from
+0.56x to 0.73x of TS7 and csr-matvec from 0.57x to 0.79x. The .NET backend does not version
+loops, because the runtime checks every array access anyway.
+
 ## Dense integer matrix multiplication
 
 `Tensor.MatMul(left, right, rows, inner, columns)` contracts a row-major

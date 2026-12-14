@@ -2,8 +2,15 @@ namespace Copeland.TS.Backend.JavaScript;
 
 internal static class NativeStringRuntime
 {
-    internal static void Emit(JavaScriptTextWriter writer)
+    internal static void Emit(JavaScriptTextWriter writer, bool production)
     {
+        // Arrays the runtime returns are immutable Copeland values. The checked profiles freeze them;
+        // production does not, so V8's fast paths for join, spread and copying still apply.
+        string frozen = production ? "array" : "Object.freeze(array)";
+        writer.WriteLine("function __cope_native_frozen(array) {");
+        writer.WriteLine($"    return {frozen};");
+        writer.WriteLine("}");
+        writer.WriteLine();
         const string source = """
 function __cope_native_MutableListCreate() {
     return [];
@@ -86,7 +93,7 @@ function __cope_native_StringMatches(value, pattern) {
         expression = new RegExp(pattern, "g");
         __cope_native_patterns.set(pattern, expression);
     }
-    return Object.freeze(value.match(expression) ?? []);
+    return __cope_native_frozen(value.match(expression) ?? []);
 }
 
 // Stable order by precomputed keys: equal keys keep their original order. Strings compare by
@@ -120,7 +127,7 @@ function __cope_native_SortByKeys(items, keys, descending, count) {
     for (let index = 0; index < length; index += 1) {
         result[index] = items[order[index]];
     }
-    return Object.freeze(result);
+    return __cope_native_frozen(result);
 }
 
 // Integer keys sort fastest as numbers: each slot holds (rank of key) * length + index, so a
@@ -167,7 +174,7 @@ function __cope_native_TakeByPackedOrder(items, packed, count) {
     for (let index = 0; index < taken; index += 1) {
         result[index] = items[packed[index] % length];
     }
-    return Object.freeze(result);
+    return __cope_native_frozen(result);
 }
 
 // Groups in order of each key's first appearance; each group keeps item order.
@@ -182,7 +189,7 @@ function __cope_native_GroupByKeys(items, keys) {
         group.push(items[index]);
     }
     for (const group of groups.values()) {
-        Object.freeze(group);
+        __cope_native_frozen(group);
     }
     return groups;
 }

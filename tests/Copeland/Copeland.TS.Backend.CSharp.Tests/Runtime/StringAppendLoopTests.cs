@@ -46,7 +46,7 @@ public sealed class StringAppendLoopTests
             }
             """);
 
-        Assert.Contains("new global::System.Text.StringBuilder()", emitted, StringComparison.Ordinal);
+        Assert.Contains("__cope_string_builder_acquire()", emitted, StringComparison.Ordinal);
         Assert.Contains(".Append(fragment(", emitted, StringComparison.Ordinal);
         Assert.Contains(".Append(\"x\")", emitted, StringComparison.Ordinal);
         Assert.DoesNotContain("text = (text +", emitted, StringComparison.Ordinal);
@@ -86,7 +86,7 @@ public sealed class StringAppendLoopTests
             }
             """);
 
-        Assert.DoesNotContain("new global::System.Text.StringBuilder()", emitted, StringComparison.Ordinal);
+        Assert.DoesNotContain("__cope_string_builder_acquire()", emitted, StringComparison.Ordinal);
         Assert.Equal("xx", GeneratedModuleInvoker.Invoke(assembly, "readPrefix", 5));
         Assert.Equal("xyxy", GeneratedModuleInvoker.Invoke(assembly, "useAssignedValue", 5));
     }
@@ -106,7 +106,7 @@ public sealed class StringAppendLoopTests
             }
             """);
 
-        Assert.Contains("var __cope_string_builder_2 = new global::System.Text.StringBuilder()", emitted, StringComparison.Ordinal);
+        Assert.Contains("var __cope_string_builder_2 = __cope_string_builder_acquire()", emitted, StringComparison.Ordinal);
         Assert.Equal("-ok-ok", GeneratedModuleInvoker.Invoke(assembly, "build", 2, "-"));
     }
 

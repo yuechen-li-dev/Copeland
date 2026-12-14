@@ -382,7 +382,7 @@ public static partial class JavaScriptBackend
                 }
                 """);
         }
-        if (UsesNativeStrings.Value) NativeStringRuntime.Emit(writer);
+        if (UsesNativeStrings.Value) NativeStringRuntime.Emit(writer, IsProduction(names));
         EmitJsonRuntime(writer, catalog, results, names);
         // Map.get into a tagged Option reads the value once into this slot; no user code runs between.
         if (UsesCollectionScratch.Value) writer.WriteLine("let __cope_collection_scratch;");
@@ -3226,7 +3226,7 @@ public static partial class JavaScriptBackend
         {
             string item = names.NextTemporary("component_item");
             string elementCondition = ComponentPayloadCondition(item, element, catalog, results, names);
-            string immutableCondition = type is MirArrayType ? $" && Object.isFrozen({value})" : string.Empty;
+            string immutableCondition = type is MirArrayType && !IsProduction(names) ? $" && Object.isFrozen({value})" : string.Empty;
             return $"Array.isArray({value}){immutableCondition} && Array.from({value}).every(({item}) => ({elementCondition}))";
         }
         return PayloadTypeCondition(value, type, catalog, results, names);
@@ -3722,7 +3722,7 @@ public static partial class JavaScriptBackend
     {
         string receiver = EmitAsyncExpression(freeze.Receiver, catalog, results, names);
         return freeze.Receiver.Type is MirMutableArrayType { IsGrowable: true }
-            ? $"Object.freeze(({receiver}).slice())"
+            ? FrozenArray(names, $"({receiver}).slice()")
             : $"{receiver}.slice()";
     }
 
@@ -4167,6 +4167,76 @@ public static partial class JavaScriptBackend
         {
             EmitStatement(writer, loop.Initializer, function, catalog, results, names, flowEnabled);
         }
+        if (IsProduction(names)
+            && names.FixedArrayBounds.GetLoopVersion(function, loop) is { } version
+            && EmitLoopGuards(version, function, catalog, results, names, flowEnabled) is { } guards)
+        {
+            // Two versions: when the guards hold at entry, the listed accesses cannot leave their arrays,
+            // so the first copy omits their checks. Otherwise the original checked loop runs.
+            writer.WriteLine($"if ({guards}) {{");
+            writer.Indent();
+            var added = version.Accesses.Where(access => names.GuardedAccesses.Add(access)).ToList();
+            try
+            {
+                EmitForLoop(writer, loop, function, catalog, results, names, flowEnabled);
+            }
+            finally
+            {
+                names.GuardedAccesses.ExceptWith(added);
+            }
+            writer.Unindent();
+            writer.WriteLine("} else {");
+            writer.Indent();
+            EmitForLoop(writer, loop, function, catalog, results, names, flowEnabled);
+            writer.Unindent();
+            writer.WriteLine("}");
+        }
+        else
+        {
+            EmitForLoop(writer, loop, function, catalog, results, names, flowEnabled);
+        }
+        writer.Unindent();
+        writer.WriteLine("}");
+    }
+
+    private static string? EmitLoopGuards(MirLoopVersion version, MirFunction function, EnumCatalog catalog, ResultCatalog results,
+        GeneratedNames names, bool flowEnabled)
+    {
+        var conditions = new List<string>();
+        foreach (MirLoopGuard guard in version.Guards)
+        {
+            string? Operand(MirExpression expression)
+            {
+                EmittedExpression emitted = EmitExpression(expression, function, catalog, results, names, flowEnabled);
+                return emitted.Prelude.Count == 0 ? emitted.Value : null;
+            }
+            string? array = Operand(guard.Array);
+            switch (guard)
+            {
+                // Numbers add in binary64, so start + offset and end + offset never wrap.
+                case MirLoopRangeGuard { Offset: 0 } range when array is not null
+                    && Operand(range.Start) is { } start && Operand(range.End) is { } end:
+                    conditions.Add($"{start} >= 0 && {end} <= ({array}).length");
+                    break;
+                case MirLoopRangeGuard range when array is not null
+                    && Operand(range.Start) is { } start && Operand(range.End) is { } end:
+                    conditions.Add($"{start} + {range.Offset} >= 0 && {end} + {range.Offset} <= ({array}).length");
+                    break;
+                // Numbers multiply in binary64, so the product never wraps. Rounding cannot bring a product
+                // of at least 2^31 below 2^31, so it still compares above any array length.
+                case MirLoopProductGuard product when array is not null
+                    && Operand(product.Rows) is { } rows && Operand(product.Columns) is { } columns:
+                    conditions.Add($"{rows} * {columns} <= ({array}).length");
+                    break;
+                default:
+                    return null;
+            }
+        }
+        return conditions.Count == 0 ? null : string.Join(" && ", conditions.Select(condition => $"({condition})"));
+    }
+
+    private static void EmitForLoop(JavaScriptTextWriter writer, MirForStatement loop, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled)
+    {
         EmittedExpression? condition = loop.Condition is null ? null : EmitExpression(loop.Condition, function, catalog, results, names, flowEnabled);
         EmittedExpression? increment = loop.Increment is null ? null : EmitDiscardedExpression(loop.Increment, function, catalog, results, names, flowEnabled);
         bool requiresStaging = (condition?.Prelude.Count ?? 0) > 0 || (increment?.Prelude.Count ?? 0) > 0;
@@ -4200,8 +4270,6 @@ public static partial class JavaScriptBackend
             writer.Unindent();
             writer.WriteLine("}");
         }
-        writer.Unindent();
-        writer.WriteLine("}");
     }
 
     private static void EmitLoopBody(
@@ -4696,7 +4764,7 @@ public static partial class JavaScriptBackend
             return new EmittedExpression(literal.Prelude, $"({literal.Value})[{position}]");
         }
 
-        if (IsProduction(names) && names.FixedArrayBounds.GetVerdict(function, access).TryGetEvidence(out _))
+        if (IsProvenInBounds(names, function, access))
         {
             return EmitProvenArrayOperation(access.Receiver, access.Index, null, function, catalog, results, names, flowEnabled);
         }
@@ -5475,10 +5543,10 @@ public static partial class JavaScriptBackend
             case MirNativeOperation.SetSize:
                 return $"({arguments[0]}).size";
             case MirNativeOperation.MapKeys:
-                return $"Object.freeze(Array.from(({arguments[0]}).keys()))";
+                return FrozenArray(names, $"Array.from(({arguments[0]}).keys())");
             case MirNativeOperation.MapValues:
             case MirNativeOperation.SetValues:
-                return $"Object.freeze(Array.from(({arguments[0]}).values()))";
+                return FrozenArray(names, $"Array.from(({arguments[0]}).values())");
             case MirNativeOperation.MapFreeze:
                 return $"new Map({arguments[0]})";
             case MirNativeOperation.SetFreeze:
@@ -5767,7 +5835,7 @@ public static partial class JavaScriptBackend
     private static EmittedExpression EmitMutableArrayElementAccess(MirMutableArrayElementAccessExpression access, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled)
     {
         bool production = IsProduction(names);
-        EmittedExpression read = MirNativeOperations.IsArrayRangeIndex(access.Index) || (production && names.FixedArrayBounds.GetVerdict(function, access).TryGetEvidence(out _))
+        EmittedExpression read = MirNativeOperations.IsArrayRangeIndex(access.Index) || IsProvenInBounds(names, function, access)
             ? EmitProvenArrayOperation(access.Receiver, access.Index, null, function, catalog, results, names, flowEnabled)
             : EmitCheckedMutableArrayOperation(access.Receiver, access.Index, null, function, catalog, results, names, flowEnabled,
                 upperBoundProven: production && names.FixedArrayBounds.GetVerdict(function, access, ArrayBoundsRequirement.BelowLength).TryGetEvidence(out _));
@@ -5779,10 +5847,16 @@ public static partial class JavaScriptBackend
     }
 
     private static EmittedExpression EmitMutableArrayElementAssignment(MirMutableArrayElementAssignmentExpression assignment, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled, bool discardResult = false)
-        => MirNativeOperations.IsArrayRangeIndex(assignment.Index) || (IsProduction(names) && names.FixedArrayBounds.GetVerdict(function, assignment).TryGetEvidence(out _))
+        => MirNativeOperations.IsArrayRangeIndex(assignment.Index) || IsProvenInBounds(names, function, assignment)
             ? EmitProvenArrayOperation(assignment.Receiver, assignment.Index, assignment.Value, function, catalog, results, names, flowEnabled)
             : EmitCheckedMutableArrayOperation(assignment.Receiver, assignment.Index, assignment.Value, function, catalog, results, names, flowEnabled,
                 discardResult, upperBoundProven: IsProduction(names) && names.FixedArrayBounds.GetVerdict(function, assignment, ArrayBoundsRequirement.BelowLength).TryGetEvidence(out _));
+
+    // Proven by the analysis outright, or by the guard of an enclosing versioned loop's fast copy.
+    private static bool IsProvenInBounds(GeneratedNames names, MirFunction function, MirExpression access)
+        => IsProduction(names)
+            && (names.FixedArrayBounds.GetVerdict(function, access).TryGetEvidence(out _)
+                || names.GuardedAccesses.Contains(access));
 
     private static EmittedExpression EmitProvenArrayOperation(
         MirExpression receiver, MirExpression index, MirExpression? value,
@@ -5874,14 +5948,16 @@ public static partial class JavaScriptBackend
         return new EmittedExpression(statements, operation);
     }
 
-    // An unproven read of a numeric element lets the engine's own bounds check decide: Copeland never stores
+    // An unproven read of an int element lets the engine's own bounds check decide: Copeland never stores
     // undefined, so a missed read, including a negative index, yields undefined and the helper throws. On
-    // SMI and double arrays the engine types the element as a number and removes the comparison entirely.
-    // Booleans and strings stay on explicit checks: their arrays use generic elements, where the comparison
-    // survives and costs more than the integer bounds check (sieve measured about 11% slower).
+    // SMI arrays the engine types the element as a small integer and removes the comparison entirely.
+    // Double arrays stay on explicit index checks: comparing an unboxed double element with undefined
+    // makes V8 box it first, an allocation on every read (fft measured 18 ms against 5.5 ms with an index
+    // check). Booleans and strings also stay on explicit checks: their arrays use generic elements, where
+    // the comparison survives and costs more than the integer bounds check (sieve measured about 11% slower).
     // Views are excluded: their logical length is shorter than the backing array.
     private static bool UsesPresenceCheckedRead(MirType elementType)
-        => elementType is MirNamedType { Identifier: "int" or "float" or "number" };
+        => elementType is MirNamedType { Identifier: "int" };
 
     private static EmittedExpression EmitPresenceCheckedRead(EmittedExpression receiver, EmittedExpression index, GeneratedNames names)
     {
@@ -5912,10 +5988,16 @@ public static partial class JavaScriptBackend
         EmittedExpression receiver = EmitExpression(freeze.Receiver, function, catalog, results, names, flowEnabled);
         if (freeze.ReleasesStorage)
         {
-            return new EmittedExpression(receiver.Prelude, $"Object.freeze({receiver.Value})");
+            return new EmittedExpression(receiver.Prelude, FrozenArray(names, receiver.Value));
         }
-        return new EmittedExpression(receiver.Prelude, $"Object.freeze({receiver.Value}.slice())");
+        return new EmittedExpression(receiver.Prelude, FrozenArray(names, $"{receiver.Value}.slice()"));
     }
+
+    // Immutable arrays are frozen only in the checked profiles. Production relies on the type system for
+    // immutability, as it does for records: V8's fast paths for join, spread and copying skip frozen
+    // arrays (joining a frozen array of 262,144 strings measured 15 ms against 8 ms).
+    private static string FrozenArray(GeneratedNames names, string expression)
+        => IsProduction(names) ? expression : $"Object.freeze({expression})";
 
     private static string DefaultJavaScriptValue(MirType type) => type.Identifier switch
     {
@@ -7779,6 +7861,9 @@ public static partial class JavaScriptBackend
 
         public JavaScriptEmissionProfile Profile { get; }
         public MirFixedArrayBounds FixedArrayBounds { get; private set; } = new();
+
+        // Accesses proven by the guards of the versioned loops whose fast copy is being emitted.
+        public HashSet<MirExpression> GuardedAccesses { get; } = new(ReferenceEqualityComparer.Instance);
 
         public JavaScriptEmissionDocument Document => allocator.Document;
 
