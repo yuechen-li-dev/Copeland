@@ -148,8 +148,8 @@ public static partial class CSharpBackend
             if (TryOption(type, out MirType? payload))
             {
                 string item = "option" + depth;
-                string some = CSharpNameMangler.Mangle(type.Identifier) + ".Some";
-                return $"({value} switch {{ {some} {item} => ({ClrType(type)}){ToClr(payload!, item + ".value", depth + 1)}, _ => null }})";
+                string some = EnumCasePattern(type, "Some", [item]);
+                return $"({value} switch {{ {some} => ({ClrType(type)}){ToClr(payload!, item, depth + 1)}, _ => null }})";
             }
             if (type is MirArrayType array)
             {
@@ -168,9 +168,8 @@ public static partial class CSharpBackend
             if (TryOption(type, out MirType? payload))
             {
                 string item = "present" + depth;
-                string option = CSharpNameMangler.Mangle(type.Identifier);
                 string some = FromClr(payload!, item, depth + 1);
-                return $"({value} switch {{ {{ }} {item} => ({option})new {option}.Some({some}), _ => {option}.None.__Singleton }})";
+                return $"({value} switch {{ {{ }} {item} => {OptionCaseValue(type, "Some", [some])}, _ => {OptionCaseValue(type, "None", [])} }})";
             }
             if (type is MirArrayType array)
             {

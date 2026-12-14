@@ -83,7 +83,9 @@ public static partial class CSharpBackend
     private static void EmitTsonEnumReader(CSharpTextWriter writer, MirTsonEncodingPlan plan, MirTsonEnumPlan enumPlan)
     {
         string type = CSharpNameMangler.Mangle(enumPlan.Name);
-        writer.WriteLine($"private static {type} {TsonNominalReaderName(plan, enumPlan.Name)}(__TsonReader reader, int indentation)");
+        var enumType = new MirNamedType(enumPlan.Name);
+        bool niche = FindNicheOption(enumType) is not null;
+        writer.WriteLine($"private static {MapType(enumType)} {TsonNominalReaderName(plan, enumPlan.Name)}(__TsonReader reader, int indentation)");
         writer.WriteLine("{");
         writer.Indent();
         int temporaryIndex = 0;
@@ -93,7 +95,8 @@ public static partial class CSharpBackend
             string caseType = type + "." + CSharpNameMangler.Mangle(@case.Name);
             if (@case.Payloads.Count == 0)
             {
-                writer.WriteLine($"if (reader.Expect({CSharpLiteralWriter.Write(prefix)})) return {caseType}.__Singleton;");
+                string empty = niche ? OptionCaseValue(enumType, @case.Name, []) : caseType + ".__Singleton";
+                writer.WriteLine($"if (reader.Expect({CSharpLiteralWriter.Write(prefix)})) return {empty};");
                 continue;
             }
             writer.WriteLine($"if (reader.Expect({CSharpLiteralWriter.Write(prefix + "(\n")}))");
@@ -108,7 +111,9 @@ public static partial class CSharpBackend
             }
             EmitTsonReadIndent(writer, "indentation");
             EmitTsonExpect(writer, ")", "enum suffix");
-            writer.WriteLine($"return new {caseType}({string.Join(", ", arguments)});");
+            writer.WriteLine(niche
+                ? $"return {OptionCaseValue(enumType, @case.Name, arguments)};"
+                : $"return new {caseType}({string.Join(", ", arguments)});");
             writer.Unindent();
             writer.WriteLine("}");
         }

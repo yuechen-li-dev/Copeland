@@ -150,6 +150,16 @@ public static partial class JavaScriptBackend
                     if (typeof value !== "object" || value === null || Array.isArray(value)) __cope_json_fail(__cope_json_mismatch(value), expected);
                     if (depth > {{MirJson.MaximumDepth}}) __cope_json_fail("LimitExceeded", expected);
                 }
+                // Whether an object's own keys are exactly the given names, in order. Such an object
+                // already has a production record's shape and hidden class.
+                function __cope_json_exact(value, keys) {
+                    let index = 0;
+                    for (const key in value) {
+                        if (key !== keys[index]) return false;
+                        index++;
+                    }
+                    return index === keys.length;
+                }
                 function __cope_json_array(value, expected, depth) {
                     if (!Array.isArray(value)) __cope_json_fail(__cope_json_mismatch(value), expected);
                     if (depth > {{MirJson.MaximumDepth}} || value.length > {{MirJson.MaximumElements}}) __cope_json_fail("LimitExceeded", expected);
@@ -226,10 +236,43 @@ public static partial class JavaScriptBackend
         private static bool IsFloatArray(MirType type)
             => type is MirArrayType array && MirJson.IsFloat(array.ElementType);
 
+        private readonly Dictionary<MirType, bool> readyTypes = [];
+
+        // A production value that JSON.stringify already writes correctly: an int, string or boolean, a
+        // record whose fields are all such values (production records keep declared field names in
+        // declaration order), or an array of them. Floats need a finiteness check, Options must be
+        // left out when None, and enums and collections change shape, so those are not ready.
+        private bool IsJsonReady(MirType type)
+        {
+            if (type is MirNamedType { Identifier: "int" or "string" or "boolean" })
+            {
+                return true;
+            }
+            if (!IsProduction(names))
+            {
+                return false;
+            }
+            if (readyTypes.TryGetValue(type, out bool known))
+            {
+                return known;
+            }
+            // A recursive record is ready when everything else about it is ready.
+            readyTypes[type] = true;
+            bool ready = type switch
+            {
+                MirArrayType array => IsJsonReady(array.ElementType),
+                MirRecordType recordType => catalog.GetRecord(recordType.RecordTypeId).Fields
+                    .All(field => HasDeclaredPropertyName(field) && IsJsonReady(field.Type)),
+                _ => false,
+            };
+            readyTypes[type] = ready;
+            return ready;
+        }
+
         // The JSON.stringify input for one value of a type.
         private string TreeValue(MirType type, string value)
         {
-            if (IsPassThroughArray(type))
+            if (IsPassThroughArray(type) || IsJsonReady(type))
             {
                 return value;
             }
@@ -254,7 +297,10 @@ public static partial class JavaScriptBackend
             switch (type)
             {
                 case MirRecordType recordType:
+                    // A ready record still needs its fields function when a union case flattens it.
                     EmitRecordTree(writer, catalog.GetRecord(recordType.RecordTypeId), type, index);
+                    return;
+                case MirArrayType when IsJsonReady(type):
                     return;
                 case MirArrayType array:
                     EmitArrayTree(writer, type, index, array.ElementType);
@@ -687,6 +733,41 @@ public static partial class JavaScriptBackend
             writer.WriteLine("}");
         }
 
+        private string DeclareKeyOrder(JavaScriptTextWriter writer, IEnumerable<string> keys)
+        {
+            string name = "__cope_json_order" + knownKeySets.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            knownKeySets++;
+            writer.WriteLine($"const {name} = [{string.Join(", ", keys.Select(JavaScriptLiteralWriter.WriteString))}];");
+            return name;
+        }
+
+        private void EmitInPlaceFieldReads(JavaScriptTextWriter writer, MirRecordDefinition record)
+        {
+            if (record.Fields.Count == 0)
+            {
+                return;
+            }
+            writer.WriteLine("let at = 0;");
+            writer.WriteLine("try {");
+            writer.Indent();
+            for (int fieldIndex = 0; fieldIndex < record.Fields.Count; fieldIndex++)
+            {
+                MirRecordFieldDefinition field = record.Fields[fieldIndex];
+                if (fieldIndex > 0)
+                {
+                    writer.WriteLine($"at = {fieldIndex};");
+                }
+                string property = $"value.{ProductionRecordFieldName(record, field)}";
+                writer.WriteLine($"{property} = {ReadValue(field.Type, property, "depth + 1")};");
+            }
+            writer.Unindent();
+            writer.WriteLine("} catch (error) {");
+            writer.Indent();
+            writer.WriteLine($"throw __cope_json_at(error, {FieldSegmentTable(record.Fields.Select(field => field.Name))}[at]);");
+            writer.Unindent();
+            writer.WriteLine("}");
+        }
+
         private string ConstructRecord(MirRecordDefinition record)
         {
             string arguments = string.Join(", ", record.Fields.Select((_, fieldIndex) => "field" + fieldIndex));
@@ -696,9 +777,24 @@ public static partial class JavaScriptBackend
         private void EmitRecordReader(JavaScriptTextWriter writer, MirRecordDefinition record, int index, string expected)
         {
             string known = KnownKeys(writer, record.Fields.Select(field => field.Name));
+            bool inPlace = IsProduction(names) && record.Fields.All(HasDeclaredPropertyName);
+            string? order = inPlace
+                ? DeclareKeyOrder(writer, record.Fields.Select(field => field.Name))
+                : null;
             writer.WriteLine($"function {ReaderName(index)}(value, depth, strict) {{");
             writer.Indent();
             writer.WriteLine($"__cope_json_object(value, {expected}, depth);");
+            if (inPlace)
+            {
+                // The parsed object already is this record when its keys match: check and convert each
+                // field in place and keep the object. Writing a field back keeps its key, and so its shape.
+                writer.WriteLine($"if (__cope_json_exact(value, {order})) {{");
+                writer.Indent();
+                EmitInPlaceFieldReads(writer, record);
+                writer.WriteLine("return value;");
+                writer.Unindent();
+                writer.WriteLine("}");
+            }
             EmitFieldReads(writer, record.Fields.Select(field => (field.Name, field.Type)).ToArray(), "value");
             writer.WriteLine($"if (strict) __cope_json_strict(value, {known});");
             writer.WriteLine($"return {ConstructRecord(record)};");
@@ -712,11 +808,15 @@ public static partial class JavaScriptBackend
             writer.Indent();
             writer.WriteLine($"__cope_json_array(value, {expected}, depth);");
             writer.WriteLine("const length = value.length;");
-            writer.WriteLine("const items = [];");
+            // Production checks and converts the parsed array in place; the diagnostic profile copies.
+            writer.WriteLine(IsProduction(names) ? "const items = value;" : "const items = [];");
             writer.WriteLine("let index = 0;");
             writer.WriteLine("try {");
             writer.Indent();
-            writer.WriteLine($"for (; index < length; index++) items.push({ReadValue(elementType, "value[index]", "depth + 1")});");
+            string store = IsProduction(names)
+                ? $"items[index] = {ReadValue(elementType, "value[index]", "depth + 1")};"
+                : $"items.push({ReadValue(elementType, "value[index]", "depth + 1")});";
+            writer.WriteLine($"for (; index < length; index++) {store}");
             writer.Unindent();
             writer.WriteLine("} catch (error) {");
             writer.Indent();
@@ -879,6 +979,8 @@ public static partial class JavaScriptBackend
             writer.WriteLine($"function {JsonDecodeRootName(index)}(text, strict) {{");
             writer.Indent();
             writer.WriteLine($"if (text.length > {MirJson.MaximumInputLength}) return {Error("LimitExceeded", "\"$\"", expected)};");
+            // Text that is not well-formed UTF-16 is rejected as a whole, the same way on every backend.
+            writer.WriteLine($"if (!text.isWellFormed()) return {Error("InvalidUnicode", "\"$\"", expected)};");
             writer.WriteLine("let parsed;");
             writer.WriteLine("try {");
             writer.Indent();

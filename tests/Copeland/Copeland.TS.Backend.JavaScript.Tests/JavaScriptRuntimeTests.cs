@@ -525,7 +525,7 @@ public sealed class JavaScriptRuntimeTests
         string guarded = source[source.IndexOf("function checkedWrite(", StringComparison.Ordinal)
             ..source.IndexOf("function conditional(", StringComparison.Ordinal)];
         Assert.Matches(@"small\[__cope_\w+_nonnegative_idx_\d+\(", guarded);
-        Assert.Contains("(large)[(key).$f0] = 7", guarded, StringComparison.Ordinal);
+        Assert.Contains("(large)[(key).index] = 7", guarded, StringComparison.Ordinal);
         ProcessResult result = await RunNodeAsync(source + """
 
             console.log(ring(9), checkedWrite(13), checkedWrite(-8), conditional(2, true));
@@ -572,7 +572,7 @@ public sealed class JavaScriptRuntimeTests
     }
 
     [Fact]
-    public async Task Production_uses_plain_records_only_inside_functions_where_they_stay_local()
+    public async Task Production_records_are_plain_objects_with_declared_fields()
     {
         CopelandCompilation compilation = CopelandCompiler.CompileToMir("""
             record Cell { value: int; }
@@ -604,17 +604,18 @@ public sealed class JavaScriptRuntimeTests
         string source = Assert.IsType<string>(emitted.SourceText);
         string local = source[source.IndexOf("function local(", StringComparison.Ordinal)
             ..source.IndexOf("function store(", StringComparison.Ordinal)];
-        Assert.Contains("({ $f0: value })", local, StringComparison.Ordinal);
+        Assert.Contains("({ value: value })", local, StringComparison.Ordinal);
         Assert.DoesNotContain("record_make", local, StringComparison.Ordinal);
+        Assert.DoesNotContain("_carrier", source, StringComparison.Ordinal);
 
         ProcessResult result = await RunNodeAsync(source + """
 
             const output = [null];
-            console.log(local(7), store(11, output), output[0].$f0);
-            console.log(Object.getPrototypeOf(output[0]) !== Object.prototype, Object.getPrototypeOf(returned(13)) !== Object.prototype);
+            console.log(local(7), store(11, output), output[0].value);
+            console.log(Object.getPrototypeOf(output[0]) === Object.prototype, JSON.stringify(returned(13)));
             """);
-        // Escaping records are instances of the record's carrier class, which holds the brand.
-        Assert.Equal("7 11 11\ntrue true\n", result.StdOut);
+        // Local or escaping, a record is the object TypeScript would write: declared keys, plain prototype.
+        Assert.Equal("7 11 11\ntrue {\"value\":13}\n", result.StdOut);
     }
 
     [Fact]
@@ -3454,8 +3455,8 @@ public sealed class JavaScriptRuntimeTests
 
         Assert.True(validated.Success, string.Join(Environment.NewLine, validated.Diagnostics));
         Assert.True(production.Success, string.Join(Environment.NewLine, production.Diagnostics));
-        Assert.Matches(@"class __cope_m3_record_make_\w+_carrier \{", production.SourceText);
-        Assert.Contains("$f0", production.SourceText, StringComparison.Ordinal);
+        Assert.Contains("return { count: field0, enabled: field1 };", production.SourceText, StringComparison.Ordinal);
+        Assert.DoesNotContain("_carrier", production.SourceText, StringComparison.Ordinal);
         Assert.Contains("$p0", production.SourceText, StringComparison.Ordinal);
         Assert.DoesNotContain("new WeakSet()", production.SourceText, StringComparison.Ordinal);
         Assert.DoesNotContain("Object.defineProperties", production.SourceText, StringComparison.Ordinal);
@@ -3474,16 +3475,22 @@ public sealed class JavaScriptRuntimeTests
 
         string adversarialScript = production.SourceText + $$"""
             const trusted = {{recordConstructor.Groups["name"].Value}}(1, true);
-            trusted.$f0 = "forged";
+            trusted.count = "forged";
             try { {{recordValidator.Groups["name"].Value}}(trusted); console.log("record-accepted"); }
             catch (error) { console.log("record-rejected"); }
-            try { {{recordValidator.Groups["name"].Value}}({ $f0: 1, $f1: true }); console.log("plain-record-accepted"); }
+            try { {{recordValidator.Groups["name"].Value}}({ count: 1, enabled: true }); console.log("plain-record-accepted"); }
             catch (error) { console.log("plain-record-rejected"); }
+            try { {{recordValidator.Groups["name"].Value}}({ count: 1 }); console.log("missing-field-accepted"); }
+            catch (error) { console.log("missing-field-rejected"); }
+            try { {{recordValidator.Groups["name"].Value}}({ count: 1, enabled: true, extra: 0 }); console.log("extra-field-accepted"); }
+            catch (error) { console.log("extra-field-rejected"); }
             try { {{enumValidator.Groups["name"].Value}}({ $type: Symbol("forged"), $tag: "Tick" }); console.log("enum-accepted"); }
             catch (error) { console.log("enum-rejected"); }
             """;
         ProcessResult adversarialResult = await RunNodeAsync(adversarialScript);
-        Assert.Equal("record-rejected\nplain-record-rejected\nenum-rejected\n", adversarialResult.StdOut);
+        // Production records carry no brand: validation is structural (exact own fields and their
+        // types), so an object of the right shape is a record. The diagnostic profile stays nominal.
+        Assert.Equal("record-rejected\nplain-record-accepted\nmissing-field-rejected\nextra-field-rejected\nenum-rejected\n", adversarialResult.StdOut);
         Assert.Equal(string.Empty, adversarialResult.StdErr);
     }
 

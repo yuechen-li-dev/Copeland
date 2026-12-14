@@ -1829,7 +1829,9 @@ function one(): number {
 
         Assert.Equal(0, compilation.ExitCode);
         string emitted = Normalize(await File.ReadAllTextAsync(outputPath));
-        Assert.Contains("$f0", emitted, StringComparison.Ordinal);
+        // Production records are plain objects with their declared field names.
+        Assert.Contains("{ x: ", emitted, StringComparison.Ordinal);
+        Assert.DoesNotContain("$f0", emitted, StringComparison.Ordinal);
         Assert.DoesNotContain("new WeakSet()", emitted, StringComparison.Ordinal);
         Assert.DoesNotContain("Object.defineProperties", emitted, StringComparison.Ordinal);
     }

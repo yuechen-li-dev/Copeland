@@ -21,15 +21,30 @@ Production does not mean unsafe. It moves checks to boundaries and uses compiler
 
 ## Records
 
-Production record constructors emit one stable object shape:
+Production record constructors return a plain object literal with the declared
+field names, in declaration order:
 
 ```js
-return { [recordTypeToken]: recordTypeToken, $f0: field0, $f1: field1 };
+return { count: field0, enabled: field1 };
 ```
 
-The private `Symbol` token preserves nominal identity; `$fN` properties use deterministic declaration order. Generated reads use direct `$fN` access. `with` evaluates replacements once and calls the type-specific constructor with unchanged direct fields, creating a new object without mutating the source.
+V8 gives every such literal one hidden class, and it is the same hidden class a
+`JSON.parse` object with those keys gets, so JSON encoding and decoding can use
+records without copying them (see the JSON design, CTS-JSON-M6). Generated reads
+use direct property access. `with` evaluates replacements once and calls the
+type-specific constructor with unchanged direct fields, creating a new object
+without mutating the source. A field named `__proto__` is the one exception: it
+keeps a private `$fN` slot, because an object literal cannot declare it as an own
+key.
 
-The generated record validator remains available for boundaries. It verifies the private token, exact visible field set, expected symbol count, and recursive field types. Plain, frozen, structurally similar, wrongly nominal, or externally mutated objects fail it because they cannot manufacture the module-private token or preserve the expected field types.
+Production records have no nominal brand. The generated record validator at a
+boundary is structural: it accepts a non-array object whose own keys are exactly
+the declared fields and whose field values pass their own validators,
+recursively. Two record types with the same fields and field types therefore
+accept each other's values at a boundary. Values with missing, extra or
+wrongly typed fields are rejected. Code that needs nominal record identity at a
+boundary should use the `Diagnostic` profile. Enums keep their private type
+tokens (below).
 
 ## Enums
 
@@ -39,9 +54,9 @@ The generated enum validator remains the boundary gate. It verifies the enum-pri
 
 ## Interop and limits
 
-Generated host/npm/browser call arguments are trusted Copeland values unless a declared contract applies an ownership conversion. Raw external results are untrusted and must not be used as nominal records/enums without a generated boundary validator/projection. Existing declared contracts primarily use primitives/callables; a general structural external-data-to-nominal projection surface is deliberately deferred rather than silently accepting structural lookalikes.
+Generated host/npm/browser call arguments are trusted Copeland values unless a declared contract applies an ownership conversion. Raw external results are untrusted and must not be used as nominal records/enums without a generated boundary validator/projection. Existing declared contracts primarily use primitives/callables. In production, records are checked structurally at these boundaries (see Records); enums are checked nominally.
 
-For generated ESM module graphs, production nominal tokens must continue to come from the compiler-owned cross-module registration path when values cross independently emitted modules. The local single-module emitter uses lexical private tokens. Do not expose tokens, constructors, or validators as authored exports.
+For generated ESM module graphs, production enum tokens must continue to come from the compiler-owned cross-module registration path when values cross independently emitted modules. The local single-module emitter uses lexical private tokens. Do not expose tokens, constructors, or validators as authored exports.
 
 ## Recommendation
 

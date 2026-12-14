@@ -87,10 +87,31 @@ public static partial class JavaScriptBackend
     private static bool IsProduction(GeneratedNames names)
         => names.Profile == JavaScriptEmissionProfile.Production;
 
+    // Production records store each field under its declared name, so a record instance has the same
+    // own properties, in the same order, as the object a TypeScript program would write. That makes
+    // records directly usable as JSON.stringify input. "__proto__" cannot be an ordinary property name
+    // in an object literal or an assignment, so it gets a slot name no other field uses.
     internal static string ProductionRecordFieldName(MirRecordDefinition record, MirRecordFieldDefinition field)
     {
+        if (HasDeclaredPropertyName(field))
+        {
+            return field.Name;
+        }
         int index = FindIndex(record.Fields, field);
-        return "$f" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string slot = "$f" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        while (record.Fields.Any(candidate => candidate.Name == slot))
+        {
+            slot += "$";
+        }
+        return slot;
+    }
+
+    internal static bool HasDeclaredPropertyName(MirRecordFieldDefinition field) => field.Name != "__proto__";
+
+    internal static string ProductionRecordLiteral(MirRecordDefinition record, IReadOnlyList<string> values)
+    {
+        IEnumerable<string> properties = record.Fields.Select((field, index) => $"{ProductionRecordFieldName(record, field)}: {values[index]}");
+        return $"{{ {string.Join(", ", properties)} }}";
     }
 
     internal static string ProductionEnumPayloadName(int index)
@@ -2759,30 +2780,15 @@ public static partial class JavaScriptBackend
 
         writer.WriteLine();
         string parameters = string.Join(", ", record.Fields.Select((_, index) => $"field{index}"));
-        string productionClass = names.RecordConstructor(record) + "_carrier";
-        if (IsProduction(names))
-        {
-            // One class per record: its instances share one hidden class and hold only their fields,
-            // the same shape an ordinary TypeScript class gets. The nominal brand lives on the prototype.
-            writer.WriteLine($"class {productionClass} {{");
-            writer.Indent();
-            writer.WriteLine($"constructor({parameters}) {{");
-            writer.Indent();
-            for (int index = 0; index < record.Fields.Count; index += 1)
-            {
-                writer.WriteLine($"this.{ProductionRecordFieldName(record, record.Fields[index])} = field{index};");
-            }
-            writer.Unindent();
-            writer.WriteLine("}");
-            writer.Unindent();
-            writer.WriteLine("}");
-            writer.WriteLine($"Object.defineProperty({productionClass}.prototype, {typeToken}, {{ value: {typeToken} }});");
-        }
         writer.WriteLine($"function {names.RecordConstructor(record)}({parameters}) {{");
         writer.Indent();
         if (IsProduction(names))
         {
-            writer.WriteLine($"return new {productionClass}({parameters});");
+            // A production record is a plain object with its declared fields in declaration order: the
+            // object a TypeScript program would write. Every record of one type shares one hidden class,
+            // and JSON.parse produces that same hidden class for the same keys, so decoded objects can
+            // be records without copying.
+            writer.WriteLine($"return {ProductionRecordLiteral(record, record.Fields.Select((_, index) => $"field{index}").ToArray())};");
         }
         else
         {
@@ -2815,9 +2821,7 @@ public static partial class JavaScriptBackend
             {
                 "typeof value !== \"object\"",
                 "value === null",
-                $"value[{typeToken}] !== {typeToken}",
                 $"Object.keys(value).length !== {record.Fields.Count}",
-                "Object.getOwnPropertySymbols(value).length !== 0",
             };
             productionConditions.AddRange(record.Fields.Select(field => $"!Object.prototype.hasOwnProperty.call(value, {JavaScriptLiteralWriter.WriteString(ProductionRecordFieldName(record, field))})"));
             writer.WriteLine($"if ({string.Join(" || ", productionConditions)}) {{");
@@ -3055,8 +3059,9 @@ public static partial class JavaScriptBackend
     {
         if (IsProduction(names))
         {
-            string token = names.RecordTypeToken(record);
-            return $"(typeof {expression} === \"object\" && {expression} !== null && {expression}[{token}] === {token})";
+            // Production records carry no runtime brand; a recursive field is checked shallowly so
+            // validation stays constant-time per node.
+            return $"(typeof {expression} === \"object\" && {expression} !== null && !Array.isArray({expression}))";
         }
         return $"{names.RecordInstances(record)}.has({expression})";
     }
@@ -5972,17 +5977,9 @@ public static partial class JavaScriptBackend
             EmittedExpression[] ordered = construction.Initializers
                 .Select(initializer => EmitExpression(initializer.Value, function, catalog, results, names, flowEnabled))
                 .ToArray();
-            if (names.FixedArrayBounds.RecordsRemainLocal(function))
-            {
-                return CombineOrdered(ordered, names, values =>
-                {
-                    IEnumerable<string> properties = record.Fields.Select((field, index) =>
-                        $"{ProductionRecordFieldName(record, field)}: {values[index]}");
-                    return $"({{ {string.Join(", ", properties)} }})";
-                });
-            }
-            return CombineOrdered(ordered, names,
-                values => $"{RecordConstructionName(record, names)}({string.Join(", ", values)})");
+            // The factory builds the same literal, so inlining it keeps every record of this type on
+            // one hidden class whether or not it escapes.
+            return CombineOrdered(ordered, names, values => $"({ProductionRecordLiteral(record, values)})");
         }
         var prelude = new List<EmittedLine>();
         var valuesByField = new Dictionary<MirRecordFieldId, string>();

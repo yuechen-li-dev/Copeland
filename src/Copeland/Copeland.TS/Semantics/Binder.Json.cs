@@ -213,10 +213,15 @@ public static partial class Binder
                 return new BoundErrorExpression();
             }
 
+            if (!IsWellFormedUtf16(asset!.SourceText))
+            {
+                Report("COPE-JSON-ASSET-0003", $"JSON asset '{asset.NormalizedPath}': InvalidUnicode at $, expected well-formed text.", pathLiteral.LiteralToken);
+                return new BoundErrorExpression();
+            }
             System.Text.Json.JsonDocument document;
             try
             {
-                document = System.Text.Json.JsonDocument.Parse(asset!.SourceText, new System.Text.Json.JsonDocumentOptions { MaxDepth = int.MaxValue });
+                document = System.Text.Json.JsonDocument.Parse(asset.SourceText, new System.Text.Json.JsonDocumentOptions { MaxDepth = int.MaxValue });
             }
             catch (System.Text.Json.JsonException exception)
             {
@@ -238,6 +243,28 @@ public static partial class Binder
                     return new BoundErrorExpression();
                 }
             }
+        }
+
+        private static bool IsWellFormedUtf16(string text)
+        {
+            for (int index = 0; index < text.Length; index++)
+            {
+                char character = text[index];
+                if (char.IsHighSurrogate(character))
+                {
+                    if (index + 1 < text.Length && char.IsLowSurrogate(text[index + 1]))
+                    {
+                        index++;
+                        continue;
+                    }
+                    return false;
+                }
+                if (char.IsLowSurrogate(character))
+                {
+                    return false;
+                }
+            }
+            return true;
         }
 
         private static TypeSymbol? FindJsonAssetCollection(TypeSymbol type, HashSet<TypeSymbol> active)

@@ -28,6 +28,30 @@ public static partial class CSharpBackend
         bool useStdio = true,
         IReadOnlySet<MirRecordTypeId>? dtoRecords = null)
     {
+        // The worker's records and projections must spell Option types the same way the main program
+        // does, so they see the same enum definitions.
+        IReadOnlyDictionary<string, MirEnum>? previousEnums = CurrentEnums.Value;
+        CurrentEnums.Value = program.Enums
+            .GroupBy(definition => definition.Name, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+        try
+        {
+            return EmitNugetWorkerCore(program, calls, bindings, configurationFingerprint, useStdio, dtoRecords);
+        }
+        finally
+        {
+            CurrentEnums.Value = previousEnums;
+        }
+    }
+
+    private static CSharpNugetWorker EmitNugetWorkerCore(
+        MirProgram program,
+        IReadOnlyList<MirTsonTransportExpression> calls,
+        IReadOnlyList<NugetWorkerBinding> bindings,
+        string configurationFingerprint,
+        bool useStdio,
+        IReadOnlySet<MirRecordTypeId>? dtoRecords)
+    {
         var byOperation = bindings.ToDictionary(binding => binding.Operation, StringComparer.Ordinal);
         var plans = program.TsonEncodingPlans.ToDictionary(plan => plan.Id);
         var selectedPlans = new Dictionary<MirTsonEncodingPlanId, MirTsonEncodingPlan>();

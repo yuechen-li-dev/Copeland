@@ -293,6 +293,11 @@ public sealed class JsonBackendParityTests
           lines.append(match jsonDecode<Status[]>(`["Open",null]`) { ok(value) => "ok", err(error) => describeError(error), });
           lines.append(match jsonDecode<Item>(`{"sku":"a","qty":1,"qty":2}`) { ok(value) => "ok " + jsonEncode(value)!, err(error) => describeError(error), });
           lines.append(match jsonDecode<Item>(`{"sku":"a","` + bs() + `ud800":0,"qty":3}`) { ok(value) => "ok " + jsonEncode(value)!, err(error) => describeError(error), });
+          lines.append(doc(`{"id":1,` + base() + `,"note":"` + String.FromCode(55296) + `"}`));
+          lines.append(doc(`{"zz":` + String.FromCode(56320) + `}`));
+          lines.append(match jsonDecode<Item>(`{"qty":"bad","sku":1}`) { ok(value) => "ok", err(error) => describeError(error), });
+          lines.append(match jsonDecode<Map<string, int>>(`{"b":"x","1":"y"}`) { ok(value) => "ok", err(error) => describeError(error), });
+          lines.append(match jsonDecode<Item[]>(`[{"sku":"a","qty":1},{"sku":2,"qty":1},{"sku":"c"`) { ok(value) => "ok", err(error) => describeError(error), });
           const frozen: string[] = lines.freeze();
           return String.Join(frozen, String.FromCode(10));
         }
@@ -352,6 +357,14 @@ public sealed class JsonBackendParityTests
         Assert.Equal("err NullNotAllowed $[1] Status", lines[49]);
         Assert.Equal("ok {\"sku\":\"a\",\"qty\":2}", lines[50]);
         Assert.Equal("ok {\"sku\":\"a\",\"qty\":3}", lines[51]);
+        // Text that is not well-formed UTF-16 is rejected as a whole.
+        Assert.Equal("err InvalidUnicode $ Doc", lines[52]);
+        Assert.Equal("err InvalidUnicode $ Doc", lines[53]);
+        // Field errors are reported in declaration order, Map errors in property order.
+        Assert.Equal("err WrongType $.sku string", lines[54]);
+        Assert.Equal("err WrongType $[\"1\"] int", lines[55]);
+        // A semantic error before a syntax error: JSON.parse rejects the text first.
+        Assert.Equal("err Syntax $ Item[]", lines[56]);
     }
 
     [Fact]

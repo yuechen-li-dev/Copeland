@@ -18,7 +18,6 @@ public sealed partial class MirFixedArrayBounds
         Dictionary<MirExpression, AccessFacts> ArrayBounds,
         Dictionary<MirBinaryExpression, bool> MaskedRemainders,
         HashSet<MirExpression> PrivateBooleanStorage,
-        bool RecordsRemainLocal,
         HashSet<MirVariableDeclarationStatement> ScalarRecordLocals,
         Dictionary<MirRecordFieldAccessExpression, MirVariableDeclarationStatement> ScalarRecordReads);
 
@@ -92,9 +91,6 @@ public sealed partial class MirFixedArrayBounds
 
     public bool UsesPrivateBooleanStorage(MirFunction function, MirExpression expression)
         => GetProof(function)?.PrivateBooleanStorage.Contains(expression) == true;
-
-    public bool RecordsRemainLocal(MirFunction function)
-        => GetProof(function)?.RecordsRemainLocal == true;
 
     public bool IsScalarRecordLocal(MirFunction function, MirVariableDeclarationStatement declaration)
         => GetProof(function)?.ScalarRecordLocals.Contains(declaration) == true;
@@ -209,12 +205,10 @@ public sealed partial class MirFixedArrayBounds
         private readonly HashSet<string> _assigned = new(StringComparer.Ordinal);
         private readonly Dictionary<ViewEndpoints, Binding> _viewLengths = [];
         private bool _unsupported;
-        private bool _recordsRemainLocal;
         private bool AllowsModuleCalls => calls is not null || parameterMinimums is not null;
 
         public Proof? Analyze(MirFunction function)
         {
-            _recordsRemainLocal = IsScalar(function.ReturnType) && function.Parameters.All(parameter => IsScalar(parameter.Type));
             _assigned.UnionWith(Writes(function.Body));
             var state = new State();
             for (int index = 0; index < function.Parameters.Count; index++)
@@ -265,7 +259,7 @@ public sealed partial class MirFixedArrayBounds
                     scalarReads.Add(read, owner);
                 }
             }
-            return new Proof(_bounds, _maskedRemainders, privateStorage, _recordsRemainLocal, _scalarRecords, scalarReads);
+            return new Proof(_bounds, _maskedRemainders, privateStorage, _scalarRecords, scalarReads);
         }
 
         private void VisitBlock(IReadOnlyList<MirStatement> statements, State state)
@@ -376,7 +370,6 @@ public sealed partial class MirFixedArrayBounds
             }
             else
             {
-                _recordsRemainLocal = false;
                 _unsupported |= AllowsModuleCalls;
             }
         }
@@ -495,7 +488,6 @@ public sealed partial class MirFixedArrayBounds
                     VisitExpression(unary.Operand, state);
                     break;
                 case MirNumericConversionExpression conversion:
-                    _recordsRemainLocal &= IsScalar(conversion.Operand.Type);
                     VisitExpression(conversion.Operand, state);
                     break;
                 case MirBinaryExpression binary:
@@ -851,7 +843,6 @@ public sealed partial class MirFixedArrayBounds
             }
 
             // Module values and other bindings outside the analyzed function are observable.
-            _recordsRemainLocal = false;
             _unsupported |= AllowsModuleCalls;
             return null;
         }

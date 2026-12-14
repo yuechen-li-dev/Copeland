@@ -227,6 +227,10 @@ public static partial class CSharpBackend
         List<MirNpmCallExpression>? npmCalls = generateNpmGuest ? [] : null;
         var previousTables = CurrentTables.Value;
         CurrentTables.Value = program.Tables.ToDictionary(table => table.Id);
+        var previousEnums = CurrentEnums.Value;
+        CurrentEnums.Value = program.Enums
+            .GroupBy(definition => definition.Name, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
         bool previousNativeStrings = UsesNativeStrings.Value;
         UsesNativeStrings.Value = false;
         JsonRootSet? previousJsonRoots = CurrentJsonRoots.Value;
@@ -389,6 +393,7 @@ public static partial class CSharpBackend
         finally
         {
             CurrentTables.Value = previousTables;
+            CurrentEnums.Value = previousEnums;
             CurrentSourcePath.Value = previousSourcePath;
             CurrentOptions.Value = previousOptions;
             CurrentNugetProjection.Value = previousProjection;
@@ -1425,6 +1430,8 @@ public static partial class CSharpBackend
             MirTableLiteralConstant literal => CSharpLiteralWriter.Write(literal.Value),
             MirTableArrayConstant array => $"new {MapType(array.ArrayType.ElementType)}[] {{ {string.Join(", ", array.Elements.Select(element => EmitTableConstant(element, records)))} }}",
             MirTableRecordConstant record => EmitTableRecordConstant(record, records),
+            MirTableEnumConstant value when FindNicheOption(new MirNamedType(value.EnumName)) is not null
+                => OptionCaseValue(new MirNamedType(value.EnumName), value.CaseName, value.Payloads.Select(payload => EmitTableConstant(payload, records)).ToArray()),
             MirTableEnumConstant value when value.Payloads.Count == 0 => $"{CSharpNameMangler.Mangle(value.EnumName)}.{CSharpNameMangler.Mangle(value.CaseName)}.__Singleton",
             MirTableEnumConstant value => $"new {CSharpNameMangler.Mangle(value.EnumName)}.{CSharpNameMangler.Mangle(value.CaseName)}({string.Join(", ", value.Payloads.Select(payload => EmitTableConstant(payload, records)))})",
             MirTableResultConstant result => EmitTableResultConstant(result, records),
@@ -1805,6 +1812,11 @@ public static partial class CSharpBackend
 
     private static string EmitAsyncEnumValue(MirEnumValueExpression value, MirFunction function)
     {
+        if (FindNicheOption(new MirNamedType(value.EnumName)) is not null)
+        {
+            string[] payload = value.Arguments.Select(argument => EmitAsyncExpression(argument, function)).ToArray();
+            return OptionCaseValue(new MirNamedType(value.EnumName), value.CaseName, payload);
+        }
         string caseType = $"{CSharpNameMangler.Mangle(value.EnumName)}.{CSharpNameMangler.Mangle(value.CaseName)}";
         if (value.Arguments.Count == 0)
         {
@@ -2290,6 +2302,8 @@ public static partial class CSharpBackend
             MirTableSummaryExpression summary => EmitTableSummary(writer, summary, function, enumNames, ref tempIndex, diagnostics),
             MirTableRecalculationExpression recalculation => EmitTableRecalculation(writer, recalculation, function, enumNames, ref tempIndex, diagnostics),
             MirTableAggregateExpression aggregate => EmitTableAggregate(writer, aggregate, function, enumNames, ref tempIndex, diagnostics),
+            MirEnumValueExpression value when FindNicheOption(new MirNamedType(value.EnumName)) is not null
+                => OptionCaseValue(new MirNamedType(value.EnumName), value.CaseName, EmitArguments(value.Arguments, writer, function, enumNames, ref tempIndex, diagnostics)),
             MirEnumValueExpression value => value.Arguments.Count == 0
                 ? $"{CSharpNameMangler.Mangle(value.EnumName)}.{CSharpNameMangler.Mangle(value.CaseName)}.__Singleton"
                 : $"new {CSharpNameMangler.Mangle(value.EnumName)}.{CSharpNameMangler.Mangle(value.CaseName)}({string.Join(", ", EmitArguments(value.Arguments, writer, function, enumNames, ref tempIndex, diagnostics))})",
@@ -2511,7 +2525,7 @@ public static partial class CSharpBackend
                 string found = $"__cope_map_value_{tempIndex++}";
                 // Only the declaration is hoisted; the lookup itself stays in the expression.
                 writer.WriteLine($"{MapValueStorageType(map.ValueType)} {found};");
-                return $"({arguments[0]}.TryGetValue({arguments[1]}, out {found}) ? ({option})new {option}.Some({found}) : {option}.None.__Singleton)";
+                return $"({arguments[0]}.TryGetValue({arguments[1]}, out {found}) ? {OptionCaseValue(call.Type, "Some", [found])} : {OptionCaseValue(call.Type, "None", [])})";
             default:
                 throw new InvalidOperationException($"Unknown collection operation {call.NativeOperation}.");
         }
@@ -2553,13 +2567,12 @@ public static partial class CSharpBackend
                 }
                 return $"({subject}).{(caseName == "ok" ? "Value" : "Error")}";
             }
-            string variant = $"{MapType(call.Arguments[0].Type)}.{CSharpNameMangler.Mangle(caseName)}";
             if (isTest)
             {
-                return $"({subject} is {variant})";
+                return EnumCaseTest(call.Arguments[0].Type, caseName, subject);
             }
             string field = (string)((MirLiteralExpression)call.Arguments[2]).Value!;
-            return $"(({variant})({subject})).{CSharpNameMangler.Mangle(field)}";
+            return EnumPayloadRead(call.Arguments[0].Type, caseName, field, subject);
         }
         string name = NativeCallName(call) ?? CSharpNameMangler.Mangle(call.FunctionName);
         return $"{owner}{name}({string.Join(", ", arguments)})";
@@ -3287,7 +3300,7 @@ public static partial class CSharpBackend
             && enumNames.Contains(namedResultType.Identifier);
         foreach (var arm in match.Arms)
         {
-            var pattern = arm.PayloadBindings.Count == 0 ? $"{CSharpNameMangler.Mangle(enumType.Identifier)}.{CSharpNameMangler.Mangle(arm.CaseName)} _" : $"{CSharpNameMangler.Mangle(enumType.Identifier)}.{CSharpNameMangler.Mangle(arm.CaseName)}({string.Join(", ", arm.PayloadBindings.Select(binding => $"var {CSharpNameMangler.Mangle(binding.Name)}"))})";
+            string pattern = EnumCasePattern(enumType, arm.CaseName, arm.PayloadBindings.Select(binding => CSharpNameMangler.Mangle(binding.Name)).ToArray());
             string armExpression = EmitExpression(writer, arm.Expression, function, enumNames, ref tempIndex, diagnostics);
             if (requiresTargetCast)
             {
@@ -3295,7 +3308,12 @@ public static partial class CSharpBackend
             }
             arms.Add($"{pattern} => {armExpression}");
         }
-        arms.Add("_ => throw new global::System.InvalidOperationException(\"Non-exhaustive match.\")");
+        // null and { } cover every nullable value, so a niche Option match needs no fallback arm;
+        // C# rejects one as unreachable.
+        if (FindNicheOption(enumType) is null)
+        {
+            arms.Add("_ => throw new global::System.InvalidOperationException(\"Non-exhaustive match.\")");
+        }
         return $"{scrutinee} switch {{ {string.Join(", ", arms)} }}";
     }
 
@@ -3319,11 +3337,7 @@ public static partial class CSharpBackend
 
         foreach (var arm in match.Arms)
         {
-            string enumName = CSharpNameMangler.Mangle(enumType.Identifier);
-            string caseName = CSharpNameMangler.Mangle(arm.CaseName);
-            string pattern = arm.PayloadBindings.Count == 0
-                ? $"{enumName}.{caseName} _"
-                : $"{enumName}.{caseName}({string.Join(", ", arm.PayloadBindings.Select(binding => $"var {CSharpNameMangler.Mangle(binding.Name)}"))})";
+            string pattern = EnumCasePattern(enumType, arm.CaseName, arm.PayloadBindings.Select(binding => CSharpNameMangler.Mangle(binding.Name)).ToArray());
             writer.WriteLine($"case {pattern}:");
             writer.WriteLine("{");
             writer.Indent();
@@ -3807,8 +3821,11 @@ public static partial class CSharpBackend
     private static void EmitTsonEnumWriter(CSharpTextWriter writer, MirTsonEncodingPlan plan, MirTsonEnumPlan @enum, IReadOnlyList<MirTsonArrayPlan> arrayPlans)
     {
         string methodName = TsonValueWriterName(plan.Id, new MirTsonEnumValuePlan(@enum.Name));
+        var enumType = new MirNamedType(@enum.Name);
+        // An Option without a wrapper binds its payload directly; other enums bind the case record.
+        bool niche = FindNicheOption(enumType) is not null;
         string typeName = CSharpNameMangler.Mangle(@enum.Name);
-        writer.WriteLine($"private static bool {methodName}(__TsonWriter writer, {typeName} value, int indentation)");
+        writer.WriteLine($"private static bool {methodName}(__TsonWriter writer, {MapType(enumType)} value, int indentation)");
         writer.WriteLine("{");
         writer.Indent();
         writer.WriteLine("switch (value)");
@@ -3816,9 +3833,10 @@ public static partial class CSharpBackend
         writer.Indent();
         foreach (MirTsonEnumCasePlan @case in @enum.Cases)
         {
-            string caseType = $"{typeName}.{CSharpNameMangler.Mangle(@case.Name)}";
-            string variable = @case.Payloads.Count == 0 ? "" : " item";
-            writer.WriteLine($"case {caseType}{variable}:");
+            string pattern = niche
+                ? EnumCasePattern(enumType, @case.Name, @case.Payloads.Count == 0 ? [] : ["item"])
+                : $"{typeName}.{CSharpNameMangler.Mangle(@case.Name)}{(@case.Payloads.Count == 0 ? "" : " item")}";
+            writer.WriteLine($"case {pattern}:");
             writer.Indent();
             if (@case.Payloads.Count == 0)
             {
@@ -3831,7 +3849,8 @@ public static partial class CSharpBackend
                 {
                     MirTsonEnumPayloadPlan payload = @case.Payloads[index];
                     writer.WriteLine("if (!writer.Indent(indentation + 1)) return false;");
-                    writer.WriteLine($"if (!{TsonValueWriterName(plan.Id, payload.ValuePlan, arrayPlans)}(writer, item.{CSharpNameMangler.Mangle(payload.Name)}, indentation + 1)) return false;");
+                    string payloadValue = niche ? "item" : $"item.{CSharpNameMangler.Mangle(payload.Name)}";
+                    writer.WriteLine($"if (!{TsonValueWriterName(plan.Id, payload.ValuePlan, arrayPlans)}(writer, {payloadValue}, indentation + 1)) return false;");
                     writer.WriteLine(index + 1 < @case.Payloads.Count
                         ? "if (!writer.Static(\",\\n\")) return false;"
                         : "if (!writer.Static(\"\\n\")) return false;");
@@ -3929,7 +3948,7 @@ public static partial class CSharpBackend
             MirTsonNumberPlan => "double",
             MirTsonStringPlan => "string",
             MirTsonRecordValuePlan record => RecordTypeName(record.RecordTypeId),
-            MirTsonEnumValuePlan @enum => CSharpNameMangler.Mangle(@enum.EnumName),
+            MirTsonEnumValuePlan @enum => MapType(new MirNamedType(@enum.EnumName)),
             MirTsonArrayPlan array => TsonValuePlanType(array.ElementPlan) + "[]",
             _ => throw new InvalidOperationException("Unsupported validated TSON value plan."),
         };
@@ -4010,6 +4029,7 @@ public static partial class CSharpBackend
         MirTableType table => TableTypeName(table.TableId),
         MirTableRowType row => TableRowTypeName(row.RowTypeId),
         MirColumnType column => $"CopeColumn<{MapType(column.ElementType)}>",
+        MirType named when FindNicheOption(named) is { } niche => NicheOptionType(niche),
         MirType named => CSharpNameMangler.Mangle(named.Identifier),
         _ => throw new InvalidOperationException("Unknown structured MIR type."),
     };

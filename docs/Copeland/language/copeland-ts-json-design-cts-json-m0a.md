@@ -1,6 +1,6 @@
 # Copeland TS JSON design (CTS-JSON-M0a)
 
-**Status:** accepted and implemented. CTS-JSON-M1 through M5 implement it; see
+**Status:** accepted and implemented. CTS-JSON-M1 through M6 implement it; see
 [Implementation record](#implementation-record) for the places where
 measurement or the codebase changed a decision.
 
@@ -239,6 +239,21 @@ JSON document gives the same `Ok` value (compared by re-encoding it) or the same
 error `kind` and `path` on both backends. `Syntax` errors are the exception:
 they agree on `kind` and `path`, which is always `$`.
 
+Two rules about the input text itself keep the backends aligned:
+
+- **Well-formed input.** Text that contains a lone surrogate code unit is
+  `InvalidUnicode` at `$`, checked before parsing. `JSON.parse` accepts such
+  text and .NET cannot transcode it to UTF-8, so the check comes first on both
+  backends and in `jsonAsset`. Escaped lone surrogates (`"\ud800"`) are a
+  different case: the text is well-formed, and the decoded string is rejected at
+  its own path, as the type mapping says.
+- **Syntax first.** When the text is not valid JSON, the result is `Syntax`
+  even if a type error comes earlier in the text. `JSON.parse` sees the whole
+  document before any converter runs. The streaming .NET decoder can find a type
+  error first, so it checks the rest of the text and reports `Syntax` instead
+  when the text is invalid. A leading byte-order mark is `Syntax`, as it is for
+  `JSON.parse`.
+
 ## Limits
 
 Decoding treats input as hostile. The limits are fixed in v1 and shared by both
@@ -301,8 +316,12 @@ not use JSON compile to the same MIR as before.
   7.5 ms for `JSON.stringify` of an equivalent plain value.
 - **Decode:** `JSON.parse(text)`, then a generated converter per type. Each
   converter checks the shape and calls the production constructor directly:
-  the record class, the enum carrier, or the niche for an Option. On the
-  success path no path strings are built. A converter that fails throws a
+  the record literal, the enum carrier, or the niche for an Option. In the
+  production profile a parsed object whose own keys are exactly the record's
+  fields, in declaration order, already is that record: the converter checks and
+  converts its fields in place and returns the same object. Parsed arrays are
+  likewise converted in place and then frozen. On the success path no path
+  strings are built. A converter that fails throws a
   private error that collects path segments as it unwinds. Each record or
   array function has one `try`, and an integer marks the field being read. A
   `SyntaxError` from `JSON.parse` maps to `Syntax`. Strings and object keys are
@@ -314,13 +333,20 @@ not use JSON compile to the same MIR as before.
 
 ### .NET backend
 
-- **Decode:** `JsonDocument.Parse`, then generated per-type readers over
-  `JsonElement`. This is the same tree walk the JavaScript decoder does over
-  `JSON.parse`'s result, so both backends make the same decisions in the same
-  order. A missing key reads as an `Undefined` element, just as JavaScript
-  reads it as `undefined`. There is no reflection and no `JsonSerializer`. A
-  streaming `Utf8JsonReader` decoder is a later optimization; this design
-  favours parity first.
+- **Decode:** a streaming decoder over `Utf8JsonReader`, with no document tree,
+  no reflection and no `JsonSerializer`. The text is transcoded once into a
+  pooled UTF-8 buffer. Each generated record reader reads the object's members
+  in text order into per-field locals, matching names against precomputed UTF-8
+  bytes. For a duplicate key the later value replaces the earlier one, and an
+  unknown key is skipped (or rejected in strict mode). After the object closes,
+  the reader reports any failure in declaration order, which is the order the
+  JavaScript converter reads fields from the parsed object. A failure inside a
+  field's value is remembered rather than returned, because a later duplicate
+  key may replace that value, as it would in `JSON.parse`'s result. Maps collect
+  their entries and then apply ECMAScript property order. A tagged enum scans
+  the object for `kind` first, then reads it again with that case's reader.
+  Version 1 decoded through `JsonDocument`; CTS-JSON-M6 measured the streaming
+  decoder at about half its time on json-orders.
 - **Encode:** a generated writer per type into a `StringBuilder`, using the
   Copeland string escaper and number formatter above. It does not use
   `Utf8JsonWriter`, whose escaping differs.
@@ -384,7 +410,7 @@ matches with no adapter.
   decoding is proven.
 - A per-type tag key, field renames, and case-name renames.
 - `long`, record tables, and UTF-8 byte input and output.
-- Streaming or incremental decoding, and pretty-printed output.
+- Incremental (chunked) decoding, and pretty-printed output.
 - Pasting JSON into `.obj.ts` source. That would require `null` in source.
   `.json` assets cover the need instead.
 - Maps and Sets in compile-time assets.
@@ -399,6 +425,7 @@ matches with no adapter.
 | **CTS-JSON-M3** | A hostile-input and parity corpus shared by both backends: truncated, deeply nested, oversized, wrong-type, duplicate-key, integer-like-key and lone-surrogate inputs. | Same `Ok` value, or same error `kind` and `path`, on JavaScript and .NET for every vector. |
 | **CTS-JSON-M4** | The json-orders Copeland port in TypeScriptBench; JavaScript encode strategy chosen by measurement; profiling pass. | The oracle digest matches. Ratios against TS7 are recorded for both lanes. |
 | **CTS-JSON-M5** | Compile-time `.json` assets. | Asset tests. Compile-time and runtime decoding agree on the M3 corpus. |
+| **CTS-JSON-M6** | Performance: JSON-shaped production records on JavaScript, Options without wrappers on .NET, the streaming .NET decoder. | The M3 corpus still agrees on both backends. Before and after numbers are recorded below. |
 
 ## Implementation record
 
@@ -415,9 +442,10 @@ The decisions above stand, with four refinements made while implementing:
 3. **The JavaScript encoder builds a plain mirror and calls `JSON.stringify`.**
    M4 measured it at about six times faster than building text in JavaScript
    (see above).
-4. **.NET decodes through `JsonDocument`** rather than a streaming reader, so
-   both backends walk the same tree. Streaming remains an optimization for
-   later.
+4. **.NET first decoded through `JsonDocument`**, so both backends walked the
+   same tree. CTS-JSON-M6 replaced it with a streaming decoder that keeps the
+   same decisions; see [the .NET backend](#net-backend) and
+   [the input rules](#encoding-parity).
 
 ### json-orders results (CTS-JSON-M4)
 
@@ -440,4 +468,47 @@ The JavaScript lane builds its orders twice as fast as TS7 (7.7 ms against
 private `$fN` slots, so encoding builds one extra object graph and decoding
 builds another. The next lever is a production record representation whose
 instances are JSON-shaped, which would make both copies unnecessary. That is a
-compiler-wide representation decision and belongs to its own design pass.
+compiler-wide representation decision; M6 made it (below).
+
+### Performance pass (CTS-JSON-M6)
+
+The M4 profile pointed at representation rather than JSON code, so M6 changed
+three things:
+
+1. **JavaScript production records are plain objects.** The production
+   factory returns an object literal with the declared field names, in
+   declaration order, with no carrier class and no brand. V8 gives such a
+   literal the same hidden class as a `JSON.parse` object with the same keys, so
+   `jsonEncode` passes records of strings, ints and booleans straight to
+   `JSON.stringify`, and `jsonDecode` keeps the parsed objects (see
+   [the JavaScript backend](#javascript-backend)). Production validation at the
+   JavaScript boundary is structural: an object (not an array) with exactly the
+   declared own keys and correctly typed fields. The diagnostic profile still
+   validates branded carriers. A field named `__proto__` keeps a private slot,
+   because an object literal cannot declare it as an own key.
+2. **.NET Options carry no wrapper.** When the payload can never be null in C#,
+   `Option<T>` is `T?`: `Nullable<T>` for value types (no allocation) and a
+   nullable reference whose `null` is `None` otherwise. This is the same
+   allow-list rule as the JavaScript `null` niche. Nested Options, and payloads
+   whose C# form could be null, keep the case-record form. Construction,
+   matching, payload reads, JSON, TSON and the NuGet DTO projection all go
+   through one set of helpers.
+3. **.NET decodes by streaming** with `Utf8JsonReader`, as described above.
+
+TypeScriptBench late-batch medians on the same noisy two-core machine, as TS7
+time divided by lane time:
+
+| Workload | Lane | M4 | M6 |
+| --- | --- | --- | --- |
+| json-orders | Copeland → JS → Node | 0.59× | 0.85× |
+| json-orders | Copeland → C# → .NET | 0.57× | 0.65× |
+| binary-trees | Copeland → JS → Node | — | 1.06× |
+| binary-trees | Copeland → C# → .NET | 0.26× | 1.29× |
+
+An A/B run of the JavaScript lane over eleven workloads showed no regressions
+from plain records. binary-trees, json-orders and csr-matvec got
+13–29% faster. On .NET, binary-trees went from 200.7 ms to 35.5 ms once its
+`Option<Node>` children stopped allocating wrappers. On json-orders the .NET
+decode phase went from 28.1 ms to 15.4 ms. On JavaScript, garbage
+collection is still a large share of the json-orders profile; it was not
+profiled further in M6.
