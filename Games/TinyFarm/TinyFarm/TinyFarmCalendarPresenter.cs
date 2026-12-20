@@ -9,18 +9,20 @@ namespace TinyFarm.Native;
 internal sealed partial class TinyFarmWorldPresenter
 {
     private void DrawCrop(VulkanOrderedQuadRenderer pass, CropDefinition crop, int stage,
-        float center, float bottom, float extent, Native2DTint tint)
+        float center, float bottom, float extent, Native2DTint tint, bool giant = false)
     {
         int row = crop.Seasons!.ArtRow;
-        SpriteFrameMetadata pose = sliceArt.CropPoses[row * 4 + stage];
+        var poses = giant ? sliceArt.GiantPoses : sliceArt.CropPoses;
+        var sheets = giant ? sliceArt.GiantSheets : sliceArt.CropSheets;
+        SpriteFrameMetadata pose = poses[row * 4 + stage];
         UvRect uv = pose.Uv;
-        float size = extent * 4 / sliceArt.CropSheets[row / 3].Width;
+        float size = extent * 4 / sheets[row / 3].Width;
         float width = pose.Width * size;
         float height = pose.Height * size;
         pass.SubmitQuad(new NativeQuadSubmission(
             new Native2DRect(center - width / 2, bottom - height, width, height),
             new Native2DUvRect((float)uv.U0, (float)uv.V0, (float)uv.U1, (float)uv.V1),
-            painterlyResources.Get(sliceArt.CropSheets[row / 3].Id), tint));
+            painterlyResources.Get(sheets[row / 3].Id), tint));
     }
 
     private void PresentPackets(NativeLayerFrameContext context)
@@ -62,6 +64,57 @@ internal sealed partial class TinyFarmWorldPresenter
                 }
             });
         }
+        if (game.Screen == TinyFarmScreen.Fair)
+        {
+            var layout = getLayout();
+            FairProgress fair = game.State.Slice!.Fair!;
+            context.Present(painterly, pass =>
+            {
+                CropId crop = TinyFarmFair.Request(game.State).Crop;
+                var icon = layout.UiRect(new Native2DRect(86, 188, 92, 92));
+                DrawCrop(pass, game.Definitions.Crop(crop), 3, icon.X + icon.Width / 2,
+                    icon.Y + icon.Height, icon.Width, Native2DTint.White);
+                if (fair.Last is FairResult last)
+                {
+                    DrawFairArt(pass, (int)last.Ribbon, layout.UiRect(new Native2DRect(78, 408, 131, 131)));
+                }
+                if (game.FairItem is null && game.EnteredToday)
+                {
+                    DrawFairArt(pass, (int)fair.Last!.Ribbon, layout.UiRect(new Native2DRect(571, 167, 182, 182)));
+                }
+                else
+                {
+                    var table = layout.UiRect(new Native2DRect(568, 203, 187, 187));
+                    DrawTable(pass, table, game.FairItem?.Specimen);
+                }
+            });
+        }
+        if (game.Screen == TinyFarmScreen.Giants)
+        {
+            var layout = getLayout();
+            context.Present(painterly, pass =>
+            {
+                foreach (CropDefinition crop in game.Definitions.Crops)
+                {
+                    GiantIcon(crop, 3, 74, 142 + crop.Seasons!.ArtRow * 76, 69);
+                }
+                for (int stage = 0; stage < 4; stage++)
+                {
+                    GiantIcon(game.GiantCrop, stage, 468 + stage * 186, 147, 145);
+                }
+                if (game.SelectedSpecimen is not null)
+                {
+                    GiantIcon(game.GiantCrop, 3, 453, 483, 105);
+                }
+
+                void GiantIcon(CropDefinition crop, int stage, float x, float y, float size)
+                {
+                    var rect = layout.UiRect(new Native2DRect(x, y, size, size));
+                    DrawCrop(pass, crop, stage, rect.X + rect.Width / 2, rect.Y + rect.Height,
+                        rect.Width, Native2DTint.White, giant: true);
+                }
+            });
+        }
         if (game.Screen == TinyFarmScreen.Fields)
         {
             context.Present(painterly, pass =>
@@ -89,6 +142,24 @@ internal sealed partial class TinyFarmWorldPresenter
                     DrawDish(pass, selected.Id, 952, 216, 118);
                 }
             });
+        }
+    }
+
+    private void DrawFairArt(VulkanOrderedQuadRenderer pass, int index, Native2DRect rect)
+    {
+        float u = index % 2 * .5f;
+        float v = index / 2 * .5f;
+        var uv = new Native2DUvRect(u, v, u + .5f, v + .5f);
+        pass.SubmitQuad(new NativeQuadSubmission(rect, uv, painterlyResources.Get(sliceArt.Fair.Id), Native2DTint.White));
+    }
+
+    private void DrawTable(VulkanOrderedQuadRenderer pass, Native2DRect table, GiantSpecimen? specimen)
+    {
+        DrawFairArt(pass, 0, table);
+        if (specimen is not null)
+        {
+            DrawCrop(pass, game.Definitions.Crop(specimen.Crop), 3, table.X + table.Width * .5f,
+                table.Y + table.Height * .40f, table.Width * .64f, Native2DTint.White, giant: true);
         }
     }
 

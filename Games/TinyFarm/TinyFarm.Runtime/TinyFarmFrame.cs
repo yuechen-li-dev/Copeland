@@ -43,7 +43,8 @@ public sealed record TinyFarmPlotView(
     int GrowthDays,
     bool WateredToday,
     bool Harvestable,
-    IReadOnlyList<FarmPlant?>? Cells = null);
+    IReadOnlyList<FarmPlant?>? Cells = null,
+    GiantCare? Giant = null);
 
 public sealed record TinyFarmInventoryView(string Id, string Name, int Count);
 
@@ -392,7 +393,7 @@ public static class TinyFarmFrameProjector
     {
         GridPosition tile = plot.Position(scene);
         FarmPlant? first = plot.Plants().FirstOrDefault();
-        int growthDays = first is null ? 0 : definitions.Crop(first.Crop).GrowthDays;
+        int growthDays = first is null ? 0 : plot.GrowthCrop(definitions, first).GrowthDays;
         return new TinyFarmPlotView(
             plot.Id,
             plot.Location,
@@ -402,7 +403,8 @@ public static class TinyFarmFrameProjector
             growthDays,
             plot.WateredToday,
             plot.FirstRipe(definitions) >= 0,
-            cultivation ? Enumerable.Range(0, FarmPlotState.Capacity).Select(plot.PlantAt).ToArray() : null);
+            cultivation ? Enumerable.Range(0, FarmPlotState.Capacity).Select(plot.PlantAt).ToArray() : null,
+            plot.Giant);
     }
 
     private static TinyFarmInventoryView[] ProjectInventory(

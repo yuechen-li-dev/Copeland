@@ -70,6 +70,22 @@ public sealed partial class TinyFarmGame
             || row.Product is ProductId product && Definitions.Item(product).IsKeyItem;
     }
 
+    private string SpecimenTransferHint(GiantSpecimen specimen, bool deposit)
+    {
+        string weight = TinyFarmGiants.Weight(specimen.Grams);
+        if (State.Slice?.Fair?.Display == TinyFarmGiants.Id(specimen.Care.Number))
+        {
+            return $"{weight} stays on display. Use H on the farm to take it down.";
+        }
+        if (!deposit)
+        {
+            return $"Retrieved {weight} specimen. Only marked specimens in the chest sell.";
+        }
+        return specimen.Ship
+            ? $"{weight} queued for 09:00. Press V outside the chest to cancel."
+            : $"{weight} stored safely. Press V outside the chest to mark for sale.";
+    }
+
     private void HandleContainerAction(TinyFarmMenuMessage action)
     {
         if (HasCatalogue && action is Command(TinyFarmMenuCommand.Catalogue))
@@ -304,6 +320,8 @@ public sealed partial class TinyFarmGame
                 IntentReason.EquippedItemProtected => "Unequip this item in I before transferring it.",
                 IntentReason.InventoryFull => "Destination inventory is full. Nothing moved.",
                 _ when result.Status == IntentResultStatus.Rejected => "Transfer rejected: " + result.Reason,
+                _ when transfer.Item is ItemId id && State.Item(id).Specimen is GiantSpecimen specimen
+                    => SpecimenTransferHint(specimen, transfer.Deposit),
                 _ => (transfer.Deposit ? "Deposited " : "Retrieved ") + transfer.Count + "."
             };
         }

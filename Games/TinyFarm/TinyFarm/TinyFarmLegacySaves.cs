@@ -38,8 +38,9 @@ internal static class TinyFarmLegacySaves
         }
         TinyFarmSemanticSaveSnapshot snapshot = TinyFarmChapterUpgrade.Upgrade(
             old.Persistence.CaptureSnapshot(), old.Definitions.Identity, current.Identity);
-        return TinyFarmFieldContent.Migrate(TinyFarmEconomyContent.Migrate(
-            TinyFarmCalendarContent.Migrate(snapshot, current)));
+        TinyFarmSemanticSaveSnapshot calendar = TinyFarmCalendarContent.Migrate(snapshot, current);
+        var giants = TinyFarmGiantContent.Migrate(TinyFarmFieldContent.Migrate(TinyFarmEconomyContent.Migrate(calendar)));
+        return TinyFarmFairContent.Migrate(giants);
     }
 }
 
@@ -50,6 +51,34 @@ internal static class TinyFarmLegacySaves
 /// </summary>
 public static class TinyFarmChapterUpgrade
 {
+    public static JsonNode AddFair(JsonNode node, TinyFarmDefinitions current)
+    {
+        var type = TinyFarmDeliverancePersistence.SnapshotJson;
+        TinyFarmSemanticSaveSnapshot snapshot = node.Deserialize(type)
+            ?? throw new InvalidDataException("The giant campaign was empty.");
+        if (current.Identity != TinyFarmFairContent.Prefix + snapshot.DefinitionHash
+            || snapshot.World.DefinitionSetId != snapshot.DefinitionHash)
+        {
+            throw new InvalidDataException("Unrecognized giant campaign.");
+        }
+        TinyFarmSemanticSaveSnapshot renamed = Upgrade(snapshot, snapshot.DefinitionHash, current.Identity);
+        return JsonSerializer.SerializeToNode(TinyFarmFairContent.Migrate(renamed), type)!;
+    }
+
+    public static JsonNode AddGiants(JsonNode node, TinyFarmDefinitions current)
+    {
+        var type = TinyFarmDeliverancePersistence.SnapshotJson;
+        TinyFarmSemanticSaveSnapshot snapshot = node.Deserialize(type)
+            ?? throw new InvalidDataException("The field campaign was empty.");
+        if (current.Identity != TinyFarmGiantContent.Prefix + snapshot.DefinitionHash
+            || snapshot.World.DefinitionSetId != snapshot.DefinitionHash)
+        {
+            throw new InvalidDataException("Unrecognized field campaign.");
+        }
+        TinyFarmSemanticSaveSnapshot renamed = Upgrade(snapshot, snapshot.DefinitionHash, current.Identity);
+        return JsonSerializer.SerializeToNode(TinyFarmGiantContent.Migrate(renamed), type)!;
+    }
+
     public static JsonNode AddFields(JsonNode node, TinyFarmDefinitions current)
     {
         var type = TinyFarmDeliverancePersistence.SnapshotJson;

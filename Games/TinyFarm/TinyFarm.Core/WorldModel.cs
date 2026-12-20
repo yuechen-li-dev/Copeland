@@ -107,7 +107,8 @@ public sealed record ItemState(
     ScenePosition? GroundPosition = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] EquipmentSlot? EquipmentSlot = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CookingRecipeId? TeachesRecipe = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsKeyItem = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsKeyItem = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GiantSpecimen? Specimen = null);
 public sealed record ItemDefinition(ProductId Id, string Name, int BuyPrice, int SellPrice,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TinyFarmFoodEffect? Food = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsKeyItem = false);
@@ -399,6 +400,8 @@ public sealed class TinyFarmState
     public const int CalendarSaveVersion = 17;
     public const int EconomySaveVersion = 18;
     public const int FieldSaveVersion = 19;
+    public const int GiantSaveVersion = 20;
+    public const int FairSaveVersion = 21;
 
     [JsonConstructor]
     public TinyFarmState(

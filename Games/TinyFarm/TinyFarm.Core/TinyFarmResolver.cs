@@ -93,6 +93,12 @@ public sealed partial class TinyFarmResolver
             CloseContainerIntent close => ResolveCloseContainer(state, actor, envelope, close.Container),
             TransferContainerIntent transfer => ResolveContainerTransfer(state, actor, envelope, transfer),
             OrderSeedIntent or RepairSpringIntent => ResolveFarmOrder(state, actor, envelope),
+            BreedGiantIntent breed => ResolveBreedGiant(state, actor, envelope, breed),
+            SowGiantIntent giant => ResolveSowGiant(state, actor, envelope, giant),
+            FillRequestIntent request => ResolveRequest(state, actor, envelope, request),
+            DisplayGiantIntent display => ResolveDisplay(state, actor, envelope, display),
+            EnterFairIntent entry => ResolveFair(state, actor, envelope, entry),
+            MarkSpecimenIntent mark => ResolveMarkSpecimen(state, actor, envelope, mark),
             FieldIntent field => ResolveField(state, actor, envelope, field),
             ChargeIntent charge => ResolveCharge(state, actor, envelope, charge),
             SelectSeedIntent seed => ResolveSelectSeed(state, actor, envelope, seed),
@@ -919,6 +925,10 @@ public sealed partial class TinyFarmResolver
             return Rejected(envelope, IntentReason.ItemNotOwned);
         }
 
+        if (item.Specimen is not null)
+        {
+            return Rejected(envelope, IntentReason.InvalidTransfer);
+        }
         TransferItem(state, item.Id, actor.Id, target.Id);
         var events = new List<GameEvent>
         {
@@ -1362,8 +1372,7 @@ public sealed partial class TinyFarmResolver
                 };
             }
         }
-        if (state.Slice is not null && actor.IsPlayer && state.CurrentScene != TinyFarmSceneIds.DungeonEntrance
-            && state.Minute + intent.Minutes >= (state.Minute / 1440) * 1440 + 1320)
+        if (actor.IsPlayer && TinyFarmCalendar.ReturnsHome(state, state.Minute + intent.Minutes))
         {
             ReturnSlicePlayerForRest(state, events);
             return Accepted(envelope, events);
@@ -1493,7 +1502,7 @@ public sealed partial class TinyFarmResolver
         {
             return Rejected(envelope, IntentReason.InvalidCell);
         }
-        if (cell < 0 || cell >= capacity || plot.PlantAt(cell) is not null)
+        if (cell < 0 || cell >= capacity || plot.Giant is not null || plot.PlantAt(cell) is not null)
         {
             return Rejected(envelope, IntentReason.PlotOccupied);
         }
@@ -1583,6 +1592,10 @@ public sealed partial class TinyFarmResolver
             return Rejected(envelope, IntentReason.InvalidCell);
         }
         int cell = intent.Cell ?? plot.FirstRipe(definitions!);
+        if (plot.Giant is not null)
+        {
+            cell = 0;
+        }
         if (cell < 0)
         {
             return Rejected(envelope, plot.Count == 0 ? IntentReason.PlotEmpty : IntentReason.CropImmature);
@@ -1592,12 +1605,16 @@ public sealed partial class TinyFarmResolver
             return Rejected(envelope, IntentReason.PlotEmpty);
         }
 
-        CropDefinition crop = definitions!.Crop(plant.Crop);
+        CropDefinition crop = plot.GrowthCrop(definitions!, plant);
         if (plant.GrowthStage < crop.RequiredGrowth)
         {
             return Rejected(envelope, IntentReason.CropImmature);
         }
 
+        if (plot.Giant is GiantCare giant)
+        {
+            return HarvestGiant(state, actor, envelope, plot, plant, giant);
+        }
         int yieldCount = TinyFarmFields.Yield(crop, plant.SeedLevel);
         if (state.Version >= TinyFarmState.ContainerSaveVersion && !CanAddProduct(state, actor.Id, crop.HarvestItemId, yieldCount))
         {
@@ -1652,13 +1669,19 @@ public sealed partial class TinyFarmResolver
             bool watered = state.Version >= TinyFarmState.CalendarSaveVersion
                 && TinyFarmCalendar.AutoWater(state, plot, day);
             FarmPlotState next = plot with { WateredToday = watered };
+            if (plot.Giant is GiantCare care && plot.FirstRipe(definitions!) < 0)
+            {
+                SoilSite soil = state.Slice!.Fields!.Soil(plot.Id);
+                CropSeasons seasons = definitions!.Crop(plot.Crop!.Value).Seasons!;
+                next = next with { Giant = care.Advance(plot.WateredToday, soil, seasons, day) };
+            }
             for (int cell = 0; plot.WateredToday && cell < FarmPlotState.Capacity; cell++)
             {
                 if (plot.PlantAt(cell) is not FarmPlant plant)
                 {
                     continue;
                 }
-                CropDefinition crop = definitions!.Crop(plant.Crop);
+                CropDefinition crop = plot.GrowthCrop(definitions!, plant);
                 int bonus = TinyFarmFields.Bonus(state, plot.Id, plant.SeedLevel);
                 int stage = TinyFarmCalendar.NextGrowth(crop, plant.GrowthStage, day, bonus);
                 if (stage == plant.GrowthStage)

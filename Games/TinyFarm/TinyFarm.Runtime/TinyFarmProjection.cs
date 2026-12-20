@@ -76,6 +76,11 @@ public static class TinyFarmTextProjection
 
     internal static string DescribeBed(FarmPlotState bed)
     {
+        if (bed.Giant is GiantCare giant)
+        {
+            string moisture = bed.WateredToday ? "wet" : "dry";
+            return $"{bed.Id.Value} {moisture} [giant {bed.Crop!.Value.Value} #{giant.Number} stage {bed.GrowthStage}]";
+        }
         string[] cells = new string[FarmPlotState.Capacity];
         for (int cell = 0; cell < cells.Length; cell++)
         {

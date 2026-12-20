@@ -55,6 +55,19 @@ internal sealed class TinyFarmSliceArt
                 "6660c04d7f4b283d1e8d7db6be8b31322497f84c69d81c6207aebdd6c2ac29c4", SpriteSampling.Linear)
         ];
         CropPoses = CropSheets.SelectMany(sheet => GridSpriteSheet.Import(sheet, 4, 3, 23)).ToArray();
+        GiantSheets =
+        [
+            TinyFarmM24Assets.LoadResource("tinyfarm-giant-roots",
+                Path.Combine(AppContext.BaseDirectory, "Assets/art/giants/roots.png"),
+                "4f6316f7cdf8767f0f12eb12a03489af77a043445cc9d04f082c21623438d858", SpriteSampling.Linear, alphaCutoff: 205),
+            TinyFarmM24Assets.LoadResource("tinyfarm-giant-leaves",
+                Path.Combine(AppContext.BaseDirectory, "Assets/art/giants/leaves.png"),
+                "8f811a5599624b0d9238535c2ad2593d693b2131a5e39727c5845969910eb838", SpriteSampling.Linear, alphaCutoff: 174)
+        ];
+        GiantPoses = GiantSheets.SelectMany(sheet => GridSpriteSheet.Import(sheet, 4, 3, 40)).ToArray();
+        Fair = TinyFarmM24Assets.LoadResource("tinyfarm-fair",
+            Path.Combine(AppContext.BaseDirectory, "Assets/art/fair/show.png"),
+            "fb850238d19fc37c7d96db1d9edf4e82686944db4ebba35b3500e35cfd3986a9", SpriteSampling.Linear);
         FieldTools = TinyFarmM24Assets.LoadResource("tinyfarm-fields",
             Path.Combine(AppContext.BaseDirectory, "Assets/art/fields/tools.png"),
             "6c30ed0f466f04f7d686c042ce45489d120698a87af82baca97f98b76036edac", SpriteSampling.Linear);
@@ -87,8 +100,11 @@ internal sealed class TinyFarmSliceArt
     public SpriteAtlasResource HearthHouse { get; }
     public SpriteAtlasResource Title { get; }
     public SpriteAtlasResource Floors { get; }
+    public SpriteAtlasResource Fair { get; }
     public SpriteAtlasResource FieldTools { get; }
     public SpriteAtlasResource Dishes { get; }
+    public IReadOnlyList<SpriteAtlasResource> GiantSheets { get; }
+    public IReadOnlyList<SpriteFrameMetadata> GiantPoses { get; }
     public IReadOnlyList<SpriteAtlasResource> CropSheets { get; }
     public IReadOnlyList<SpriteFrameMetadata> CropPoses { get; }
     public SpriteAtlasResource Props { get; }

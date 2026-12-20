@@ -22,6 +22,7 @@ public readonly record struct FarmDate(int Year, FarmSeason Season, int Day)
 public static class TinyFarmCalendar
 {
     public const int Dawn = 6 * 60;
+    public const int Bedtime = 22 * 60;
     public const int SeasonLength = 28;
     public const int YearLength = SeasonLength * 4;
     public const int UnitsPerDay = 6;
@@ -29,6 +30,12 @@ public static class TinyFarmCalendar
     // Shipping and NPC schedules use civil dates. Gardens keep yesterday's
     // moisture through midnight, until the next 06:00 boundary.
     public static int FarmDay(int minute) => Math.Max(1, (minute - Dawn) / 1440 + 1);
+
+    public static bool ReturnsHome(TinyFarmState state, int endMinute)
+    {
+        return state.Slice is not null && state.CurrentScene != TinyFarmSceneIds.DungeonEntrance
+            && endMinute >= state.Minute / 1440 * 1440 + Bedtime;
+    }
 
     public static FarmDate Date(int day)
     {

@@ -22,9 +22,9 @@ well-tended garden should leave time for an adventure.
   Verify profit per bed-day, time to first meal and recovery from zero coins.
 - [x] **F4 · Agricultural RPG** — Soil, compost, seed levels, farming skill, charged tools
   and irrigation. Compare rotating crops with repeated planting on the same bed.
-- [ ] **F5 · Giant cultivation** — One giant seed occupies all four spots. Give the
+- [x] **F5 · Giant cultivation** — One giant seed occupies all four spots. Give the
   specimen its own art, weight and identity. Follow it from planting through storage.
-- [ ] **F6 · Village life** — Seasonal requests, preferences, fairs and displays. Play
+- [x] **F6 · Village life** — Seasonal requests, preferences, fairs and displays. Play
   a season through judging, prizes and the next season's planting.
 
 ## F1 contract
@@ -239,13 +239,125 @@ crop reaches its first level 10 turnip harvest on day 188. It starts with 160 co
 and ships each training harvest. Watch late-game returns from high-level repeat
 crops and the pace of Farming XP when players maintain several irrigated beds.
 
-## Later design targets
+## F5 giant cultivation
 
-* **F5** — Plant one giant seed only in an empty bed. One plant grows and yields one
-  identifiable specimen. Combine genetics, consistent care, soil, seasonal exposure
-  and a small deterministic variation fixed at planting. Reloading cannot reroll weight.
-  Prototype with cabbage. Compare the value to four normal crops.
-* **F6** — Announce judging windows early enough to grow an entry. Let villagers react
-  to size, quality and unusual seasonal choices. Make displaying or cooking a prized
-  specimen a meaningful alternative to entering it. Missing a fair must leave the
-  garden productive.
+The **V** Giant Garden on the farm covers all six Old World varieties. Reach Farming 1
+and spend four matching ordinary packets and 3 SP to breed one giant seed. This uses the
+same seed budget as a full bed. Seeds are stackable, survive pickup in storage and take
+the variety's registered level when planted. Face a tilled, empty bed and choose Sow.
+
+Each bed has one optional giant care record. The first spot holds the plant and the
+record reserves all four spots. The plant count stays one. A giant cannot be divided,
+sickled, planted over, lifted or covered with clover. All four spots participate in
+rotation at sowing. Picking costs 16 fertility, grants 4 soil XP and clears the bed.
+The farmer earns 4 XP at sowing and 20 at harvest. Water and compost work as usual.
+
+A giant needs the full ordinary growth cycle including all regrowth intervals, plus
+one base day. It yields a single keepsake, even for spinach and eggplant. The
+[giant art sheets](TinyFarm/Assets/art/giants/README.md) have four poses per crop.
+
+### Weight and ownership
+
+* A serial assigned at sowing follows the specimen from the bed to pockets and the
+  shipping chest. The site, variety, serial and planting day fix a variation of
+  −3 to +3 percentage points. Replaying the same planting reproduces the result.
+* Each seed level above 1 adds 3% of the reference mass. Each watered dawn contributes
+  a soil score of (health + fertility − 160) / 8 plus 2 per soil level above 1.
+  The seasonal contribution is +6, 0 or −6 for favoured, neutral or slow growth.
+  Average these combined scores over wet dawns, truncating toward zero.
+  Each missed watering pauses growth and subtracts 6 percentage points, capped at 30.
+* Weight freezes at maturity. The **V** forecast assumes daily water and unchanged soil,
+  including future changes in season. The game stores the final weight in grams and
+  retains the care history. A 1.08 kg penalty for one missed cabbage watering was
+  verified independently of variation.
+* Keep a specimen in pockets or deposit it for safe storage. In **V**, select its
+  variety and browse individual specimens. Only a marked giant in the chest sells
+  at 09:00. Keep safe cancels that mark. No giant enters ordinary cooking stacks or
+  fills a crew order. Festival judging and displays remain part of F6.
+
+### F5 balance checks
+
+The base price starts with the full output of four ordinary plants at the same level.
+Pay for the extra base day proportionally, capped at 20%, then multiply by the
+specimen's weight relative to the standard for its level. Round once to the nearest
+coin. This avoids rewarding higher genetics twice. Weekly demand applies to the
+underlying produce at pickup. Timing matters because all the value ships at once.
+
+The [resolver tests](TinyFarm.Core.Tests/TinyFarmGiantTests.cs) buy packets and
+grow both alternatives. The last two columns below are coins per bed-day for a
+Spring 1 start at level 1 on fresh soil, after seeds and before weekly demand.
+The comparison excludes SP. Every row includes all picks and daily water.
+
+| Crop | Giant base days | Standard kg at Lv1 | Four ordinary | One giant |
+| --- | ---: | ---: | ---: | ---: |
+| Turnip | 4 | 8 | 16.00 | 14.33 |
+| Radish | 5 | 4 | 12.00 | 11.75 |
+| Carrot | 6 | 6 | 10.40 | 10.50 |
+| Cabbage | 7 | 18 | 15.00 | 15.60 |
+| Spinach | 8 | 3 | 10.29 | 10.75 |
+| Eggplant | 18 | 9 | 11.06 | 11.39 |
+
+Across 60 pairs, the median giant returned 102.2% of ordinary net coins per day.
+The range was 79.6% to 134.6%, with the biggest differences where both options
+round to the same number of dawns or an extra dawn matters on a short crop.
+Each variety ran at levels 1 and 10 at the start of all four seasons, plus level 5
+on Spring 1 and level 1 on Spring 27. Check first-pick cash flow and seasonal
+market premiums separately when tuning festivals.
+
+The [native route](Playtests/giants-native.json) earns Farming 1 with turnips,
+ships eight, buys four cabbage packets and sows on Spring 4. It reloads during
+growth, picks a 19.44 kg cabbage on Spring 9 and reloads with it in storage.
+The chest keeps it through the next pickup. Marking it then earns 151 coins on
+Spring 11 during cabbage week. The campaign ends this check with 183 coins.
+
+## F6 village life
+
+This festival proof of concept uses one recurring farm fair. The player can grow, sell
+and cook normally on judging day. **H** opens the board from the farm. A HUD reminder
+gives the next date from the first morning. The board accepts one ordinary delivery
+each season, independent of the fair or the supper storyline.
+
+| Season | Neighbour | Bring from pockets | Coins |
+| --- | --- | --- | ---: |
+| Spring | Mara | 2 turnips | 15 |
+| Summer | Sela | 2 eggplants | 54 |
+| Autumn | Mara | 2 carrots | 48 |
+| Winter | Sela | 2 spinach | 33 |
+
+The request pays three times the standard unit price. Mara likes sweet roots for her kitchen.
+Sela looks for produce she can roast or sell fresh. On days 7, 14 and 28 she visits in
+the morning and gives a tip about tomorrow's market.
+
+### One seasonal show
+
+* Choose a harvested giant from either inventory. Displaying it clears the shipping mark.
+  The [stand](TinyFarm/Assets/art/fair/README.md) references the same numbered specimen
+  even if it moves between pockets and chest. Taking it down leaves it protected.
+* Mara sets up on day 20. On day 21 from 06:00 until 22:00, put one giant on display,
+  review the price and press Enter twice to hand it over. The village takes the giant.
+  The farm keeps the last result and lifetime ribbon count. Skipping preserves the display.
+* Size scores one point per whole percent of the standard weight for that crop and seed level.
+  Care starts at five, loses two per dry dawn down to zero, then adds one per seed level above
+  the first. Rarity adds ten when the show falls in the crop's slow season and its recorded
+  growth has more slow wet dawns than favoured ones.
+* Bronze adds 10 coins to base specimen value. Silver starts at 100 points and adds 20.
+  Gold starts at 110 and adds 30. Compare the next shipping quote before committing.
+* The existing Dominatus NPC controller uses recurring seasonal schedule windows, normal
+  scene travel and local walking. At 18:00 Sela weighs staying near the scales against
+  her need to rest. The board accepts entries until closing even if she heads home.
+  Mara's Dominatus conversation reads the displayed crop and result before returning
+  to her regular supper dialogue. Awards and ownership stay in the resolver.
+* Shell schema 6 upgrades F5 campaigns to world version 21 with empty fair records.
+  The board is transient. Reloading never confirms a pending entry.
+
+### F6 playtest
+
+The [native route](Playtests/festival-native.json) delivers two turnips and ships six.
+After buying four cabbage packets the player has 37 coins. The same 19.44 kg cabbage
+from F5 scores 108 for size, 5 for care and 0 for rarity. Gold pays 131 coins, bringing
+the balance to 168. Cabbage week would have paid 151 earlier, so a player chasing
+cash has a reason to sell. On Summer 1 the player buys four eggplant packets, plants
+and waters one, and keeps 140 coins. The route also skips judging from a separate
+checkpoint, verifies the display survives, then reloads to check both conversations
+and a saved award. The tests cover serialized replay, duplicate awards, stale requests,
+shipping protection, all six size standards and the schedule across New Year.

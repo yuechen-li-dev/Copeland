@@ -151,15 +151,44 @@ public sealed class TinyFarmSession
         return Step(humanIntent, evaluateNpcDecisions: true);
     }
 
+    private int ObservationMinute(GameIntent intent)
+    {
+        int minute = State.Minute;
+        if (intent is WaitIntent wait && wait.Minutes is > 0 and <= 240)
+        {
+            minute += wait.Minutes;
+        }
+        if (State.Slice?.Fair is null)
+        {
+            return minute;
+        }
+
+        // Sleep and the nightly return both skip straight to dawn. Resolve the
+        // villagers' first destinations against the day the player will see.
+        int dawn = TinyFarmCalendar.FarmDay(State.Minute) * 1440 + TinyFarmCalendar.Dawn;
+        if (minute > State.Minute && TinyFarmCalendar.ReturnsHome(State, minute))
+        {
+            return dawn;
+        }
+        if (intent is SleepIntent or InteractIntent && resolver.CanSleep(State))
+        {
+            if (intent is SleepIntent or InteractIntent { Target.Value: "player-bed" })
+            {
+                return dawn;
+            }
+            if (intent is InteractIntent { Target: null }
+                && TinyFarmSpatialQueries.SelectInteractionTarget(State, TinyFarmIds.Player, Scenes)?.Kind == InteractionTargetKind.Bed)
+            {
+                return dawn;
+            }
+        }
+        return minute;
+    }
+
     public TinyFarmStepResult Step(GameIntent humanIntent, bool evaluateNpcDecisions)
     {
         ArgumentNullException.ThrowIfNull(humanIntent);
-
-        int observationMinute = State.Minute;
-        if (humanIntent is WaitIntent wait && wait.Minutes > 0 && wait.Minutes <= 240)
-        {
-            observationMinute += wait.Minutes;
-        }
+        int observationMinute = ObservationMinute(humanIntent);
 
         var envelopes = new List<IntentEnvelope>
         {

@@ -32,6 +32,12 @@ public static class TinyFarmUiActions
     public static readonly UiAction<TinyFarmMenuMessage> CycleSeed = Command("cycle-seed", TinyFarmMenuCommand.CycleSeed);
     public static readonly UiAction<TinyFarmMenuMessage> Catalogue = Command("catalogue", TinyFarmMenuCommand.Catalogue);
     public static readonly UiAction<TinyFarmMenuMessage> OrderBed = Command("order-bed", TinyFarmMenuCommand.OrderBed);
+    public static readonly UiActionFamily<FairChoice, TinyFarmMenuMessage> FairActions = new(
+        new UiActionId("fair"), choice => choice.ToString().ToLowerInvariant(), choice => new TinyFarmMenuMessage.FairAction(choice));
+    public static readonly UiActionFamily<CropId, TinyFarmMenuMessage> GiantCrops = new(
+        new UiActionId("giant-crop"), crop => crop.Value, crop => new TinyFarmMenuMessage.GiantCrop(crop));
+    public static readonly UiActionFamily<GiantChoice, TinyFarmMenuMessage> GiantActions = new(
+        new UiActionId("giant"), choice => choice.ToString().ToLowerInvariant(), choice => new TinyFarmMenuMessage.GiantAction(choice));
     public static readonly UiActionFamily<FieldAction, TinyFarmMenuMessage> Fields = new(
         new UiActionId("field"), value => value.ToString().ToLowerInvariant(), value => new TinyFarmMenuMessage.Field(value));
     public static readonly UiActionFamily<CropId, TinyFarmMenuMessage> Packets = new(

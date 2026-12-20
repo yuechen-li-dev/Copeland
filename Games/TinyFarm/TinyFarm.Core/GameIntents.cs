@@ -40,6 +40,12 @@ namespace TinyFarm.Core;
 [JsonDerivedType(typeof(CloseContainerIntent), "close-container")]
 [JsonDerivedType(typeof(TransferContainerIntent), "transfer-container")]
 [JsonDerivedType(typeof(OrderSeedIntent), "order-seed")]
+[JsonDerivedType(typeof(BreedGiantIntent), "breed-giant")]
+[JsonDerivedType(typeof(SowGiantIntent), "sow-giant")]
+[JsonDerivedType(typeof(FillRequestIntent), "fill-request")]
+[JsonDerivedType(typeof(DisplayGiantIntent), "display-giant")]
+[JsonDerivedType(typeof(EnterFairIntent), "enter-fair")]
+[JsonDerivedType(typeof(MarkSpecimenIntent), "mark-specimen")]
 [JsonDerivedType(typeof(FieldIntent), "field")]
 [JsonDerivedType(typeof(ChargeIntent), "charge")]
 [JsonDerivedType(typeof(SelectSeedIntent), "select-seed")]
@@ -196,7 +202,12 @@ public enum IntentReason
     InvalidCell,
     SoilResting,
     FieldUnavailable,
-    NoToolTargets
+    NoToolTargets,
+    GiantLocked,
+    FairClosed,
+    AlreadyEntered,
+    RequestComplete,
+    SpecimenDisplayed
 }
 
 public enum GameEventKind
@@ -249,7 +260,13 @@ public enum GameEventKind
     BedLifted,
     SeedSelected,
     FieldTended,
-    ToolCharged
+    ToolCharged,
+    GiantSeedBred,
+    GiantHarvested,
+    SpecimenMarked,
+    RequestFilled,
+    DisplayChanged,
+    RibbonAwarded
 }
 
 public enum DialogueTopic

@@ -19,6 +19,8 @@ public enum TinyFarmScreen
     Stats,
     Crafting,
     Fields,
+    Giants,
+    Fair,
     Container
 }
 
@@ -42,6 +44,8 @@ public enum TinyFarmChapter
     Calendar,
     Economy,
     Fields,
+    Giants,
+    Fair,
 }
 
 /// <summary>Small-game application policy; all world changes go through the simulation host.</summary>
@@ -101,6 +105,8 @@ public sealed partial class TinyFarmGame : IDisposable
         TinyFarmChapter.Calendar => "sleeping-spring-f2",
         TinyFarmChapter.Economy => "sleeping-spring-f3",
         TinyFarmChapter.Fields => "sleeping-spring-f4",
+        TinyFarmChapter.Giants => "sleeping-spring-f5",
+        TinyFarmChapter.Fair => "sleeping-spring-f6",
         TinyFarmChapter.Supper => "sleeping-spring-a4",
         TinyFarmChapter.Shipping => "sleeping-spring-a3",
         TinyFarmChapter.Crafting => "sleeping-spring-a2",
@@ -131,7 +137,7 @@ public sealed partial class TinyFarmGame : IDisposable
     }
 
     public bool IsAgentMenu => Screen is TinyFarmScreen.Inventory or TinyFarmScreen.Stats;
-    public bool IsModalMenu => IsAgentMenu || Screen is TinyFarmScreen.Crafting or TinyFarmScreen.Title or TinyFarmScreen.Container or TinyFarmScreen.Fields;
+    public bool IsModalMenu => IsAgentMenu || Screen is TinyFarmScreen.Crafting or TinyFarmScreen.Title or TinyFarmScreen.Container or TinyFarmScreen.Fields or TinyFarmScreen.Giants or TinyFarmScreen.Fair;
 
     public void Start()
     {
@@ -208,6 +214,18 @@ public sealed partial class TinyFarmGame : IDisposable
         if (CapturesGameplay)
         {
             HandleMenuInput(input);
+            return;
+        }
+        if (input.WasPressed(GameControls.Fair) && State.Slice?.Fair is not null
+            && State.CurrentScene == TinyFarmSceneIds.Farm)
+        {
+            OpenFair();
+            return;
+        }
+        if (input.WasPressed(GameControls.Giants) && State.Version >= TinyFarmState.GiantSaveVersion
+            && State.CurrentScene == TinyFarmSceneIds.Farm)
+        {
+            OpenGiants();
             return;
         }
         if (HandleFieldControls(input))
@@ -307,7 +325,7 @@ public sealed partial class TinyFarmGame : IDisposable
 
     public TinyFarmStepResult Execute(GameIntent intent)
     {
-        if (intent is SelectHotbarSlotIntent or SelectSeedIntent or PlantIntent or HarvestIntent or WaterIntent)
+        if (intent is SelectHotbarSlotIntent or SelectSeedIntent or PlantIntent or HarvestIntent or WaterIntent or SowGiantIntent)
         {
             selectedBed = null;
         }
@@ -341,6 +359,7 @@ public sealed partial class TinyFarmGame : IDisposable
         {
             Status = (rank + 1) switch
             {
+                1 when State.Version >= TinyFarmState.GiantSaveVersion => "Farming 1! Hold G for a row of three. Press V to breed giant seeds.",
                 1 => "Farming 1! Hold G for a row of three. Use 1 to water or 2 to till.",
                 3 => "Farming 3! Hold G for a full second to reach a 3 x 3 area.",
                 5 => "Farming 5! Charged tools now cost 1 less SP.",
@@ -398,6 +417,39 @@ public sealed partial class TinyFarmGame : IDisposable
             return "Supper with Mara: the river road is open. Mushrooms, mint and a seed for tomorrow.";
         }
         GameEvent? last = result.Events.LastOrDefault();
+        if (last?.Kind == GameEventKind.RibbonAwarded)
+        {
+            return $"{State.Slice!.Fair!.Last!.Ribbon} ribbon! The village paid {last.Amount}c for your giant.";
+        }
+        if (last?.Kind == GameEventKind.RequestFilled)
+        {
+            return $"Request delivered to {State.Actor(last.Target!.Value).Name}. You earned {last.Amount}c.";
+        }
+        if (intent is DisplayGiantIntent display)
+        {
+            return display.Show ? "On the fair stand. Protected from shipping." : "Taken off the stand. Still safe from shipping.";
+        }
+        if (last?.Kind == GameEventKind.Conversation && last.Target == TinyFarmIds.Sela
+            && State.Slice?.Fair is not null && State.CurrentScene == TinyFarmSceneIds.Farm)
+        {
+            return SelaGreeting();
+        }
+        if (last?.Kind == GameEventKind.GiantHarvested && last.Item is ItemId id)
+        {
+            return $"{State.Item(id).Name} weighs {TinyFarmGiants.Weight(last.Amount)}! Safe in storage. V to inspect.";
+        }
+        if (intent is SowGiantIntent sow)
+        {
+            return $"Giant {sow.Crop.Value} planted. E waters the whole bed. V tracks its growth.";
+        }
+        if (intent is BreedGiantIntent breed)
+        {
+            return $"One giant {breed.Crop.Value} seed is ready. Sow it in an empty bed.";
+        }
+        if (intent is MarkSpecimenIntent mark)
+        {
+            return mark.Ship ? "Marked for sale. Only specimens in the chest sell at 09:00." : "Protected from sale, even in the chest.";
+        }
         GameEvent? picked = result.Events.FirstOrDefault(item => item.Kind == GameEventKind.CropHarvested);
         if (picked?.Crop is CropId harvested && (harvested != TinyFarmIds.TurnipCrop || picked.Amount > 2))
         {
@@ -655,6 +707,8 @@ public sealed partial class TinyFarmGame : IDisposable
         TinyFarmChapter.Calendar => TinyFarmCalendarContent.Load(),
         TinyFarmChapter.Economy => TinyFarmEconomyContent.Load(),
         TinyFarmChapter.Fields => TinyFarmFieldContent.Load(),
+        TinyFarmChapter.Giants => TinyFarmGiantContent.Load(),
+        TinyFarmChapter.Fair => TinyFarmFairContent.Load(),
         _ => throw new ArgumentOutOfRangeException(nameof(chapter)),
     };
 
@@ -667,6 +721,8 @@ public sealed partial class TinyFarmGame : IDisposable
         TinyFarmChapter.Calendar => TinyFarmCalendarContent.Start(definitions),
         TinyFarmChapter.Economy => TinyFarmEconomyContent.Start(definitions),
         TinyFarmChapter.Fields => TinyFarmFieldContent.Start(definitions),
+        TinyFarmChapter.Giants => TinyFarmGiantContent.Start(definitions),
+        TinyFarmChapter.Fair => TinyFarmFairContent.Start(definitions),
         _ => throw new ArgumentOutOfRangeException(nameof(chapter)),
     };
 

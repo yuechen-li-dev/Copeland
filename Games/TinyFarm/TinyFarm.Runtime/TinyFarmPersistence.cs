@@ -199,7 +199,9 @@ public static class TinyFarmChunkedSaveCodec
             && state.Version != TinyFarmState.ContainerSaveVersion
             && state.Version != TinyFarmState.CalendarSaveVersion
             && state.Version != TinyFarmState.EconomySaveVersion
-            && state.Version != TinyFarmState.FieldSaveVersion)
+            && state.Version != TinyFarmState.FieldSaveVersion
+            && state.Version != TinyFarmState.GiantSaveVersion
+            && state.Version != TinyFarmState.FairSaveVersion)
         {
             throw new InvalidDataException($"Unsupported TinyFarm game save version {state.Version}.");
         }
@@ -391,6 +393,7 @@ public static class TinyFarmChunkedSaveCodec
         }
 
         ValidateFields(state, definitions);
+        ValidateGiants(state, definitions);
         if (state.Version >= TinyFarmState.CalendarSaveVersion)
         {
             if (state.Slice?.SelectedCrop is not CropId selected || !definitions.Crops.Any(crop => crop.Id == selected)
@@ -431,6 +434,10 @@ public static class TinyFarmChunkedSaveCodec
                 foreach (FarmPlant plant in plot.Plants())
                 {
                     CropDefinition? definition = definitions.Crops.SingleOrDefault(candidate => candidate.Id == plant.Crop);
+                    if (definition is not null && plot.Giant is not null)
+                    {
+                        definition = TinyFarmGiants.Cycle(definition);
+                    }
                     if (definition is null || plant.GrowthStage < 0 || plant.GrowthStage > definition.RequiredGrowth
                         || plant.SeedLevel < 1 || plant.SeedLevel > TinyFarmFields.Level(state, plant.Crop)
                         || plant.Harvests < 0 || plant.Harvests >= definition.Picks
@@ -574,6 +581,112 @@ public static class TinyFarmChunkedSaveCodec
         }
     }
 
+    private static void ValidateGiants(TinyFarmState state, TinyFarmDefinitions definitions)
+    {
+        int serial = state.Slice?.GiantSerial ?? 0;
+        if (serial < 0 || serial == int.MaxValue || state.Version < TinyFarmState.GiantSaveVersion && serial != 0)
+        {
+            throw new InvalidDataException("Invalid giant serial number.");
+        }
+        var used = new HashSet<int>();
+        int today = TinyFarmCalendar.FarmDay(state.Minute);
+        foreach (FarmPlotState plot in state.FarmPlots)
+        {
+            if (plot.Giant is not GiantCare care)
+            {
+                continue;
+            }
+            if (plot.Count != 1 || plot.PlantAt(0) is not FarmPlant plant || !plant.PlantedByPlayer || plant.Harvests != 0
+                || !definitions.Crops.Any(row => row.Id == plant.Crop))
+            {
+                throw new InvalidDataException("A giant requires the whole bed.");
+            }
+            ValidateCare(care, plot.Id, plant.Crop, plant.PlantedDay);
+            int required = TinyFarmGiants.Cycle(definitions.Crop(plant.Crop)).RequiredGrowth;
+            if (plant.GrowthStage < required && care.Wet + care.Dry != today - plant.PlantedDay
+                || plant.GrowthStage < care.Wet || plant.GrowthStage > care.Wet * 16)
+            {
+                throw new InvalidDataException("Giant growth disagrees with its care history.");
+            }
+        }
+        foreach (ItemState item in state.Items)
+        {
+            if (item.Specimen is not GiantSpecimen specimen)
+            {
+                if (item.Id.Value.StartsWith("giant-", StringComparison.Ordinal))
+                {
+                    throw new InvalidDataException("Missing giant specimen data.");
+                }
+                continue;
+            }
+            if (specimen.Care is null || specimen.Care.Wet < 1 || specimen.Site.Value is null
+                || !definitions.Crops.Any(crop => crop.Id == specimen.Crop)
+                || specimen.Level < 1 || specimen.Level > TinyFarmFields.Level(state, specimen.Crop)
+                || item.Id != TinyFarmGiants.Id(specimen.Care.Number)
+                || item.Owner != TinyFarmIds.Player && item.Owner != TinyFarmIds.ShippingChest)
+            {
+                throw new InvalidDataException("Invalid giant specimen identity.");
+            }
+            ValidateCare(specimen.Care, specimen.Site, specimen.Crop, specimen.PlantedDay);
+            CropDefinition crop = definitions.Crop(specimen.Crop);
+            if (specimen.Grams != TinyFarmGiants.Grams(specimen.Crop, specimen.Care, specimen.Level)
+                || item.Price != TinyFarmGiants.Value(definitions, crop, specimen.Level, specimen.Grams))
+            {
+                throw new InvalidDataException("Invalid giant weight or value.");
+            }
+        }
+
+        FairProgress? fair = state.Slice?.Fair;
+        if ((state.Version >= TinyFarmState.FairSaveVersion) != (fair is not null))
+        {
+            throw new InvalidDataException("Campaign and fair record disagree.");
+        }
+        if (fair is null)
+        {
+            return;
+        }
+        if (fair.DeliveryDay < 0 || fair.DeliveryDay > today || fair.Ribbons < 0 || fair.Ribbons > serial
+            || (fair.Last is null) != (fair.Ribbons == 0)
+            || fair.Display is ItemId id && !state.Items.Any(item => item.Id == id && item.Specimen?.Ship == false))
+        {
+            throw new InvalidDataException("Invalid fair display or request record.");
+        }
+        if (fair.Last is FairResult result)
+        {
+            GiantSpecimen entry = result.Entry;
+            if (result.Day < 1 || result.Day > today || TinyFarmCalendar.Date(result.Day).Day != TinyFarmFair.ShowDay
+                || fair.Ribbons > 1 + (result.Day - 1) / TinyFarmCalendar.SeasonLength
+                || entry?.Care is null || entry.Ship || entry.Site.Value is null || entry.Care.Wet < 1
+                || !definitions.Crops.Any(row => row.Id == entry.Crop)
+                || entry.Level < 1 || entry.Level > TinyFarmFields.Level(state, entry.Crop)
+                || entry.Care.Wet + (long)entry.Care.Dry > result.Day - entry.PlantedDay)
+            {
+                throw new InvalidDataException("Invalid fair entry.");
+            }
+            ValidateCare(entry.Care, entry.Site, entry.Crop, entry.PlantedDay);
+            FairScore score = TinyFarmFair.Judge(definitions, entry, result.Day);
+            if (entry.Grams != TinyFarmGiants.Grams(entry.Crop, entry.Care, entry.Level)
+                || result.Ribbon != score.Ribbon
+                || result.Coins != TinyFarmGiants.Value(definitions, definitions.Crop(entry.Crop), entry.Level, entry.Grams) + score.Bonus)
+            {
+                throw new InvalidDataException("Invalid fair award.");
+            }
+        }
+
+        void ValidateCare(GiantCare care, FarmPlotId site, CropId crop, int planted)
+        {
+            if (care.Number < 1 || care.Number > serial || !used.Add(care.Number)
+                || planted < 1 || planted > today || care.Dry < 0 || care.Wet < 0
+                || care.Wet + (long)care.Dry > today - planted
+                || care.Variation != TinyFarmGiants.Variation(site, crop, planted, care.Number)
+                || care.SoilTotal < -20 * care.Wet || care.SoilTotal > 13 * care.Wet
+                || Math.Abs((long)care.SeasonTotal) > 6 * care.Wet || care.SeasonTotal % 6 != 0)
+            {
+                throw new InvalidDataException("Invalid giant care history.");
+            }
+        }
+    }
+
     private static void ValidateFields(TinyFarmState state, TinyFarmDefinitions definitions)
     {
         FarmProgress? fields = state.Slice?.Fields;
@@ -624,6 +737,14 @@ public static class TinyFarmChunkedSaveCodec
 
     internal static string RuntimeVersionFor(int gameVersion)
     {
+        if (gameVersion >= TinyFarmState.FairSaveVersion)
+        {
+            return "tiny-farm-village@21";
+        }
+        if (gameVersion >= TinyFarmState.GiantSaveVersion)
+        {
+            return "tiny-farm-giants@20";
+        }
         if (gameVersion >= TinyFarmState.FieldSaveVersion)
         {
             return "tiny-farm-fields@19";

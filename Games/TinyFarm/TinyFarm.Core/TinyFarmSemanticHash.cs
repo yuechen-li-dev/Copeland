@@ -57,6 +57,11 @@ public static class TinyFarmSemanticHash
                 .Append('|').Append(item.Price)
                 .Append('|').Append(item.Owner?.Value ?? "-")
                 .Append('|').Append(item.GroundLocation?.Value ?? "-");
+            if (item.Specimen is GiantSpecimen specimen)
+            {
+                canonical.Append("|specimen=").Append(System.Text.Json.JsonSerializer.Serialize(
+                    specimen, TinyFarmSliceJsonContext.Default.GiantSpecimen));
+            }
             if (item.EquipmentSlot is EquipmentSlot slot)
             {
                 canonical.Append("|equipment-slot=").Append(slot);
@@ -108,6 +113,11 @@ public static class TinyFarmSemanticHash
                 if (state.Slice is not null)
                 {
                     canonical.Append('|').Append(plot.PlantedByPlayer ? '1' : '0');
+                    if (plot.Giant is GiantCare giant)
+                    {
+                        canonical.Append("|giant=").Append(System.Text.Json.JsonSerializer.Serialize(
+                            giant, TinyFarmSliceJsonContext.Default.GiantCare));
+                    }
                     if (plot.SeedLevel > 1)
                     {
                         canonical.Append("|level=").Append(plot.SeedLevel);

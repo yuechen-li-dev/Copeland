@@ -5,14 +5,24 @@ namespace TinyFarm.Core;
 
 public readonly record struct TinyFarmScheduleDay
 {
-    private TinyFarmScheduleDay(int? specificDay)
+    private TinyFarmScheduleDay(int? specificDay, int? seasonDay = null)
     {
         SpecificDay = specificDay;
+        SeasonDay = seasonDay;
     }
 
     public int? SpecificDay { get; }
 
-    public bool IsEveryDay => SpecificDay is null;
+    public int? SeasonDay { get; }
+
+    public bool IsEveryDay => SpecificDay is null && SeasonDay is null;
+
+    public static TinyFarmScheduleDay EachSeason(int day)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(day, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(day, TinyFarmCalendar.SeasonLength);
+        return new TinyFarmScheduleDay(null, day);
+    }
 
     public static TinyFarmScheduleDay EveryDay { get; } = new(null);
 
@@ -28,11 +38,19 @@ public readonly record struct TinyFarmScheduleDay
 
     public bool Matches(int day)
     {
+        if (SeasonDay is int recurring)
+        {
+            return TinyFarmCalendar.Date(day).Day == recurring;
+        }
         return SpecificDay is null || SpecificDay == day;
     }
 
     public override string ToString()
     {
+        if (SeasonDay is int recurring)
+        {
+            return $"SeasonDay({recurring})";
+        }
         return SpecificDay is int day ? $"Day({day})" : "Every";
     }
 }
@@ -347,9 +365,13 @@ public sealed class TinyFarmScheduleCatalog
                 throw new InvalidDataException($"Schedule content has no rows for actor '{actor}'.");
             }
 
-            for (int day = 1; day <= 7; day++)
+            int days = actorWindows.Any(window => window.Day.SeasonDay.HasValue) ? TinyFarmCalendar.SeasonLength : 7;
+            // Coverage changes only at a window boundary.
+            int[] boundaries = actorWindows.SelectMany(window => new[] { window.StartMinute, window.EndMinuteExclusive })
+                .Append(0).Where(minute => minute < MinutesPerDay).Distinct().Order().ToArray();
+            for (int day = 1; day <= days; day++)
             {
-                for (int minute = 0; minute < MinutesPerDay; minute++)
+                foreach (int minute in boundaries)
                 {
                     TinyFarmScheduleWindow[] active = actorWindows
                         .Where(window => window.Day.Matches(day)

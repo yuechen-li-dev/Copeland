@@ -325,6 +325,11 @@ internal sealed partial class TinyFarmWorldPresenter
             DrawIrrigation(pass);
             foreach (TinyFarmPlotView bed in frame.Plots)
             {
+                if (bed.Giant is not null)
+                {
+                    Tile(pass, bed.Position.X + .08f, bed.Position.Y + .66f, .84f, .23f, 0x26171599, scale * .11f);
+                    continue;
+                }
                 for (int cell = 0; cell < FarmPlotState.Capacity; cell++)
                 {
                     float x = bed.Position.X + .27f + .46f * (cell % 2);
@@ -335,8 +340,32 @@ internal sealed partial class TinyFarmWorldPresenter
         });
         context.Present(painterly, pass =>
         {
+            if (game.State.Slice?.Fair is FairProgress fair)
+            {
+                int day = TinyFarmFair.Today(game.State);
+                int date = TinyFarmCalendar.Date(day).Day;
+                if (fair.Display is not null || date == TinyFarmFair.ShowDay - 1 || date == TinyFarmFair.ShowDay)
+                {
+                    var table = new Native2DRect(left + 4.84f * scale, top + 6.27f * scale, 1.32f * scale, 1.32f * scale);
+                    DrawTable(pass, table, fair.Display is ItemId id ? game.State.Item(id).Specimen : null);
+                    if (fair.Last?.Day == day)
+                    {
+                        DrawFairArt(pass, (int)fair.Last.Ribbon, new Native2DRect(
+                            table.X + .35f * scale, table.Y + .35f * scale, .62f * scale, .62f * scale));
+                    }
+                }
+            }
             foreach (TinyFarmPlotView bed in frame.Plots)
             {
+                if (bed.Giant is not null && bed.Crop is CropId variety)
+                {
+                    CropDefinition giant = TinyFarmGiants.Cycle(game.Definitions.Crop(variety));
+                    int pose = TinyFarmCalendar.ArtStage(giant, bed.GrowthStage);
+                    float extent = pose switch { 0 => .94f, 1 => .98f, 2 => 1.08f, _ => 1.2f };
+                    DrawCrop(pass, giant, pose, left + (bed.Position.X + .5f) * scale,
+                        top + (bed.Position.Y + .86f) * scale, extent * scale, Native2DTint.White, giant: true);
+                    continue;
+                }
                 for (int cell = 0; cell < FarmPlotState.Capacity; cell++)
                 {
                     if (TinyFarmFields.Covered(game.State, bed.Id))
@@ -402,6 +431,12 @@ internal sealed partial class TinyFarmWorldPresenter
                 if (!game.CapturesGameplay && !ShowingHoe(frame) && bed.Id == focus)
                 {
                     FarmPlotState plot = game.State.FarmPlots.Single(item => item.Id == bed.Id);
+                    if (bed.Giant is not null)
+                    {
+                        uint outline = bed.Harvestable ? 0xFFDA72FF : 0xB5E7D9FF;
+                        Corners(pass, bed.Position.X + .5f, bed.Position.Y + .5f, .5f, outline);
+                        continue;
+                    }
                     if (game.SelectedCell(bed.Id) is int selected)
                     {
                         CellCorners(pass, bed, selected, 0xFFF4C4FF);

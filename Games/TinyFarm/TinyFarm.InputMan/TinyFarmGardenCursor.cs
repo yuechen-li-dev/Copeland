@@ -74,6 +74,11 @@ public sealed partial class TinyFarmGame
         {
             return;
         }
+        if (State.FarmPlots.Any(bed => bed.Id == target && bed.Giant is not null))
+        {
+            selectedBed = null;
+            return;
+        }
         selectedCell = selectedBed is null ? 0 : selectedCell + 1;
         selectedBed = selectedCell < FarmPlotState.Capacity ? target : null;
     }

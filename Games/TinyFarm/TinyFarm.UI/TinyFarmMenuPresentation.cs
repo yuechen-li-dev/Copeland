@@ -31,6 +31,14 @@ internal static partial class TinyFarmMenuPresentation
         {
             Title(nodes, game, measurer);
         }
+        else if (game.Screen == TinyFarmScreen.Fair)
+        {
+            Fair(nodes, game);
+        }
+        else if (game.Screen == TinyFarmScreen.Giants)
+        {
+            Giants(nodes, game);
+        }
         else if (game.Screen == TinyFarmScreen.Fields)
         {
             Fields(nodes, game);
@@ -203,6 +211,11 @@ internal static partial class TinyFarmMenuPresentation
                 nodes.Add(StandardUI.Button(selected.Equipped ? "Unequip / ENTER" : "Equip / ENTER", TinyFarmUiActions.Primary, 898, 544, 294,
                     disabled: game.State.Slice is { SwordTicks: > 0 } or { DodgeTicks: > 0 },
                     style: TinyFarmUiTheme.Button(disabled: game.State.Slice is { SwordTicks: > 0 } or { DodgeTicks: > 0 })));
+            }
+            else if (selected.Item is ItemId prize && game.State.Item(prize).Specimen is not null)
+            {
+                nodes.Add(StandardUI.Label("V on farm / Giant crops", 898, 548, 294,
+                    id: TinyFarmUiIds.Nodes[TinyFarmUiNode.ItemUse], color: TinyFarmUiTheme.Accent));
             }
             else if (selected.Item is ItemId card && game.State.Item(card).TeachesRecipe is not null)
             {

@@ -157,6 +157,10 @@ public static class TinyFarmFields
             }
             return new($"Rest until {TinyFarmCalendar.Date(day + 2)}.");
         }
+        if (bed.Giant is not null)
+        {
+            return new("Use E to pick a whole giant.", IntentReason.FieldUnavailable);
+        }
         int cell = intent.Cell ?? bed.FirstRipe(definitions);
         if (cell is < 0 or >= FarmPlotState.Capacity || bed.PlantAt(cell) is not FarmPlant plant
             || !plant.PlantedByPlayer || plant.GrowthStage < definitions.Crop(plant.Crop).RequiredGrowth)

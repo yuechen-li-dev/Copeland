@@ -52,7 +52,7 @@ public sealed class TinyFarmApp : IGame
         this.terrain = terrain;
         this.assetDirectory = assetDirectory ?? Path.Combine(AppContext.BaseDirectory, "Assets");
         // The full game: the opening, the stove, the shipping chest and supper with Mara.
-        game = new TinyFarmGame(new TinyFarmMemorySaveStore(), TinyFarmChapter.Fields)
+        game = new TinyFarmGame(new TinyFarmMemorySaveStore(), TinyFarmChapter.Fair)
         {
             CheckpointHost = RequestCheckpoint,
         };
@@ -70,12 +70,14 @@ public sealed class TinyFarmApp : IGame
             game.Persistence.Validate,
             Restore)
         {
-            Version = 4,
+            Version = 6,
             Migrations =
             [
                 new GameSaveMigration(1, node => TinyFarmChapterUpgrade.AddCalendar(node, TinyFarmCalendarContent.Load())),
                 new GameSaveMigration(2, node => TinyFarmChapterUpgrade.AddEconomy(node, TinyFarmEconomyContent.Load())),
-                new GameSaveMigration(3, node => TinyFarmChapterUpgrade.AddFields(node, game.Definitions))
+                new GameSaveMigration(3, node => TinyFarmChapterUpgrade.AddFields(node, TinyFarmFieldContent.Load())),
+                new GameSaveMigration(4, node => TinyFarmChapterUpgrade.AddGiants(node, TinyFarmGiantContent.Load())),
+                new GameSaveMigration(5, node => TinyFarmChapterUpgrade.AddFair(node, game.Definitions))
             ],
             Legacy = () => TinyFarmLegacySaves.Import(legacy, game.Definitions),
         };
@@ -277,6 +279,7 @@ public sealed class TinyFarmApp : IGame
         facts.Set("tinyfarm.scene", state.ActorScene(TinyFarmIds.Player).Scene.Value);
         facts.Set("tinyfarm.terrain", terrain.ToString().ToLowerInvariant());
         facts.Set("tinyfarm.minute", state.Minute);
+        facts.Set("tinyfarm.dialogue-line", game.Dialogue.Presentation?.OperationId ?? "none");
         facts.Set("tinyfarm.dialogue", game.Dialogue.IsActive);
         facts.Set("tinyfarm.status", game.Status);
         facts.Set("tinyfarm.accepted", game.AcceptedActions);
@@ -303,6 +306,22 @@ public sealed class TinyFarmApp : IGame
         facts.Set("tinyfarm.irrigation", state.Slice?.Fields?.Irrigation ?? 0);
         facts.Set("tinyfarm.clover", state.FarmPlots.Count(plot => TinyFarmFields.Covered(state, plot.Id)));
         facts.Set("tinyfarm.packet", state.SelectedCrop.Value);
+        facts.Set("tinyfarm.growing-giants", state.FarmPlots.Count(plot => plot.Giant is not null));
+        facts.Set("tinyfarm.giant-seeds", game.Definitions.Crops.Sum(crop =>
+            state.ProductCount(TinyFarmIds.Player, TinyFarmGiants.Seed(crop.Id))));
+        facts.Set("tinyfarm.specimens", state.Items.Count(item => item.Specimen is not null));
+        facts.Set("tinyfarm.stored-giants", state.Items.Count(item => item.Specimen is not null && item.Owner == TinyFarmIds.ShippingChest));
+        facts.Set("tinyfarm.marked-giants", state.Items.Count(item => item.Specimen?.Ship == true));
+        FairProgress fair = state.Slice!.Fair!;
+        facts.Set("tinyfarm.display", fair.Display?.Value ?? "none");
+        facts.Set("tinyfarm.ribbons", fair.Ribbons);
+        facts.Set("tinyfarm.ribbon", fair.Last?.Ribbon.ToString() ?? "none");
+        facts.Set("tinyfarm.fair-open", TinyFarmFair.Open(state));
+        facts.Set("tinyfarm.delivered", TinyFarmFair.Delivered(state));
+        facts.Set("tinyfarm.request", TinyFarmFair.Request(state).Crop.Value);
+        facts.Set("tinyfarm.sela-scene", state.ActorScene(TinyFarmIds.Sela).Scene.Value);
+        facts.Set("tinyfarm.mara-y", state.ActorScene(TinyFarmIds.Mara).WorldPosition.YUnits / 1024);
+        facts.Set("tinyfarm.heaviest", state.Items.Max(item => item.Specimen?.Grams) ?? 0);
         foreach (CropDefinition crop in game.Definitions.Crops)
         {
             string key = "tinyfarm." + crop.Id.Value;
@@ -328,8 +347,8 @@ public sealed class TinyFarmApp : IGame
         facts.Set("tinyfarm.watered", state.FarmPlots.Count(plot => plot.WateredToday));
         facts.Set("tinyfarm.beds", state.FarmPlots.Count);
         facts.Set("tinyfarm.plants", state.FarmPlots.Sum(plot => plot.Count));
-        facts.Set("tinyfarm.ripe", state.FarmPlots.SelectMany(plot => plot.Plants())
-            .Count(plant => plant.GrowthStage >= game.Definitions.Crop(plant.Crop).RequiredGrowth));
+        facts.Set("tinyfarm.ripe", state.FarmPlots.Sum(plot => plot.Plants()
+            .Count(plant => plant.GrowthStage >= plot.GrowthCrop(game.Definitions, plant).RequiredGrowth)));
         facts.Set("tinyfarm.deliveries", TinyFarmSpring.Deliveries.Count(delivery => state.Facts.Contains(delivery.Fact)));
         facts.Set("tinyfarm.spring", TinyFarmSpring.IsRestored(state));
         if (state.Slice is TinyFarmSliceState slice)

@@ -35,6 +35,33 @@ Select **1** to water or **2** to till. At Farming 3, hold longer for a 3 by 3 a
 both actions cost less SP. After spring restoration, buy a channel, wheel and reservoir in the journal.
 The hoe shows irrigated sites in blue.
 
+## Grow a giant
+
+Reach Farming 1 and press **V** anywhere on the farm. Select a crop and choose **Breed**
+to turn four matching packets and 3 SP into one giant seed. Sela's catalogue sells packets
+four at a time. Face a tilled bed with all four spots empty, press **V** and choose **Sow giant**.
+Use **E** to water or harvest. Open **V** during growth for projected weight and harvest date.
+
+Each giant yields one numbered specimen. Good soil, high-level seeds, favourable seasons and
+consistent watering help it grow heavier. The shipping chest keeps specimens safe by default.
+Select the variety in **V**, browse the specimens and choose **Mark for shipping** to sell one
+at the next 09:00 pickup from the chest. **Keep safe** cancels the sale.
+
+## Visit the Harvest Fair
+
+Press **H** on the farm for the village board. Check the date and fill one request per season.
+Mara and Sela take two ordinary crops from your pockets and pay for three at base price.
+Sela also visits on market mornings (days 7, 14 and 28) with news of next week's crop.
+
+On **day 21 of each season, from 06:00 until 22:00**, enter one giant from your pockets or
+the chest. Choose **Put on display** to show it by the path and cancel any shipping mark.
+Compare the judges' estimates with the next pickup price. **Enter giant** followed by
+**Confirm handover** gives the crop to the village permanently for coins and a ribbon.
+Use the arrows and Enter or click the buttons. Escape closes the board without confirming.
+
+Display is available all season. Missed the fair? Your giant stays safe on the stand.
+Choose **Take down** in H before marking it for sale in V.
+
 ## Grow a garden
 
 Select the hoe with **2**. Dots mark cultivable grass south of the path and west of the house. Face a green
@@ -98,6 +125,8 @@ volume and save slots. Escape pauses, or closes TinyFarm's own screens and conve
 | 1–4 or mouse wheel, then K / left click | Select a tool, then use it (1 seeds, 2 hoe, 3 axe, 4 sword) |
 | T / Q | Cycle seed packets / inspect and choose a planting spot |
 | F | Inspect soil, cut seed, compost, sow clover or build waterworks |
+| V | Breed and sow giant seeds, inspect growth and manage specimens |
+| H | Open the village board, fill a request, display a giant or enter the Harvest Fair |
 | Hold G, release | Charge the watering can with 1 or the hoe with 2 |
 | R | Eat the least valuable meal in your pockets. Choose a specific meal in the inventory. |
 | B | Sleep (beside your bed) |
@@ -143,6 +172,8 @@ dotnet test Games/TinyFarm/TinyFarm.Core.Tests
 .\Play-TinyFarm.cmd --playtest-script Games/TinyFarm/Playtests/calendar-native.json --output artifacts/local/tinyfarm-calendar --save-root artifacts/local/tinyfarm-calendar/saves
 .\Play-TinyFarm.cmd --playtest-script Games/TinyFarm/Playtests/economy-native.json --output artifacts/local/tinyfarm-economy --save-root artifacts/local/tinyfarm-economy/saves
 .\Play-TinyFarm.cmd --playtest-script Games/TinyFarm/Playtests/fields-native.json --output artifacts/local/tinyfarm-fields --save-root artifacts/local/tinyfarm-fields/saves
+.\Play-TinyFarm.cmd --playtest-script Games/TinyFarm/Playtests/giants-native.json --output artifacts/local/tinyfarm-giants --save-root artifacts/local/tinyfarm-giants/saves
+.\Play-TinyFarm.cmd --playtest-script Games/TinyFarm/Playtests/festival-native.json --output artifacts/local/tinyfarm-festival --save-root artifacts/local/tinyfarm-festival/saves
 ```
 
 The shell tests drive TinyFarm through the shell's input path: new game and movement, Escape closing pockets before it
@@ -161,6 +192,13 @@ before pickup and after repair, then funds all three irrigation upgrades with ha
 
 The fields script earns Farming 1, cuts a level 2 seed, rests the soil through a save and reload,
 and uses both charged tools. See the [field art notes](TinyFarm/Assets/art/fields/README.md).
+
+The giants script grows a giant cabbage from a new campaign. It checks its weight, two save
+round trips and protection through one pickup before selling during cabbage week.
+
+The festival script fills Mara's spring request, displays a giant, checks the villagers' visit,
+skips the fair, reloads to enter, earns a ribbon and plants eggplant on Summer 1.
+See the [stand and ribbon art notes](TinyFarm/Assets/art/fair/README.md).
 
 The cultivation script tills meadow grass, fills a bed, checks two expected refusals, reloads the watered
 bed, harvests and replants one spot, then finishes the harvest and lifts the bed on day five.
@@ -190,10 +228,14 @@ The manifest retains SVG composition guides and pins each painted PNG by hash.
 The [calendar art notes](TinyFarm/Assets/art/calendar/README.md) cover the two crop sheets and 24 growth sprites.
 The [kitchen art notes](TinyFarm/Assets/art/kitchen/README.md) cover the six recipe illustrations.
 
+The [giant art notes](TinyFarm/Assets/art/giants/README.md) cover all 24 giant growth sprites.
+
 ## Saves
 
-Existing shell campaigns upgrade to field progression on load. Standing crops begin at seed level 1
-and retain growth and pick counts. Land begins with fresh soil. Spring repairs still supply both fence beds.
+Existing shell campaigns upgrade to village life on load. Giant crops, stored specimens and
+shipping marks carry over. The stand and ribbon record start empty. Field saves retain their soil,
+registered seeds, farming rank, irrigation and standing crops. Pre-field saves start with fresh
+soil and level 1 seeds. Spring repairs still supply both fence beds.
 Calendar saves keep seed purchases, growth and planting dates. A standing plant begins on its first pick.
 Buy the additional seed varieties from Sela in an existing campaign.
 

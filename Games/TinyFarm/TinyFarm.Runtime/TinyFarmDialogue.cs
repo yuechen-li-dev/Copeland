@@ -67,6 +67,7 @@ public static class TinyFarmDialogueProofState
 public static class TinyFarmMaraDialogue
 {
     public const string DialogueId = "tinyfarm.mara.wild-mint";
+    public static readonly BbKey<string> FairGreeting = new("mara-dialogue.fair-greeting");
     public static readonly BbKey<bool> OpeningSlice = new("mara-dialogue.opening-slice");
     public static readonly BbKey<bool> SupperSlice = new("mara-dialogue.supper-slice");
     public static readonly BbKey<bool> SupperDone = new("mara-dialogue.supper-done");
@@ -79,6 +80,11 @@ public static class TinyFarmMaraDialogue
 
     public static IReadOnlyList<DialoguePresentationOperation> Operations { get; } =
     [
+        Line("mara.setup", "Mara", "Hold this end of the cloth, would you? Sela brings the scales tomorrow. Press H to put a giant on the stand."),
+        Line("mara.fair", "Mara", "The fair is open! Put one giant on the stand with H. If you enter it, the village takes it home at the end of the show."),
+        Line("mara.fair-dry", "Mara", "See those little creases? It went a day without water. It still has a chance on the scales."),
+        Line("mara.fair-wet", "Mara", "Smooth as a river stone. I can tell you kept the soil damp every day. Sela will weigh it when you enter with H."),
+        Line("mara.ribbon", "Mara", "I tied that ribbon myself. Had to keep the tail short or the hens would go after it."),
         Line("mara.opening", "Mara", "That ripe turnip is yours. Cook broth at the house stove before visiting Old Burrow. The slime crouches before jumping: step aside, then strike. Plant and water a seed before bed; tomorrow belongs to your garden."),
         Line("mara.supper-invite", "Mara", "You came home from Old Burrow in one piece. That deserves a proper supper, and I have been planning one."),
         Line("mara.supper-river", "Mara", "The river road is open now. Gather hen-of-the-woods by the water and saute it at your stove; I wrote the recipe down for you. Pick wild mint on the bank, plant a turnip for tomorrow, and come find me."),
@@ -127,6 +133,11 @@ public static class TinyFarmMaraDialogue
 
     private static IEnumerator<AiStep> Greeting(AiCtx context)
     {
+        string greeting = context.Bb.GetOrDefault(FairGreeting, string.Empty);
+        if (greeting.Length > 0)
+        {
+            yield return Show(greeting);
+        }
         if (context.Bb.GetOrDefault(SupperDone, false))
         {
             yield return Show("mara.supper-after");
@@ -428,6 +439,28 @@ public sealed class TinyFarmDialogueCoordinator
         RecordPresentation();
     }
 
+    private static string FairLine(TinyFarmState state)
+    {
+        if (state.Slice?.Fair is not FairProgress fair)
+        {
+            return "";
+        }
+        int today = TinyFarmFair.Today(state);
+        if (!TinyFarmFair.Open(state))
+        {
+            return TinyFarmFair.NextShow(state) == today + 1 ? "mara.setup" : "";
+        }
+        if (fair.Last?.Day == today)
+        {
+            return "mara.ribbon";
+        }
+        if (fair.Display is ItemId id)
+        {
+            return state.Item(id).Specimen!.Care.Dry > 0 ? "mara.fair-dry" : "mara.fair-wet";
+        }
+        return "mara.fair";
+    }
+
     private void Begin(bool supperJustRequested)
     {
         BuildWorld();
@@ -435,6 +468,7 @@ public sealed class TinyFarmDialogueCoordinator
             .Single(actor => actor.Id == TinyFarmIds.Player)
             .Inventory.Contains(TinyFarmIds.WildMint);
         bool supper = host.Session.State.Facts.Contains(WorldFact.SupperRequested);
+        agent.Bb.Set(TinyFarmMaraDialogue.FairGreeting, FairLine(host.Session.State));
         agent.Bb.Set(TinyFarmMaraDialogue.OpeningSlice, host.Session.State.Slice is not null);
         agent.Bb.Set(TinyFarmMaraDialogue.SupperSlice, supper);
         agent.Bb.Set(TinyFarmMaraDialogue.SupperDone, TinyFarmSupper.IsComplete(host.Session.State));

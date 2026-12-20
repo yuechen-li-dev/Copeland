@@ -64,18 +64,23 @@ public sealed partial class TinyFarmResolver
         return Accepted(envelope, new GameEvent(GameEventKind.PlayerHealed, envelope.Actor, Amount: Math.Min(4, 12 - slice.Health)));
     }
 
+    internal bool CanSleep(TinyFarmState state)
+    {
+        return state.Slice is not null && state.CurrentScene == TinyFarmSceneIds.Residence
+            && TinyFarmSpatialQueries.SelectObjectTarget(state, TinyFarmIds.Player,
+                new SceneObjectId("player-bed"), Scenes) is not null;
+    }
+
     private IntentResult ResolveSliceSleep(TinyFarmState state, IntentEnvelope envelope)
     {
-        if (state.Slice is null || envelope.Actor != TinyFarmIds.Player || state.CurrentScene != TinyFarmSceneIds.Residence
-            || TinyFarmSpatialQueries.SelectObjectTarget(state, TinyFarmIds.Player,
-                new SceneObjectId("player-bed"), Scenes) is null)
+        if (envelope.Actor != TinyFarmIds.Player || !CanSleep(state))
         {
             return Rejected(envelope, IntentReason.WrongLocation);
         }
         var events = new List<GameEvent>();
         AdvanceClock(state, envelope.Actor, GrowthDay(state) * 1440 + TinyFarmCalendar.Dawn, events);
         RestoreCraftingSpiritForRest(state, envelope.Actor);
-        state.Slice = state.Slice with { Health = 12, HurtTicks = 0, SwordTicks = 0, SwordBuffered = false, DodgeTicks = 0, Slept = true };
+        state.Slice = state.Slice! with { Health = 12, HurtTicks = 0, SwordTicks = 0, SwordBuffered = false, DodgeTicks = 0, Slept = true };
         return new IntentResult(envelope, IntentResultStatus.Accepted, IntentReason.None, events);
     }
 

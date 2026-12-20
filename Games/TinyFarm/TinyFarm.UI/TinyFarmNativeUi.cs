@@ -264,6 +264,15 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
         {
             return "Resting under clover  /  F  Details";
         }
+        if (plot.Giant is GiantCare giant)
+        {
+            string verb = plot.WateredToday ? "Watered" : "E  Water";
+            if (plot.FirstRipe(game.Definitions) >= 0)
+            {
+                verb = "E  Harvest";
+            }
+            return $"Giant #{giant.Number}   {verb}  /  V  Details";
+        }
         if (game.SelectedCell(plot.Id) is int cell)
         {
             FarmPlant? plant = plot.PlantAt(cell);
@@ -318,7 +327,7 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
 
     private UiNode Build(TinyFarmFrame frame)
     {
-        if (game.Screen is TinyFarmScreen.Fields or TinyFarmScreen.Inventory or TinyFarmScreen.Stats or TinyFarmScreen.Crafting or TinyFarmScreen.Container or TinyFarmScreen.Paused or TinyFarmScreen.Title)
+        if (game.Screen is TinyFarmScreen.Fair or TinyFarmScreen.Giants or TinyFarmScreen.Fields or TinyFarmScreen.Inventory or TinyFarmScreen.Stats or TinyFarmScreen.Crafting or TinyFarmScreen.Container or TinyFarmScreen.Paused or TinyFarmScreen.Title)
         {
             return TinyFarmMenuPresentation.Build(game, textMeasurer);
         }
@@ -405,12 +414,13 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
     {
         var key = TinyFarmUiIds.Nodes[TinyFarmUiNode.Health].Child("fields");
         int rank = TinyFarmFields.Skill(game.State).Rank;
-        string title = $"F  Fields   /   Farm {rank}";
+        bool giants = game.State.Version >= TinyFarmState.GiantSaveVersion;
+        string title = giants ? $"F Farm {rank}  /  V Giants" : $"F  Fields   /   Farm {rank}";
         string info = rank == 0 ? "Rank 1 unlocks G" : "Hold G  /  1 Wet  2 Hoe";
         if (game.FieldBed is FarmPlotState bed)
         {
             SoilSite soil = game.State.Slice!.Fields!.Soil(bed.Id);
-            title = $"F  Soil {soil.Level}   /   Farm {rank}";
+            title = giants ? $"F Soil {soil.Level}  /  V Giants" : $"F  Soil {soil.Level}   /   Farm {rank}";
             info = $"Fert {soil.Fertility}   HP {soil.Health}";
             if (soil.CloverUntil > 0)
             {
@@ -435,6 +445,18 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
             StandardUI.Label(title, 12, 10, 226, id: key.Child("title"), color: TinyFarmUiTheme.Accent),
             StandardUI.Label(info, 12, 36, 226, id: key.Child("info"), color: TinyFarmUiTheme.Text)
         ]));
+        if (game.State.Slice?.Fair is FairProgress fair && game.State.CurrentScene == TinyFarmSceneIds.Farm)
+        {
+            string notice = $"H Fair / {TinyFarmCalendar.Date(TinyFarmFair.NextShow(game.State))}";
+            if (TinyFarmFair.Open(game.State))
+            {
+                notice = fair.Last?.Day == TinyFarmFair.Today(game.State)
+                    ? $"H Fair / {fair.Last.Ribbon} ribbon" : "H Fair / Until 22:00";
+            }
+            nodes.Add(StandardUI.Panel(24, y + 70, 248, 34, id: key.Child("fair"),
+                style: TinyFarmUiTheme.Panel(0x172F27E8), children:
+                [StandardUI.Label(notice, 12, 8, 226, id: key.Child("show"), color: TinyFarmUiTheme.Accent)]));
+        }
     }
 
     private void GardenForecast(List<UiNode> nodes)
@@ -468,7 +490,7 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
             }
             else if (plant is not null)
             {
-                CropDefinition crop = game.Definitions.Crop(plant.Crop);
+                CropDefinition crop = bed.GrowthCrop(game.Definitions, plant);
                 int start = plant.Harvests == 0 ? 0 : crop.RegrowthStart;
                 int percent = (plant.GrowthStage - start) * 100 / (crop.RequiredGrowth - start);
                 title = $"{game.CropName(crop.Id)}  /  {percent}%";
@@ -476,7 +498,11 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
                 {
                     title = $"{game.CropName(crop.Id)} {plant.Harvests + 1}/{crop.Picks}   {percent}%";
                 }
-                if (plant.SeedLevel > 1)
+                if (bed.Giant is not null)
+                {
+                    title = $"Giant {game.CropName(crop.Id)} {percent}%";
+                }
+                else if (plant.SeedLevel > 1)
                 {
                     title += $" L{plant.SeedLevel}";
                 }
@@ -484,6 +510,14 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
                     TinyFarmFields.Bonus(game.State, bed.Id, plant.SeedLevel));
                 forecast = percent == 100 ? "Ready to pick" : $"Pick {TinyFarmCalendar.Date(harvest)} if wet";
                 hint = $"Q Spot  /  {sky} next";
+                if (bed.Giant is GiantCare care)
+                {
+                    hint = $"Lv{plant.SeedLevel}  {care.Wet} wet  {care.Dry} dry";
+                    if (percent == 100)
+                    {
+                        forecast = TinyFarmGiants.Weight(TinyFarmGiants.Grams(plant.Crop, care, plant.SeedLevel)) + "  /  Ready";
+                    }
+                }
             }
         }
         var key = TinyFarmUiIds.Nodes[TinyFarmUiNode.Health].Child("garden");

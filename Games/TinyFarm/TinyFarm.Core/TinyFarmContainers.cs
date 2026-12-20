@@ -31,6 +31,11 @@ public static class TinyFarmContainers
         {
             return 0;
         }
+        if (row.Item is ItemId id && state.Item(id).Specimen is GiantSpecimen specimen)
+        {
+            return specimen.Ship ? TinyFarmGiants.SalePrice(definitions, specimen,
+                pickupDay ?? TinyFarmMarket.NextPickup(state)) : 0;
+        }
         if (row.Product is ProductId product)
         {
             ItemDefinition definition = definitions.Item(product);
@@ -224,6 +229,8 @@ public sealed partial class TinyFarmResolver
                 } } });
                 continue;
             }
+            bool soldCrop = sellable.Any(row => definitions.Crops.Any(crop => crop.HarvestItemId == row.Product)
+                || row.Item is ItemId item && state.Item(item).Specimen is not null);
             int count = (int)shipmentCount;
             foreach (TinyFarmInventoryRow row in sellable)
             {
@@ -259,7 +266,7 @@ public sealed partial class TinyFarmResolver
                         }
                     }
                 }
-                if (sellable.Any(row => definitions.Crops.Any(crop => crop.HarvestItemId == row.Product)))
+                if (soldCrop)
                 {
                     AddFact(state, WorldFact.FirstCropSold);
                 }

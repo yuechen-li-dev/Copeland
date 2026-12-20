@@ -198,6 +198,10 @@ internal static partial class TinyFarmMenuPresentation
             {
                 status = "Protected";
             }
+            else if (row.Item is ItemId id && game.State.Item(id).Specimen is GiantSpecimen specimen)
+            {
+                status = specimen.Ship ? "Sell 09:00" : "Keep / V";
+            }
             else if (TinyFarmSpring.IsActive(game.State) && TinyFarmSpring.Deliveries.Any(delivery =>
                 delivery.Accepts(row.Product) && !game.State.Facts.Contains(delivery.Fact)))
             {

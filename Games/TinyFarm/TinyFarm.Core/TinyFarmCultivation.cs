@@ -16,7 +16,8 @@ public sealed record FarmPlotState(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FarmPlant? SouthWest = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FarmPlant? SouthEast = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Harvests = 0,
-    int SeedLevel = 1)
+    int SeedLevel = 1,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GiantCare? Giant = null)
 {
     public const int Capacity = 4;
 
@@ -63,6 +64,10 @@ public sealed record FarmPlotState(
 
     public int FirstEmpty()
     {
+        if (Giant is not null)
+        {
+            return -1;
+        }
         for (int cell = 0; cell < Capacity; cell++)
         {
             if (PlantAt(cell) is null)
@@ -77,12 +82,18 @@ public sealed record FarmPlotState(
     {
         for (int cell = 0; cell < Capacity; cell++)
         {
-            if (PlantAt(cell) is FarmPlant plant && plant.GrowthStage >= definitions.Crop(plant.Crop).RequiredGrowth)
+            if (PlantAt(cell) is FarmPlant plant && plant.GrowthStage >= GrowthCrop(definitions, plant).RequiredGrowth)
             {
                 return cell;
             }
         }
         return -1;
+    }
+
+    public CropDefinition GrowthCrop(TinyFarmDefinitions definitions, FarmPlant plant)
+    {
+        CropDefinition crop = definitions.Crop(plant.Crop);
+        return Giant is null ? crop : TinyFarmGiants.Cycle(crop);
     }
 
     public GridPosition Position(SceneDefinition farm)

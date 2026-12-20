@@ -30,6 +30,9 @@ public abstract record TinyFarmMenuMessage
     public sealed record Sort(InventorySort Value) : TinyFarmMenuMessage;
     public sealed record StatsGroup(string Value) : TinyFarmMenuMessage;
     public sealed record Recipe(CookingRecipeId Id) : TinyFarmMenuMessage;
+    public sealed record FairAction(FairChoice Choice) : TinyFarmMenuMessage;
+    public sealed record GiantCrop(CropId Crop) : TinyFarmMenuMessage;
+    public sealed record GiantAction(GiantChoice Choice) : TinyFarmMenuMessage;
     public sealed record Field(FieldAction Action) : TinyFarmMenuMessage;
     public sealed record Packet(CropId Id) : TinyFarmMenuMessage;
     public sealed record Ingredient(ProductId Product, int Delta) : TinyFarmMenuMessage;

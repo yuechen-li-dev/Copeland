@@ -198,7 +198,7 @@ public sealed class TinyFarmShellTests
             await session.LoadAsync(GameSession.QuickSlot);
             var app = (TinyFarmApp)session.Game;
             Assert.Equal(oldPosition, app.Game.State.ActorScene(TinyFarmIds.Player).WorldPosition);
-            Assert.Equal(TinyFarmChapter.Fields, app.Game.Chapter);
+            Assert.Equal(TinyFarmChapter.Fair, app.Game.Chapter);
         }
         // Once the slot exists, the old save is left alone.
         using var again = new GameSession(new TinyFarmApp(Path.Combine(AppContext.BaseDirectory, "Assets"), legacy), shell);

@@ -73,7 +73,8 @@ internal sealed class TinyFarmM24Assets
             new UvRect(0, 0, 1, 1));
     }
 
-    internal static SpriteAtlasResource LoadResource(string id, string path, string approvedFileHash, SpriteSampling sampling)
+    internal static SpriteAtlasResource LoadResource(string id, string path, string approvedFileHash,
+        SpriteSampling sampling, byte alphaCutoff = 0)
     {
         string actualFileHash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
         if (!string.Equals(actualFileHash, approvedFileHash, StringComparison.Ordinal))
@@ -87,6 +88,16 @@ internal sealed class TinyFarmM24Assets
         int height = image.Height;
         {
             byte[] rgba = image.ToRgba();
+            // Cut out translucent backlighting before sprite trimming and linear sampling.
+            // Keep a short transition at the silhouette for anti-aliasing.
+            if (alphaCutoff > 0)
+            {
+                for (int i = 3; i < rgba.Length; i += 4)
+                {
+                    int coverage = (rgba[i] - alphaCutoff) * 8;
+                    rgba[i] = (byte)Math.Clamp(coverage, 0, rgba[i]);
+                }
+            }
 
             string hash = Convert.ToHexString(SHA256.HashData(rgba)).ToLowerInvariant();
             return new SpriteAtlasResource(

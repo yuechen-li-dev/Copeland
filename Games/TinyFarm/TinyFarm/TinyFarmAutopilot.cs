@@ -116,12 +116,16 @@ internal sealed class TinyFarmAutopilot(TinyFarmGame game)
         {
             return;
         }
+        if (plot.Giant is not null)
+        {
+            cell = 0;
+        }
         FarmPlant? plant = plot.PlantAt(cell);
         if (plant is null && game.State.SelectedHotbarSlot == 1)
         {
             game.Execute(new PlantIntent(id, game.State.SelectedCrop, cell));
         }
-        else if (plant is not null && plant.GrowthStage >= game.Definitions.Crop(plant.Crop).RequiredGrowth)
+        else if (plant is not null && plant.GrowthStage >= plot.GrowthCrop(game.Definitions, plant).RequiredGrowth)
         {
             game.Execute(new HarvestIntent(id, cell));
         }

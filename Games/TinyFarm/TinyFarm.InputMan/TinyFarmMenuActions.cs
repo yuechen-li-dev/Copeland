@@ -73,6 +73,16 @@ public sealed partial class TinyFarmGame
             }
             return;
         }
+        if (Screen == TinyFarmScreen.Fair)
+        {
+            HandleFairInput(input);
+            return;
+        }
+        if (Screen == TinyFarmScreen.Giants)
+        {
+            HandleGiantInput(input);
+            return;
+        }
         if (Screen == TinyFarmScreen.Fields)
         {
             HandleFieldMenu(input);
@@ -175,7 +185,7 @@ public sealed partial class TinyFarmGame
         {
             Execute(new CloseContainerIntent(chest));
         }
-        else if (Screen is TinyFarmScreen.Stats or TinyFarmScreen.Inventory or TinyFarmScreen.Fields)
+        else if (Screen is TinyFarmScreen.Stats or TinyFarmScreen.Inventory or TinyFarmScreen.Fields or TinyFarmScreen.Giants or TinyFarmScreen.Fair)
         {
             uiFlow.Back();
         }
@@ -232,6 +242,16 @@ public sealed partial class TinyFarmGame
                     ShouldQuit = true;
                     break;
             }
+            return;
+        }
+        if (Screen == TinyFarmScreen.Fair && message is TinyFarmMenuMessage.FairAction fair)
+        {
+            ApplyFairAction(fair.Choice);
+            return;
+        }
+        if (Screen == TinyFarmScreen.Giants)
+        {
+            HandleGiantMessage(message);
             return;
         }
         if (Screen == TinyFarmScreen.Fields && message is TinyFarmMenuMessage.Field field)

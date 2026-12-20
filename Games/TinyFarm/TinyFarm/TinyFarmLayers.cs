@@ -181,8 +181,9 @@ internal sealed partial class TinyFarmWorldPresenter(
             linearTextures.Add(painterlyResources.Resolve(sliceArt.Props));
             linearTextures.Add(painterlyResources.Resolve(sliceArt.Floors));
             linearTextures.Add(painterlyResources.Resolve(sliceArt.FieldTools));
+            linearTextures.Add(painterlyResources.Resolve(sliceArt.Fair));
             linearTextures.Add(painterlyResources.Resolve(sliceArt.Dishes));
-            foreach (SpriteAtlasResource sheet in sliceArt.CropSheets)
+            foreach (SpriteAtlasResource sheet in sliceArt.CropSheets.Concat(sliceArt.GiantSheets))
             {
                 linearTextures.Add(painterlyResources.Resolve(sheet));
             }
@@ -883,7 +884,7 @@ internal sealed class TinyFarmNativeOverlay(
                 NativeAnalyticShapeKind.RoundedRect, new Native2DTint(.04f, .10f, .08f, game.Screen == TinyFarmScreen.Title ? .08f : .6f),
                 0, default, 0)));
         }
-        if (game.Presentation.HudVisible || game.Screen is TinyFarmScreen.Fields or TinyFarmScreen.Inventory or TinyFarmScreen.Stats or TinyFarmScreen.Crafting or TinyFarmScreen.Container or TinyFarmScreen.Paused or TinyFarmScreen.Title)
+        if (game.Presentation.HudVisible || game.Screen is TinyFarmScreen.Fair or TinyFarmScreen.Giants or TinyFarmScreen.Fields or TinyFarmScreen.Inventory or TinyFarmScreen.Stats or TinyFarmScreen.Crafting or TinyFarmScreen.Container or TinyFarmScreen.Paused or TinyFarmScreen.Title)
         {
             PresentSegment(context, baseSegments.Base);
         }

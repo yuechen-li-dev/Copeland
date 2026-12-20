@@ -31,6 +31,19 @@ public static class TinyFarmInventory
         foreach (ItemId id in actor.Inventory)
         {
             ItemState item = state.Item(id);
+            if (item.Specimen is GiantSpecimen specimen)
+            {
+                int price = TinyFarmGiants.SalePrice(definitions, specimen, TinyFarmMarket.NextPickup(state));
+                string label = specimen.Ship ? "Marked for sale" : "Safe in storage";
+                string info = $"{TinyFarmGiants.Weight(specimen.Grams)} / Lv{specimen.Level} / {specimen.Care.Wet} wet dawns. {label}. V on farm to change.";
+                if (state.Slice?.Fair?.Display == id)
+                {
+                    info = $"{TinyFarmGiants.Weight(specimen.Grams)} / Lv{specimen.Level} / On display. Press H on the farm to take it down.";
+                }
+                rows.Add(new TinyFarmInventoryRow(new TinyFarmInventoryKey.Item(id), item.Name,
+                    InventoryCategory.Keepsakes, 1, price, info, id, null, null, false));
+                continue;
+            }
             EquipmentSlot? slot = TinyFarmEquipmentRules.Slot(state, id);
             bool equipped = owner == TinyFarmIds.Player && TinyFarmEquipmentRules.IsEquipped(state, id);
             if (actor.Agent is TinyFarmAgentState agent)
@@ -106,6 +119,11 @@ public static class TinyFarmInventory
             else if (crop?.Seasons is not null && crop.Id != TinyFarmIds.TurnipCrop)
             {
                 description = $"Next pickup pays {TinyFarmMarket.NextPrice(state, definition)} coins each. Collect at 09:00.";
+            }
+            if (definitions.Crops.Any(row => TinyFarmGiants.Seed(row.Id) == stack.Product))
+            {
+                category = InventoryCategory.Seeds;
+                description = "Press V facing an empty bed to sow. One giant occupies all four spots.";
             }
             if (definition.Food is TinyFarmFoodEffect food)
             {
