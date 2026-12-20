@@ -40,6 +40,25 @@ public enum MirNativeOperation
     ScratchListBegin,
     ScratchListAppend,
     ScratchListRead,
+    MapCreate,
+    MapSet,
+    MapGet,
+    MapHas,
+    MapSize,
+    MapKeys,
+    MapValues,
+    MapFreeze,
+    SetCreate,
+    SetAdd,
+    SetHas,
+    SetSize,
+    SetValues,
+    SetFreeze,
+    SortByKeys,
+    GroupByKeys,
+    StringAsciiLower,
+    StringAsciiUpper,
+    StringMatches,
 }
 
 public static class MirNativeOperations
@@ -75,6 +94,8 @@ public static class MirNativeOperations
             MirNativeOperation.StringFromCode => ([integer], text),
             MirNativeOperation.StringSlice => ([text, integer, integer], text),
             MirNativeOperation.StringJoin => ([texts, text], text),
+            MirNativeOperation.StringAsciiLower or MirNativeOperation.StringAsciiUpper => ([text], text),
+            MirNativeOperation.StringMatches => ([text, text], texts),
             MirNativeOperation.ArrayRangeLength or MirNativeOperation.ArrayRangeIndex => ([integer, integer, integer], integer),
             MirNativeOperation.ArrayRangeProvenIndex => ([integer, integer], integer),
             MirNativeOperation.CsrCreate => ([integer, integer, integer, integer], batch),
@@ -102,6 +123,46 @@ public static class MirNativeOperations
         MirMutableArrayType { IsGrowable: false } array => array.ElementType.Identifier == element,
         _ => false,
     };
+
+    public static bool IsCollectionKeyType(MirType type)
+        => type is MirNamedType { Identifier: "int" or "string" or "boolean" };
+
+    private static bool IsValidCollectionOperation(MirNativeOperation operation, MirCallExpression call)
+    {
+        IReadOnlyList<MirExpression> arguments = call.Arguments;
+        MirType? receiver = arguments.Count > 0 ? arguments[0].Type : null;
+        return operation switch
+        {
+            MirNativeOperation.MapCreate => arguments.Count == 0 && call.Type is MirMapType { IsMutable: true } created && IsCollectionKeyType(created.KeyType),
+            MirNativeOperation.MapSet => arguments.Count == 3 && receiver is MirMapType { IsMutable: true } map
+                && MirTypeFacts.AreEquivalent(arguments[1].Type, map.KeyType) && MirTypeFacts.AreEquivalent(arguments[2].Type, map.ValueType)
+                && call.Type.Identifier == "void",
+            // The result is the Option<V> enum the binder chose; backends read its representation from the catalog.
+            MirNativeOperation.MapGet => arguments.Count == 2 && receiver is MirMapType getMap
+                && MirTypeFacts.AreEquivalent(arguments[1].Type, getMap.KeyType) && call.Type is MirNamedType,
+            MirNativeOperation.MapHas => arguments.Count == 2 && receiver is MirMapType hasMap
+                && MirTypeFacts.AreEquivalent(arguments[1].Type, hasMap.KeyType) && call.Type.Identifier == "boolean",
+            MirNativeOperation.MapSize => arguments.Count == 1 && receiver is MirMapType && call.Type.Identifier == "int",
+            MirNativeOperation.MapKeys => arguments.Count == 1 && receiver is MirMapType keysMap
+                && call.Type is MirArrayType keys && MirTypeFacts.AreEquivalent(keys.ElementType, keysMap.KeyType),
+            MirNativeOperation.MapValues => arguments.Count == 1 && receiver is MirMapType valuesMap
+                && call.Type is MirArrayType values && MirTypeFacts.AreEquivalent(values.ElementType, valuesMap.ValueType),
+            MirNativeOperation.MapFreeze => arguments.Count == 1 && receiver is MirMapType { IsMutable: true } frozen
+                && call.Type is MirMapType { IsMutable: false } result
+                && MirTypeFacts.AreEquivalent(result.KeyType, frozen.KeyType) && MirTypeFacts.AreEquivalent(result.ValueType, frozen.ValueType),
+            MirNativeOperation.SetCreate => arguments.Count == 0 && call.Type is MirSetType { IsMutable: true } createdSet && IsCollectionKeyType(createdSet.ElementType),
+            MirNativeOperation.SetAdd => arguments.Count == 2 && receiver is MirSetType { IsMutable: true } set
+                && MirTypeFacts.AreEquivalent(arguments[1].Type, set.ElementType) && call.Type.Identifier == "void",
+            MirNativeOperation.SetHas => arguments.Count == 2 && receiver is MirSetType hasSet
+                && MirTypeFacts.AreEquivalent(arguments[1].Type, hasSet.ElementType) && call.Type.Identifier == "boolean",
+            MirNativeOperation.SetSize => arguments.Count == 1 && receiver is MirSetType && call.Type.Identifier == "int",
+            MirNativeOperation.SetValues => arguments.Count == 1 && receiver is MirSetType valuesSet
+                && call.Type is MirArrayType setValues && MirTypeFacts.AreEquivalent(setValues.ElementType, valuesSet.ElementType),
+            MirNativeOperation.SetFreeze => arguments.Count == 1 && receiver is MirSetType { IsMutable: true } frozenSet
+                && call.Type is MirSetType { IsMutable: false } frozenResult && MirTypeFacts.AreEquivalent(frozenResult.ElementType, frozenSet.ElementType),
+            _ => false,
+        };
+    }
 
     public static bool IsValid(MirCallExpression call)
     {
@@ -167,6 +228,29 @@ public static class MirNativeOperations
             }
             return call.Arguments[0].Type is not MirResultType result
                 || index == 0 && MirTypeFacts.AreEquivalent(call.Type, caseName == "ok" ? result.SuccessType : result.ErrorType);
+        }
+        if (operation is >= MirNativeOperation.MapCreate and <= MirNativeOperation.SetFreeze)
+        {
+            return IsValidCollectionOperation(operation, call);
+        }
+        if (operation == MirNativeOperation.SortByKeys)
+        {
+            // items, keys (same length), descending, count (-1 for all).
+            return call.Arguments.Count == 4
+                && call.Arguments[0].Type is MirArrayType sortedItems
+                && call.Arguments[1].Type is MirArrayType { ElementType: MirNamedType { Identifier: "int" or "float" or "number" or "string" } }
+                && call.Arguments[2].Type.Identifier == "boolean"
+                && call.Arguments[3].Type.Identifier == "int"
+                && MirTypeFacts.AreEquivalent(call.Type, sortedItems);
+        }
+        if (operation == MirNativeOperation.GroupByKeys)
+        {
+            return call.Arguments.Count == 2
+                && call.Arguments[0].Type is MirArrayType groupedItems
+                && call.Arguments[1].Type is MirArrayType groupKeys && IsCollectionKeyType(groupKeys.ElementType)
+                && call.Type is MirMapType { IsMutable: false } groups
+                && MirTypeFacts.AreEquivalent(groups.KeyType, groupKeys.ElementType)
+                && MirTypeFacts.AreEquivalent(groups.ValueType, groupedItems);
         }
         var signature = Signature(operation);
         return MirTypeFacts.AreEquivalent(call.Type, signature.Result)

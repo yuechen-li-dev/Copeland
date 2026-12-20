@@ -1458,7 +1458,10 @@ public static class MirLowerer
             BoundMutableArrayElementAccessExpression access => new MirMutableArrayElementAccessExpression(LowerExpression(access.Receiver), LowerExpression(access.Index), ToMirType(access.Type)),
             BoundMutableArrayElementAssignmentExpression assignment => new MirMutableArrayElementAssignmentExpression(LowerExpression(assignment.Receiver), LowerExpression(assignment.Index), LowerExpression(assignment.Value), ToMirType(assignment.Type)),
             BoundMutableArrayIterableExpression iterable => new MirMutableArrayIterableExpression(LowerExpression(iterable.Receiver), (MirIterableType)ToMirType(iterable.Type)),
-            BoundMutableArrayFreezeExpression freeze => new MirMutableArrayFreezeExpression(LowerExpression(freeze.Receiver), (MirArrayType)ToMirType(freeze.Type)),
+            BoundMutableArrayFreezeExpression freeze => new MirMutableArrayFreezeExpression(LowerExpression(freeze.Receiver), (MirArrayType)ToMirType(freeze.Type))
+            {
+                ReleasesStorage = freeze.ReleasesStorage,
+            },
             BoundBatchExpression batch => new MirBatchExpression(
                 LowerExpression(batch.Input),
                 new MirLocal(batch.Item.Name, ToMirType(batch.Item.Type), true),
@@ -1617,6 +1620,8 @@ public static class MirLowerer
         ArrayTypeSymbol array => new MirArrayType(ToMirType(array.ElementType)),
         SpanTypeSymbol span => new MirArrayType(ToMirType(span.ElementType)),
         MutableArrayTypeSymbol array => new MirMutableArrayType(ToMirType(array.ElementType), array.IsGrowable),
+        MapTypeSymbol map => new MirMapType(ToMirType(map.KeyType), ToMirType(map.ValueType), map.IsMutable),
+        SetTypeSymbol set => new MirSetType(ToMirType(set.ElementType), set.IsMutable),
         AsyncTypeSymbol async => new MirAsyncType(ToMirType(async.EventualType)),
         IterableTypeSymbol iterable => new MirIterableType(ToMirType(iterable.ElementType)),
         TableRowsTypeSymbol rows => new MirIterableType(ToMirType(rows.TableType.RowType)),

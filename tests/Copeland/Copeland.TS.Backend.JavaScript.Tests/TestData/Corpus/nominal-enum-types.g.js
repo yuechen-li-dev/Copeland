@@ -62,5 +62,14 @@ function second() {
 }
 
 function main() {
-    return (() => { const __cope_m3_match_8 = second(); __cope_m3_validate_7(__cope_m3_match_8); switch (__cope_m3_match_8.$tag) { case "Value": { const value = __cope_m3_match_8.$payload[0]; return value; } default: return __cope_m3_panic_0(); } })();
+    const __cope_m3_match_8 = second();
+    __cope_m3_validate_7(__cope_m3_match_8);
+    switch (__cope_m3_match_8.$tag) {
+        case "Value": {
+            const value = __cope_m3_match_8.$payload[0];
+            return value;
+        }
+        default:
+            return __cope_m3_panic_0();
+    }
 }

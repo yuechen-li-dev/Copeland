@@ -2435,6 +2435,10 @@ public static partial class CSharpBackend
             enumNames,
             ref tempIndex,
             diagnostics).ToArray();
+        if (call.NativeOperation is >= MirNativeOperation.MapCreate and <= MirNativeOperation.SetFreeze)
+        {
+            return EmitCollectionOperation(writer, call, arguments, ref tempIndex);
+        }
         switch (call.NativeOperation)
         {
             case MirNativeOperation.ScratchListBegin:
@@ -2458,6 +2462,47 @@ public static partial class CSharpBackend
             return $"{arguments[0]}.{method}({string.Join(", ", arguments.Skip(1))})";
         }
         return EmitNativeOrDirectCall(call, arguments, owner);
+    }
+
+    // Maps and sets are Dictionary and HashSet. Without removal both enumerate in insertion order,
+    // matching JavaScript Map and Set; freeze() copies, which preserves that order.
+    private static string EmitCollectionOperation(CSharpTextWriter writer, MirCallExpression call, IReadOnlyList<string> arguments, ref int tempIndex)
+    {
+        switch (call.NativeOperation)
+        {
+            case MirNativeOperation.MapCreate:
+            case MirNativeOperation.SetCreate:
+                return $"new {MapType(call.Type)}()";
+            case MirNativeOperation.MapSet:
+                return $"{arguments[0]}[{arguments[1]}] = {arguments[2]}";
+            case MirNativeOperation.SetAdd:
+                return $"{arguments[0]}.Add({arguments[1]})";
+            case MirNativeOperation.MapHas:
+                return $"{arguments[0]}.ContainsKey({arguments[1]})";
+            case MirNativeOperation.SetHas:
+                return $"{arguments[0]}.Contains({arguments[1]})";
+            case MirNativeOperation.MapSize:
+            case MirNativeOperation.SetSize:
+                return $"{arguments[0]}.Count";
+            case MirNativeOperation.MapKeys:
+                return $"global::System.Linq.Enumerable.ToArray({arguments[0]}.Keys)";
+            case MirNativeOperation.MapValues:
+                return $"global::System.Linq.Enumerable.ToArray({arguments[0]}.Values)";
+            case MirNativeOperation.SetValues:
+                return $"global::System.Linq.Enumerable.ToArray({arguments[0]})";
+            case MirNativeOperation.MapFreeze:
+            case MirNativeOperation.SetFreeze:
+                return $"new {MapType(call.Type)}({arguments[0]})";
+            case MirNativeOperation.MapGet:
+                var map = (MirMapType)call.Arguments[0].Type;
+                string option = CSharpNameMangler.Mangle(call.Type.Identifier);
+                string found = $"__cope_map_value_{tempIndex++}";
+                // Only the declaration is hoisted; the lookup itself stays in the expression.
+                writer.WriteLine($"{MapValueStorageType(map.ValueType)} {found};");
+                return $"({arguments[0]}.TryGetValue({arguments[1]}, out {found}) ? ({option})new {option}.Some({found}) : {option}.None.__Singleton)";
+            default:
+                throw new InvalidOperationException($"Unknown collection operation {call.NativeOperation}.");
+        }
     }
 
     private static string EmitNativeOrDirectCall(MirCallExpression call, IReadOnlyList<string> arguments, string owner = "")
@@ -2668,6 +2713,11 @@ public static partial class CSharpBackend
             return EmitExpression(writer, integer, function, enumNames, ref tempIndex, diagnostics);
         }
         string operand = EmitExpression(writer, conversion.Operand, function, enumNames, ref tempIndex, diagnostics);
+        if (conversion.Operand is MirMatchExpression)
+        {
+            // A C# switch expression binds looser than member access: (x switch { ... }).ToString().
+            operand = "(" + operand + ")";
+        }
         return conversion.Kind switch
         {
             MirNumericConversionKind.StringFrom when conversion.Operand.Type is MirType { Identifier: "boolean" }
@@ -2800,6 +2850,10 @@ public static partial class CSharpBackend
                     .Concat(loop.Condition is null ? [] : EnumerateCallableConstructions(loop.Condition))
                     .Concat(loop.Increment is null ? [] : EnumerateCallableConstructions(loop.Increment))
                     .Concat(loop.BodyStatements.SelectMany(EnumerateCallableConstructions));
+            case MirForOfStatement loop:
+                return EnumerateCallableConstructions(loop.Iterable).Concat(loop.BodyStatements.SelectMany(EnumerateCallableConstructions));
+            case MirYieldStatement { Expression: not null } yielded:
+                return EnumerateCallableConstructions(yielded.Expression);
             default:
                 return [];
         }
@@ -3930,6 +3984,8 @@ public static partial class CSharpBackend
         MirArrayType array => MapType(array.ElementType) + "[]",
         MirMutableArrayType { IsGrowable: true } list => $"global::System.Collections.Generic.List<{MapType(list.ElementType)}>",
         MirMutableArrayType array => MapType(array.ElementType) + "[]",
+        MirMapType map => $"global::System.Collections.Generic.Dictionary<{MapType(map.KeyType)}, {MapValueStorageType(map.ValueType)}>",
+        MirSetType set => $"global::System.Collections.Generic.HashSet<{MapType(set.ElementType)}>",
         MirResultType result => $"CopeResult<{MapResultComponentType(result.SuccessType)}, {MapType(result.ErrorType)}>",
         MirAsyncType async => $"CopeAsync<{MapValueStorageType(async.EventualType)}>",
         MirIterableType iterable => $"global::System.Collections.Generic.IEnumerable<{MapValueStorageType(iterable.ElementType)}>",

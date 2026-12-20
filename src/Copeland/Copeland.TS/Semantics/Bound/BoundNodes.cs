@@ -2049,6 +2049,7 @@ public sealed class BoundMutableArrayIterableExpression(BoundExpression receiver
 public sealed class BoundMutableArrayFreezeExpression(BoundExpression receiver, ArrayTypeSymbol type) : BoundExpression
 {
     public BoundExpression Receiver { get; } = receiver;
+    public bool ReleasesStorage { get; init; }
     public override TypeSymbol Type { get; } = type;
 }
 public sealed class BoundRecordFieldInitializer(RecordFieldSymbol field, BoundExpression value)

@@ -52,6 +52,7 @@ public static partial class JavaScriptBackend
     private static readonly AsyncLocal<Stack<EmittedExpression?>?> ContinueIncrements = new();
     private static readonly AsyncLocal<bool> ModuleFactoryEmission = new();
     private static readonly AsyncLocal<bool> UsesNativeStrings = new();
+    private static readonly AsyncLocal<bool> UsesCollectionScratch = new();
     private static readonly AsyncLocal<bool> UsesArrayRanges = new();
     private static readonly AsyncLocal<bool> UsesTensorMatMul = new();
     private static readonly AsyncLocal<bool> UsesTensorCsrMatVec = new();
@@ -195,6 +196,8 @@ public static partial class JavaScriptBackend
             || program.NpmImports.Any(import => import.IsFallible);
         bool previousNativeStrings = UsesNativeStrings.Value;
         UsesNativeStrings.Value = false;
+        bool previousCollectionScratch = UsesCollectionScratch.Value;
+        UsesCollectionScratch.Value = false;
         bool previousArrayRanges = UsesArrayRanges.Value;
         UsesArrayRanges.Value = false;
         bool previousTensorMatMul = UsesTensorMatMul.Value;
@@ -212,6 +215,7 @@ public static partial class JavaScriptBackend
         try
         {
         GeneratedNames names = GeneratedNames.Create(program, catalog, results, usesUnwrap, usesTryExcept, effectiveOptions);
+        names.Catalog = catalog;
         if (effectiveOptions.UseNugetWorker)
         {
             names.NugetCalls = [];
@@ -285,7 +289,7 @@ public static partial class JavaScriptBackend
         if (usesCallables)
         {
             writer.WriteLine();
-            EmitCallableRuntime(writer, usesCapturedCallables, usesSharedBrowserInteropRuntime);
+            EmitCallableRuntime(writer, usesCapturedCallables, usesSharedBrowserInteropRuntime, IsProduction(names));
         }
 
         bool usesValueRuntime = catalog.Enums.Count > 0 || catalog.Records.Count > 0
@@ -358,6 +362,8 @@ public static partial class JavaScriptBackend
                 """);
         }
         if (UsesNativeStrings.Value) NativeStringRuntime.Emit(writer);
+        // Map.get into a tagged Option reads the value once into this slot; no user code runs between.
+        if (UsesCollectionScratch.Value) writer.WriteLine("let __cope_collection_scratch;");
         if (UsesArrayRanges.Value) ArrayRangeRuntime.Emit(writer);
         if (UsesTensorMatMul.Value) TensorMatMulRuntime.Emit(writer);
         if (UsesTensorCsrMatVec.Value || UsesCsrDotTiling.Value)
@@ -371,7 +377,6 @@ public static partial class JavaScriptBackend
             EmitInvariantPanic(writer, names);
         }
         names.EmitArrayHelpers(writer);
-        names.EmitFixedCallableHelpers(writer, usesCapturedCallables || usesSharedBrowserInteropRuntime);
         JavaScriptNodeProjectionBindings? sharedNodeProjections = null;
         if (effectiveOptions.EmitNodeInterop && effectiveOptions.CaptureProjectSections)
         {
@@ -403,6 +408,7 @@ public static partial class JavaScriptBackend
         {
             ModuleFactoryEmission.Value = previousModuleFactoryEmission;
             UsesNativeStrings.Value = previousNativeStrings;
+            UsesCollectionScratch.Value = previousCollectionScratch;
             UsesArrayRanges.Value = previousArrayRanges;
             UsesTensorMatMul.Value = previousTensorMatMul;
             UsesTensorCsrMatVec.Value = previousTensorCsrMatVec;
@@ -1492,6 +1498,13 @@ public static partial class JavaScriptBackend
             case MirMutableArrayType array:
                 ValidateValueType(array.ElementType, $"mutable array element type in {context}", catalog, diagnostics, allowVoid: false);
                 return;
+            case MirMapType map:
+                ValidateValueType(map.KeyType, $"map key type in {context}", catalog, diagnostics, allowVoid: false);
+                ValidateValueType(map.ValueType, $"map value type in {context}", catalog, diagnostics, allowVoid: false);
+                return;
+            case MirSetType set:
+                ValidateValueType(set.ElementType, $"set element type in {context}", catalog, diagnostics, allowVoid: false);
+                return;
             case MirIterableType iterable:
                 ValidateValueType(iterable.ElementType, $"iterable element type in {context}", catalog, diagnostics, allowVoid: false);
                 return;
@@ -1746,7 +1759,7 @@ public static partial class JavaScriptBackend
                     ? $"Symbol({JavaScriptLiteralWriter.WriteString(names.SymbolDescription(names.TypeToken(enumInfo), enumInfo.Definition.Name))})"
                     : registration + ".type";
                 writer.WriteLine($"const {names.TypeToken(enumInfo)} = {token};");
-                foreach (MirEnumCase enumCase in enumInfo.Definition.Cases.Where(candidate => candidate.PayloadFields.Count == 0))
+                foreach (MirEnumCase enumCase in enumInfo.Definition.Cases.Where(candidate => candidate.PayloadFields.Count == 0 && !enumInfo.IsNicheOption))
                 {
                     writer.WriteLine($"const {ProductionEnumSingletonName(names, enumInfo, enumCase)} = Object.freeze({{ $type: {names.TypeToken(enumInfo)}, $tag: {JavaScriptLiteralWriter.WriteString(enumCase.Name)} }});");
                 }
@@ -1833,11 +1846,11 @@ public static partial class JavaScriptBackend
         }
     }
 
-    private static void EmitCallableRuntime(JavaScriptTextWriter writer, bool usesCapturedCallables, bool shareAcrossModules)
+    private static void EmitCallableRuntime(JavaScriptTextWriter writer, bool usesCapturedCallables, bool shareAcrossModules, bool production)
     {
         if (!shareAcrossModules)
         {
-            EmitLocalCallableRuntime(writer, usesCapturedCallables);
+            EmitLocalCallableRuntime(writer, usesCapturedCallables, production);
             return;
         }
 
@@ -1861,80 +1874,22 @@ public static partial class JavaScriptBackend
         writer.WriteLine("const __cope_callable_environment_instances = __cope_callable_runtime.environmentInstances;");
         writer.WriteLine("const __cope_callable_environment_values = __cope_callable_runtime.environmentValues;");
         writer.WriteLine("const __cope_callable_host_carriers = __cope_callable_runtime.hostCarriers;");
-        writer.WriteLine("function __cope_callable_ref(signature, code) {");
-        writer.Indent();
-        writer.WriteLine("const carrier = Object.create(null);");
-        writer.WriteLine("__cope_callable_signatures.set(carrier, signature);");
-        writer.WriteLine("__cope_callable_codes.set(carrier, code);");
-        writer.WriteLine("__cope_callable_instances.add(carrier);");
-        writer.WriteLine("return Object.freeze(carrier);");
-        writer.Unindent();
-        writer.WriteLine("}");
-        writer.WriteLine("function __cope_callable_host(signature, hostCallable) {");
-        writer.Indent();
-        writer.WriteLine("if (typeof hostCallable !== \"function\") throw new Error(\"COPE-PANIC-CALLABLE: host returned a non-callable value\");");
-        writer.WriteLine("return __cope_callable_ref(signature, (...argumentsInOrder) => hostCallable(...argumentsInOrder));");
-        writer.Unindent();
-        writer.WriteLine("}");
-        writer.WriteLine("function __cope_callable_host_retained(signature, hostCallable) {");
-        writer.Indent();
-        writer.WriteLine("if (typeof hostCallable !== \"function\") throw new Error(\"COPE-PANIC-CALLABLE: host supplied a non-callable callback argument\");");
-        writer.WriteLine("let bySignature = __cope_callable_host_carriers.get(hostCallable);");
-        writer.WriteLine("if (bySignature === undefined) {");
-        writer.Indent();
-        writer.WriteLine("bySignature = new Map();");
-        writer.WriteLine("__cope_callable_host_carriers.set(hostCallable, bySignature);");
-        writer.Unindent();
-        writer.WriteLine("}");
-        writer.WriteLine("let carrier = bySignature.get(signature);");
-        writer.WriteLine("if (carrier === undefined) {");
-        writer.Indent();
-        writer.WriteLine("carrier = __cope_callable_host(signature, hostCallable);");
-        writer.WriteLine("bySignature.set(signature, carrier);");
-        writer.Unindent();
-        writer.WriteLine("}");
-        writer.WriteLine("return carrier;");
-        writer.Unindent();
-        writer.WriteLine("}");
-        writer.WriteLine("function __cope_callable_capture(signature, code, values) {");
-        writer.Indent();
-        writer.WriteLine("const environment = Object.create(null);");
-        writer.WriteLine("__cope_callable_environment_values.set(environment, Object.freeze(values.slice()));");
-        writer.WriteLine("__cope_callable_environment_instances.add(environment);");
-        writer.WriteLine("Object.freeze(environment);");
-        writer.WriteLine("const carrier = Object.create(null);");
-        writer.WriteLine("__cope_callable_signatures.set(carrier, signature);");
-        writer.WriteLine("__cope_callable_codes.set(carrier, code);");
-        writer.WriteLine("__cope_callable_environments.set(carrier, environment);");
-        writer.WriteLine("__cope_callable_instances.add(carrier);");
-        writer.WriteLine("return Object.freeze(carrier);");
-        writer.Unindent();
-        writer.WriteLine("}");
-        EmitCallableDispatch(writer, "__cope_callable_invoke", signature: null, arity: 0, usesEnvironments: true);
-    }
-
-    private static void EmitLocalCallableRuntime(JavaScriptTextWriter writer, bool usesCapturedCallables)
-    {
-        writer.WriteLine("const __cope_callable_instances = new WeakSet();");
-        writer.WriteLine("const __cope_callable_signatures = new WeakMap();");
-        writer.WriteLine("const __cope_callable_codes = new WeakMap();");
-        writer.WriteLine("const __cope_callable_host_carriers = new WeakMap();");
-        if (usesCapturedCallables)
+        if (production)
         {
-            writer.WriteLine("const __cope_callable_environments = new WeakMap();");
-            writer.WriteLine("const __cope_callable_environment_instances = new WeakSet();");
-            writer.WriteLine("const __cope_callable_environment_values = new WeakMap();");
+            EmitProductionCallableReference(writer);
         }
-
-        writer.WriteLine("function __cope_callable_ref(signature, code) {");
-        writer.Indent();
-        writer.WriteLine("const carrier = Object.create(null);");
-        writer.WriteLine("__cope_callable_signatures.set(carrier, signature);");
-        writer.WriteLine("__cope_callable_codes.set(carrier, code);");
-        writer.WriteLine("__cope_callable_instances.add(carrier);");
-        writer.WriteLine("return Object.freeze(carrier);");
-        writer.Unindent();
-        writer.WriteLine("}");
+        else
+        {
+            writer.WriteLine("function __cope_callable_ref(signature, code) {");
+            writer.Indent();
+            writer.WriteLine("const carrier = Object.create(null);");
+            writer.WriteLine("__cope_callable_signatures.set(carrier, signature);");
+            writer.WriteLine("__cope_callable_codes.set(carrier, code);");
+            writer.WriteLine("__cope_callable_instances.add(carrier);");
+            writer.WriteLine("return Object.freeze(carrier);");
+            writer.Unindent();
+            writer.WriteLine("}");
+        }
         writer.WriteLine("function __cope_callable_host(signature, hostCallable) {");
         writer.Indent();
         writer.WriteLine("if (typeof hostCallable !== \"function\") throw new Error(\"COPE-PANIC-CALLABLE: host returned a non-callable value\");");
@@ -1961,7 +1916,11 @@ public static partial class JavaScriptBackend
         writer.WriteLine("return carrier;");
         writer.Unindent();
         writer.WriteLine("}");
-        if (usesCapturedCallables)
+        if (production)
+        {
+            EmitProductionCallableCapture(writer);
+        }
+        else
         {
             writer.WriteLine("function __cope_callable_capture(signature, code, values) {");
             writer.Indent();
@@ -1978,8 +1937,122 @@ public static partial class JavaScriptBackend
             writer.Unindent();
             writer.WriteLine("}");
         }
+        EmitCallableDispatch(writer, "__cope_callable_invoke", signature: null, arity: 0, usesEnvironments: true);
+    }
+
+    private static void EmitLocalCallableRuntime(JavaScriptTextWriter writer, bool usesCapturedCallables, bool production)
+    {
+        writer.WriteLine("const __cope_callable_instances = new WeakSet();");
+        writer.WriteLine("const __cope_callable_signatures = new WeakMap();");
+        writer.WriteLine("const __cope_callable_codes = new WeakMap();");
+        writer.WriteLine("const __cope_callable_host_carriers = new WeakMap();");
+        if (usesCapturedCallables)
+        {
+            writer.WriteLine("const __cope_callable_environments = new WeakMap();");
+            writer.WriteLine("const __cope_callable_environment_instances = new WeakSet();");
+            writer.WriteLine("const __cope_callable_environment_values = new WeakMap();");
+        }
+
+        if (production)
+        {
+            EmitProductionCallableReference(writer);
+        }
+        else
+        {
+            writer.WriteLine("function __cope_callable_ref(signature, code) {");
+            writer.Indent();
+            writer.WriteLine("const carrier = Object.create(null);");
+            writer.WriteLine("__cope_callable_signatures.set(carrier, signature);");
+            writer.WriteLine("__cope_callable_codes.set(carrier, code);");
+            writer.WriteLine("__cope_callable_instances.add(carrier);");
+            writer.WriteLine("return Object.freeze(carrier);");
+            writer.Unindent();
+            writer.WriteLine("}");
+        }
+        writer.WriteLine("function __cope_callable_host(signature, hostCallable) {");
+        writer.Indent();
+        writer.WriteLine("if (typeof hostCallable !== \"function\") throw new Error(\"COPE-PANIC-CALLABLE: host returned a non-callable value\");");
+        writer.WriteLine("return __cope_callable_ref(signature, (...argumentsInOrder) => hostCallable(...argumentsInOrder));");
+        writer.Unindent();
+        writer.WriteLine("}");
+        writer.WriteLine("function __cope_callable_host_retained(signature, hostCallable) {");
+        writer.Indent();
+        writer.WriteLine("if (typeof hostCallable !== \"function\") throw new Error(\"COPE-PANIC-CALLABLE: host supplied a non-callable callback argument\");");
+        writer.WriteLine("let bySignature = __cope_callable_host_carriers.get(hostCallable);");
+        writer.WriteLine("if (bySignature === undefined) {");
+        writer.Indent();
+        writer.WriteLine("bySignature = new Map();");
+        writer.WriteLine("__cope_callable_host_carriers.set(hostCallable, bySignature);");
+        writer.Unindent();
+        writer.WriteLine("}");
+        writer.WriteLine("let carrier = bySignature.get(signature);");
+        writer.WriteLine("if (carrier === undefined) {");
+        writer.Indent();
+        writer.WriteLine("carrier = __cope_callable_host(signature, hostCallable);");
+        writer.WriteLine("bySignature.set(signature, carrier);");
+        writer.Unindent();
+        writer.WriteLine("}");
+        writer.WriteLine("return carrier;");
+        writer.Unindent();
+        writer.WriteLine("}");
+        if (usesCapturedCallables)
+        {
+            if (production)
+            {
+                EmitProductionCallableCapture(writer);
+            }
+            else
+            {
+                writer.WriteLine("function __cope_callable_capture(signature, code, values) {");
+                writer.Indent();
+                writer.WriteLine("const environment = Object.create(null);");
+                writer.WriteLine("__cope_callable_environment_values.set(environment, Object.freeze(values.slice()));");
+                writer.WriteLine("__cope_callable_environment_instances.add(environment);");
+                writer.WriteLine("Object.freeze(environment);");
+                writer.WriteLine("const carrier = Object.create(null);");
+                writer.WriteLine("__cope_callable_signatures.set(carrier, signature);");
+                writer.WriteLine("__cope_callable_codes.set(carrier, code);");
+                writer.WriteLine("__cope_callable_environments.set(carrier, environment);");
+                writer.WriteLine("__cope_callable_instances.add(carrier);");
+                writer.WriteLine("return Object.freeze(carrier);");
+                writer.Unindent();
+                writer.WriteLine("}");
+            }
+        }
 
         EmitCallableDispatch(writer, "__cope_callable_invoke", signature: null, arity: 0, usesCapturedCallables);
+    }
+
+    // Production callables are plain JavaScript functions: a reference is the function itself and a
+    // capture is the code function bound to its snapshot values. Each one is registered when it is
+    // created, so the checked boundary invoke and the validators keep working, while calls inside
+    // generated code are direct calls with no registry lookups.
+    private static void EmitProductionCallableReference(JavaScriptTextWriter writer)
+    {
+        writer.WriteLine("function __cope_callable_register(signature, carrier) {");
+        writer.Indent();
+        writer.WriteLine("__cope_callable_signatures.set(carrier, signature);");
+        writer.WriteLine("__cope_callable_codes.set(carrier, carrier);");
+        writer.WriteLine("__cope_callable_instances.add(carrier);");
+        writer.WriteLine("return carrier;");
+        writer.Unindent();
+        writer.WriteLine("}");
+        writer.WriteLine("function __cope_callable_ref(signature, code) {");
+        writer.Indent();
+        writer.WriteLine("if (__cope_callable_signatures.get(code) === signature) return code;");
+        writer.WriteLine("if (__cope_callable_instances.has(code)) return __cope_callable_register(signature, (...argumentsInOrder) => code(...argumentsInOrder));");
+        writer.WriteLine("return __cope_callable_register(signature, code);");
+        writer.Unindent();
+        writer.WriteLine("}");
+    }
+
+    private static void EmitProductionCallableCapture(JavaScriptTextWriter writer)
+    {
+        writer.WriteLine("function __cope_callable_capture(signature, code, values) {");
+        writer.Indent();
+        writer.WriteLine("return __cope_callable_register(signature, code.bind(undefined, ...values));");
+        writer.Unindent();
+        writer.WriteLine("}");
     }
 
     private static void EmitCallableDispatch(JavaScriptTextWriter writer, string name, string? signature, int arity, bool usesEnvironments)
@@ -2223,6 +2296,8 @@ public static partial class JavaScriptBackend
     {
         MirArrayType array => "array(" + MirTypeIdentity(array.ElementType) + ")",
         MirMutableArrayType { IsGrowable: true } list => "mutable-list(" + MirTypeIdentity(list.ElementType) + ")",
+        MirMapType map => (map.IsMutable ? "mutable-map(" : "map(") + MirTypeIdentity(map.KeyType) + "," + MirTypeIdentity(map.ValueType) + ")",
+        MirSetType set => (set.IsMutable ? "mutable-set(" : "set(") + MirTypeIdentity(set.ElementType) + ")",
         MirResultType result => "result(" + MirTypeIdentity(result.SuccessType) + "," + MirTypeIdentity(result.ErrorType) + ")",
         MirCallableType callable => CallableTypeIdentity(callable),
         MirRecordType record => "record:" + record.RecordTypeId.Value,
@@ -2683,12 +2758,30 @@ public static partial class JavaScriptBackend
 
         writer.WriteLine();
         string parameters = string.Join(", ", record.Fields.Select((_, index) => $"field{index}"));
+        string productionClass = names.RecordConstructor(record) + "_carrier";
+        if (IsProduction(names))
+        {
+            // One class per record: its instances share one hidden class and hold only their fields,
+            // the same shape an ordinary TypeScript class gets. The nominal brand lives on the prototype.
+            writer.WriteLine($"class {productionClass} {{");
+            writer.Indent();
+            writer.WriteLine($"constructor({parameters}) {{");
+            writer.Indent();
+            for (int index = 0; index < record.Fields.Count; index += 1)
+            {
+                writer.WriteLine($"this.{ProductionRecordFieldName(record, record.Fields[index])} = field{index};");
+            }
+            writer.Unindent();
+            writer.WriteLine("}");
+            writer.Unindent();
+            writer.WriteLine("}");
+            writer.WriteLine($"Object.defineProperty({productionClass}.prototype, {typeToken}, {{ value: {typeToken} }});");
+        }
         writer.WriteLine($"function {names.RecordConstructor(record)}({parameters}) {{");
         writer.Indent();
         if (IsProduction(names))
         {
-            string properties = string.Join(", ", record.Fields.Select((field, index) => $"{ProductionRecordFieldName(record, field)}: field{index}"));
-            writer.WriteLine($"return {{ [{typeToken}]: {typeToken}, {properties} }};");
+            writer.WriteLine($"return new {productionClass}({parameters});");
         }
         else
         {
@@ -2723,7 +2816,7 @@ public static partial class JavaScriptBackend
                 "value === null",
                 $"value[{typeToken}] !== {typeToken}",
                 $"Object.keys(value).length !== {record.Fields.Count}",
-                "Object.getOwnPropertySymbols(value).length !== 1",
+                "Object.getOwnPropertySymbols(value).length !== 0",
             };
             productionConditions.AddRange(record.Fields.Select(field => $"!Object.prototype.hasOwnProperty.call(value, {JavaScriptLiteralWriter.WriteString(ProductionRecordFieldName(record, field))})"));
             writer.WriteLine($"if ({string.Join(" || ", productionConditions)}) {{");
@@ -2813,6 +2906,23 @@ public static partial class JavaScriptBackend
         writer.Indent();
         if (IsProduction(names))
         {
+            if (enumInfo.IsNicheOption)
+            {
+                MirType payloadType = enumInfo.Definition.Cases.Single(candidate => candidate.PayloadFields.Count == 1).PayloadFields[0].Type;
+                writer.WriteLine("if (value === null) {");
+                writer.Indent();
+                writer.WriteLine("return;");
+                writer.Unindent();
+                writer.WriteLine("}");
+                writer.WriteLine($"if (!({PayloadTypeCondition("value", payloadType, catalog, results, names)})) {{");
+                writer.Indent();
+                writer.WriteLine($"{names.Panic}();");
+                writer.Unindent();
+                writer.WriteLine("}");
+                writer.Unindent();
+                writer.WriteLine("}");
+                return;
+            }
             writer.WriteLine($"if (typeof value !== \"object\" || value === null || value.$type !== {names.TypeToken(enumInfo)} || typeof value.$tag !== \"string\") {{");
             writer.Indent();
             writer.WriteLine($"{names.Panic}();");
@@ -2940,6 +3050,30 @@ public static partial class JavaScriptBackend
         }
     }
 
+    private static string RecursiveRecordBrandCondition(string expression, MirRecordDefinition record, GeneratedNames names)
+    {
+        if (IsProduction(names))
+        {
+            string token = names.RecordTypeToken(record);
+            return $"(typeof {expression} === \"object\" && {expression} !== null && {expression}[{token}] === {token})";
+        }
+        return $"{names.RecordInstances(record)}.has({expression})";
+    }
+
+    private static string RecursiveEnumBrandCondition(string expression, EnumInfo enumInfo, GeneratedNames names)
+    {
+        if (UsesNicheOption(enumInfo, names))
+        {
+            // The validator of the Option itself checks Some's payload, which is brand-checked when recursive.
+            return $"({names.Validator(enumInfo)}({expression}), true)";
+        }
+        if (IsProduction(names))
+        {
+            return $"(typeof {expression} === \"object\" && {expression} !== null && {expression}.$type === {names.TypeToken(enumInfo)})";
+        }
+        return $"{names.EnumInstances(enumInfo)}.has({expression})";
+    }
+
     private static string PayloadTypeCondition(string expression, MirType type, EnumCatalog catalog, ResultCatalog results, GeneratedNames names)
     {
         return type switch
@@ -2950,12 +3084,18 @@ public static partial class JavaScriptBackend
             MirType { Identifier: "void" } => $"{expression} === null",
             MirCallableType callable => $"__cope_callable_instances.has({expression}) && __cope_callable_signatures.get({expression}) === {JavaScriptLiteralWriter.WriteString(CallableTypeIdentity(callable))}",
             MirResultType result => $"({names.Validator(results.Get(result))}({expression}), true)",
+            MirRecordType recursiveRecord when catalog.TryGetRecord(recursiveRecord.RecordTypeId, out MirRecordDefinition recursiveDefinition) && catalog.IsRecursive(recursiveDefinition)
+                => RecursiveRecordBrandCondition(expression, recursiveDefinition, names),
             MirRecordType record when catalog.TryGetRecord(record.RecordTypeId, out MirRecordDefinition definition) => $"({names.RecordValidator(definition)}({expression}), true)",
             MirTableType table when catalog.ContainsTable(table.TableId) => $"({names.TableValidator(catalog.GetTable(table.TableId))}({expression}), true)",
             MirTableRowType row when catalog.ContainsRow(row.RowTypeId) => $"({names.TableRowValidator(catalog.GetTableByRowType(row.RowTypeId))}({expression}), true)",
             MirColumnType => $"({names.ColumnValidator}({expression}), true)",
             MirArrayType => $"Array.isArray({expression})",
             MirMutableArrayType => $"Array.isArray({expression})",
+            MirMapType => $"{expression} instanceof Map",
+            MirSetType => $"{expression} instanceof Set",
+            MirType named when named is not MirArrayType and not MirResultType && catalog.TryGetEnum(named.Identifier, out EnumInfo recursiveEnum) && catalog.IsRecursive(recursiveEnum)
+                => RecursiveEnumBrandCondition(expression, recursiveEnum, names),
             MirType named when named is not MirArrayType and not MirResultType && catalog.TryGetEnum(named.Identifier, out EnumInfo enumInfo) => $"({names.Validator(enumInfo)}({expression}), true)",
             _ => "false",
         };
@@ -3826,6 +3966,9 @@ public static partial class JavaScriptBackend
             case MirReturnStatement returnStatement when returnStatement.Expression is null:
                 writer.WriteLine(flowEnabled ? $"return {names.FlowValue}(undefined);" : "return;");
                 break;
+            case MirReturnStatement { Expression: MirMatchExpression returnedMatch } when !flowEnabled:
+                EmitReturnedEnumMatch(writer, returnedMatch, function, catalog, results, names, flowEnabled);
+                break;
             case MirReturnStatement returnStatement:
                 EmittedExpression returned = EmitExpression(returnStatement.Expression!, function, catalog, results, names, flowEnabled);
                 WritePrelude(writer, returned.Prelude);
@@ -3892,6 +4035,51 @@ public static partial class JavaScriptBackend
             default:
                 throw new InvalidOperationException($"Validated JavaScript emission received unsupported statement {statement.GetType().Name}.");
         }
+    }
+
+    // 'return match value { ... }' returns from each arm, so no result temporary is needed.
+    // A nested match in an arm's result position is returned the same way.
+    private static void EmitReturnedEnumMatch(JavaScriptTextWriter writer, MirMatchExpression match, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled)
+    {
+        EnumInfo enumInfo = catalog.GetEnum(match.Scrutinee.Type.Identifier);
+        EmittedExpression scrutinee = EmitExpression(match.Scrutinee, function, catalog, results, names, flowEnabled);
+        WritePrelude(writer, scrutinee.Prelude);
+        string scrutineeTemporary = names.NextMatchScrutinee();
+        writer.WriteLine($"const {scrutineeTemporary} = {scrutinee.Value};");
+        if (!IsProduction(names))
+        {
+            writer.WriteLine($"{names.Validator(enumInfo)}({scrutineeTemporary});");
+        }
+        writer.WriteLine($"switch ({EnumDiscriminant(enumInfo, scrutineeTemporary, names)}) {{");
+        writer.Indent();
+        foreach (MirMatchArm arm in match.Arms)
+        {
+            writer.WriteLine($"case {EnumCaseLabel(enumInfo, arm.CaseName, names)}: {{");
+            writer.Indent();
+            for (int index = 0; index < arm.PayloadBindings.Count; index += 1)
+            {
+                string payload = EnumPayloadAccess(enumInfo, scrutineeTemporary, index, names);
+                writer.WriteLine($"const {JavaScriptIdentifierEncoder.Encode(arm.PayloadBindings[index].Name)} = {payload};");
+            }
+            if (arm.Expression is MirMatchExpression nested)
+            {
+                EmitReturnedEnumMatch(writer, nested, function, catalog, results, names, flowEnabled);
+            }
+            else
+            {
+                EmittedExpression armValue = EmitExpression(arm.Expression, function, catalog, results, names, flowEnabled);
+                WritePrelude(writer, armValue.Prelude);
+                writer.WriteLine($"return {armValue.Value};");
+            }
+            writer.Unindent();
+            writer.WriteLine("}");
+        }
+        writer.WriteLine("default:");
+        writer.Indent();
+        writer.WriteLine($"return {names.Panic}();");
+        writer.Unindent();
+        writer.Unindent();
+        writer.WriteLine("}");
     }
 
     private static void EmitIfStatement(JavaScriptTextWriter writer, MirIfStatement conditional, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled)
@@ -4502,10 +4690,23 @@ public static partial class JavaScriptBackend
             return new EmittedExpression(literal.Prelude, $"({literal.Value})[{position}]");
         }
 
+        if (IsProduction(names) && names.FixedArrayBounds.GetVerdict(function, access).TryGetEvidence(out _))
+        {
+            return EmitProvenArrayOperation(access.Receiver, access.Index, null, function, catalog, results, names, flowEnabled);
+        }
         EmittedExpression receiver = EmitExpression(access.Receiver, function, catalog, results, names, flowEnabled);
         EmittedExpression index = EmitExpression(access.Index, function, catalog, results, names, flowEnabled);
         if (IsProduction(names))
         {
+            if (UsesPresenceCheckedRead(access.Type))
+            {
+                return EmitPresenceCheckedRead(receiver, index, names);
+            }
+            if (names.FixedArrayBounds.GetVerdict(function, access, ArrayBoundsRequirement.BelowLength).TryGetEvidence(out _))
+            {
+                string helper = names.CheckedLowerIndexHelper();
+                return CombineOrdered([receiver, index], names, operands => $"({operands[0]})[{helper}({operands[1]})]");
+            }
             if (InlineLoopArrayChecks(names))
             {
                 return EmitStagedCheckedArrayOperation(receiver, index, names);
@@ -4818,11 +5019,11 @@ public static partial class JavaScriptBackend
             writer.WriteLine($"function {tsonNames.EnumWriter(planIndex, enumIndexes[@enum.Name])}(writer, value, indentation) {{");
             writer.Indent();
             writer.WriteLine($"{names.Validator(carrier)}(value);");
-            writer.WriteLine("switch (value.$tag) {");
+            writer.WriteLine($"switch ({EnumDiscriminant(carrier, "value", names)}) {{");
             writer.Indent();
             foreach (MirTsonEnumCasePlan @case in @enum.Cases)
             {
-                writer.WriteLine($"case {JavaScriptLiteralWriter.WriteString(@case.Name)}:");
+                writer.WriteLine($"case {EnumCaseLabel(carrier, @case.Name, names)}:");
                 writer.Indent();
                 if (@case.Payloads.Count == 0)
                 {
@@ -4835,7 +5036,7 @@ public static partial class JavaScriptBackend
                     {
                         MirTsonEnumPayloadPlan payload = @case.Payloads[index];
                         writer.WriteLine("if (!writer.indent(indentation + 1)) return false;");
-                        string value = IsProduction(names) ? $"value.{ProductionEnumPayloadName(index)}" : $"value.$payload[{index}]";
+                        string value = EnumPayloadAccess(carrier, "value", index, names);
                         writer.WriteLine($"if (!{JavaScriptTsonValueWriter(planIndex, payload.ValuePlan, recordIndexes, enumIndexes, arrayPlans, tsonNames)}(writer, {value}, indentation + 1)) return false;");
                         writer.WriteLine(index + 1 < @case.Payloads.Count
                             ? "if (!writer.static(\",\\n\")) return false;"
@@ -5246,6 +5447,72 @@ public static partial class JavaScriptBackend
     private static bool IsExactIntegerFactor(MirExpression expression)
         => expression is MirLiteralExpression { Value: int and >= -4194304 and <= 4194304 };
 
+    // Maps and sets are JavaScript Map and Set: keys are int, string or boolean, which JavaScript
+    // compares by value, and iteration is in insertion order. freeze() copies, so a frozen collection
+    // never aliases the mutable storage it came from. Arrays read out of a collection are frozen.
+    private static string EmitCollectionOperation(MirCallExpression call, IReadOnlyList<string> arguments, GeneratedNames names)
+    {
+        switch (call.NativeOperation)
+        {
+            case MirNativeOperation.MapCreate:
+                return "new Map()";
+            case MirNativeOperation.SetCreate:
+                return "new Set()";
+            case MirNativeOperation.MapSet:
+                return $"void ({arguments[0]}).set({arguments[1]}, {arguments[2]})";
+            case MirNativeOperation.SetAdd:
+                return $"void ({arguments[0]}).add({arguments[1]})";
+            case MirNativeOperation.MapHas:
+            case MirNativeOperation.SetHas:
+                return $"({arguments[0]}).has({arguments[1]})";
+            case MirNativeOperation.MapSize:
+            case MirNativeOperation.SetSize:
+                return $"({arguments[0]}).size";
+            case MirNativeOperation.MapKeys:
+                return $"Object.freeze(Array.from(({arguments[0]}).keys()))";
+            case MirNativeOperation.MapValues:
+            case MirNativeOperation.SetValues:
+                return $"Object.freeze(Array.from(({arguments[0]}).values()))";
+            case MirNativeOperation.MapFreeze:
+                return $"new Map({arguments[0]})";
+            case MirNativeOperation.SetFreeze:
+                return $"new Set({arguments[0]})";
+            case MirNativeOperation.MapGet:
+                return EmitMapGet(call, arguments, names);
+            default:
+                throw new InvalidOperationException($"Unknown collection operation {call.NativeOperation}.");
+        }
+    }
+
+    private static string EmitMapGet(MirCallExpression call, IReadOnlyList<string> arguments, GeneratedNames names)
+    {
+        if (names.NicheOptionFor(call.Type) is not null)
+        {
+            // A stored value is never undefined or null, so a missing key maps straight to None (null).
+            return $"(({arguments[0]}).get({arguments[1]}) ?? null)";
+        }
+        EnumInfo option = names.Catalog!.GetEnum(call.Type.Identifier);
+        UsesCollectionScratch.Value = true;
+        string some = EnumConstructionText(option, "Some", ["__cope_collection_scratch"], names);
+        string none = EnumConstructionText(option, "None", [], names);
+        return $"((__cope_collection_scratch = ({arguments[0]}).get({arguments[1]})) === undefined ? {none} : {some})";
+    }
+
+    // The construction text for one enum case from already-evaluated payload values.
+    private static string EnumConstructionText(EnumInfo enumInfo, string caseName, IReadOnlyList<string> values, GeneratedNames names)
+    {
+        MirEnumCase enumCase = enumInfo.Definition.Cases.Single(candidate => candidate.Name == caseName);
+        if (ModuleFactoryEmission.Value)
+        {
+            return $"{GetEnumFactoryName(enumInfo.Definition.Name, caseName)}({string.Join(", ", values)})";
+        }
+        if (IsProduction(names))
+        {
+            return EmitProductionEnumConstruction(enumInfo, enumCase, names, values);
+        }
+        return $"{names.MakeValue}({names.TypeToken(enumInfo)}, {JavaScriptLiteralWriter.WriteString(caseName)}, [{string.Join(", ", values)}])";
+    }
+
     private static string? NativeCallName(MirCallExpression call)
     {
         if (call.NativeOperation is null) return null;
@@ -5274,6 +5541,18 @@ public static partial class JavaScriptBackend
 
     private static string EmitNativeOrDirectCall(MirCallExpression call, IReadOnlyList<string> arguments, GeneratedNames names)
     {
+        if (call.NativeOperation is >= MirNativeOperation.MapCreate and <= MirNativeOperation.SetFreeze)
+        {
+            return EmitCollectionOperation(call, arguments, names);
+        }
+        if (IsProduction(names) && call.NativeOperation == MirNativeOperation.MutableListCreate)
+        {
+            return "[]";
+        }
+        if (IsProduction(names) && call.NativeOperation == MirNativeOperation.MutableListAppend)
+        {
+            return $"void ({arguments[0]}).push({arguments[1]})";
+        }
         if (call.NativeOperation == MirNativeOperation.ArrayRangeProvenIndex)
         {
             return $"({arguments[0]} + {arguments[1]})";
@@ -5293,6 +5572,11 @@ public static partial class JavaScriptBackend
         }
         if (call.NativeOperation == MirNativeOperation.MatchCase)
         {
+            if (names.NicheOptionFor(call.Arguments[0].Type) is EnumInfo nicheCase
+                && call.Arguments[1] is MirLiteralExpression { Value: string caseName })
+            {
+                return $"({EnumDiscriminant(nicheCase, arguments[0], names)} === {EnumCaseLabel(nicheCase, caseName, names)})";
+            }
             return $"({arguments[0]}.$tag === {arguments[1]})";
         }
         if (call.NativeOperation == MirNativeOperation.MatchPayload)
@@ -5300,6 +5584,10 @@ public static partial class JavaScriptBackend
             if (call.Arguments[0].Type is MirResultType || !IsProduction(names))
             {
                 return $"{arguments[0]}.$payload[{arguments[3]}]";
+            }
+            if (names.NicheOptionFor(call.Arguments[0].Type) is not null)
+            {
+                return arguments[0];
             }
             int index = (int)((MirLiteralExpression)call.Arguments[3]).Value!;
             return $"{arguments[0]}.{ProductionEnumPayloadName(index)}";
@@ -5370,10 +5658,10 @@ public static partial class JavaScriptBackend
         var expressions = new List<EmittedExpression> { EmitExpression(invoke.Callee, function, catalog, results, names, flowEnabled) };
         expressions.AddRange(invoke.Arguments.Select(argument => EmitExpression(argument, function, catalog, results, names, flowEnabled)));
         string signature = invoke.Callee.Type is MirCallableType callable ? CallableTypeIdentity(callable) : "invalid";
-        if (IsProduction(names) && invoke.Callee.Type is MirCallableType && invoke.Arguments.Count <= 4)
+        if (IsProduction(names) && invoke.Callee.Type is MirCallableType)
         {
-            string helper = names.FixedCallableHelper(signature, invoke.Arguments.Count);
-            return CombineOrdered(expressions, names, values => $"{helper}({string.Join(", ", values)})");
+            // Production callables are registered JavaScript functions, trusted inside generated code.
+            return CombineOrdered(expressions, names, values => $"({values[0]})({string.Join(", ", values.Skip(1))})");
         }
         return CombineOrdered(expressions, names, values => $"__cope_callable_invoke({values[0]}, {JavaScriptLiteralWriter.WriteString(signature)}, [{string.Join(", ", values.Skip(1))}])");
     }
@@ -5436,9 +5724,6 @@ public static partial class JavaScriptBackend
             values => "[" + string.Join(", ", values) + "]");
     }
 
-    private const int PackedIntArrayMinLength = 1024;
-    private const int PackedIntArrayMaxLength = 131072;
-
     private static EmittedExpression EmitMutableArrayConstruction(MirMutableArrayConstructionExpression construction, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled)
     {
         EmittedExpression length = EmitExpression(construction.Length, function, catalog, results, names, flowEnabled);
@@ -5448,11 +5733,8 @@ public static partial class JavaScriptBackend
             {
                 return new EmittedExpression(length.Prelude, $"{names.BooleanArrayAllocationHelper()}({length.Value})");
             }
-            if (construction.MutableArrayType.ElementType.Identifier == "int"
-                && construction.Length is not MirLiteralExpression { Value: int and (< PackedIntArrayMinLength or > PackedIntArrayMaxLength) })
-            {
-                return new EmittedExpression(length.Prelude, $"{names.IntArrayAllocationHelper()}({length.Value})");
-            }
+            // Node 26 is the JavaScript target. Its V8 fills a fresh array into packed
+            // elements, so every element type shares one bulk allocation path.
             return new EmittedExpression(length.Prelude,
                 $"{names.ArrayAllocationHelper()}({length.Value}, {DefaultJavaScriptValue(construction.MutableArrayType.ElementType)})");
         }
@@ -5507,6 +5789,12 @@ public static partial class JavaScriptBackend
         EmittedExpression receiver = EmitExpression(receiverExpression, function, catalog, results, names, flowEnabled);
         EmittedExpression index = EmitExpression(indexExpression, function, catalog, results, names, flowEnabled);
         EmittedExpression? value = valueExpression is null ? null : EmitExpression(valueExpression, function, catalog, results, names, flowEnabled);
+        if (value is null && IsProduction(names)
+            && receiverExpression.Type is MirMutableArrayType { IsGrowable: false } fixedArray
+            && UsesPresenceCheckedRead(fixedArray.ElementType))
+        {
+            return EmitPresenceCheckedRead(receiver, index, names);
+        }
         if (IsProduction(names) && (upperBoundProven || !InlineLoopArrayChecks(names)))
         {
             if (value is null)
@@ -5572,6 +5860,21 @@ public static partial class JavaScriptBackend
         return new EmittedExpression(statements, operation);
     }
 
+    // An unproven read of a numeric element lets the engine's own bounds check decide: Copeland never stores
+    // undefined, so a missed read, including a negative index, yields undefined and the helper throws. On
+    // SMI and double arrays the engine types the element as a number and removes the comparison entirely.
+    // Booleans and strings stay on explicit checks: their arrays use generic elements, where the comparison
+    // survives and costs more than the integer bounds check (sieve measured about 11% slower).
+    // Views are excluded: their logical length is shorter than the backing array.
+    private static bool UsesPresenceCheckedRead(MirType elementType)
+        => elementType is MirNamedType { Identifier: "int" or "float" or "number" };
+
+    private static EmittedExpression EmitPresenceCheckedRead(EmittedExpression receiver, EmittedExpression index, GeneratedNames names)
+    {
+        string helper = names.PresentElementHelper();
+        return CombineOrdered([receiver, index], names, operands => $"{helper}(({operands[0]})[{operands[1]}])");
+    }
+
     private static EmittedExpression EmitOutlinedArrayRead(
         EmittedExpression receiver, EmittedExpression index, GeneratedNames names)
     {
@@ -5593,6 +5896,10 @@ public static partial class JavaScriptBackend
     private static EmittedExpression EmitMutableArrayFreeze(MirMutableArrayFreezeExpression freeze, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled)
     {
         EmittedExpression receiver = EmitExpression(freeze.Receiver, function, catalog, results, names, flowEnabled);
+        if (freeze.ReleasesStorage)
+        {
+            return new EmittedExpression(receiver.Prelude, $"Object.freeze({receiver.Value})");
+        }
         return new EmittedExpression(receiver.Prelude, $"Object.freeze({receiver.Value}.slice())");
     }
 
@@ -5946,12 +6253,78 @@ public static partial class JavaScriptBackend
         return new EmittedExpression(prelude, buildValue(values));
     }
 
+    // Production represents Option<T> as null for None and the bare value for Some(value) whenever no T
+    // value can be null itself. Only a nested Option payload (Option<Option<T>>) or void is excluded.
+    internal static bool IsNicheOptionDefinition(MirEnum definition, Func<string, MirEnum?> lookupEnum)
+    {
+        if (!definition.IsOption || definition.Cases.Count != 2)
+        {
+            return false;
+        }
+        MirEnumCase? empty = definition.Cases.SingleOrDefault(candidate => candidate.PayloadFields.Count == 0);
+        MirEnumCase? present = definition.Cases.SingleOrDefault(candidate => candidate.PayloadFields.Count == 1);
+        if (empty is null || present is null)
+        {
+            return false;
+        }
+        MirType payload = present.PayloadFields[0].Type;
+        if (payload.Identifier == "void")
+        {
+            return false;
+        }
+        MirEnum? nested = lookupEnum(payload.Identifier);
+        return nested is null || !nested.IsOption;
+    }
+
+    private static bool UsesNicheOption(EnumInfo enumInfo, GeneratedNames names)
+        => IsProduction(names) && enumInfo.IsNicheOption;
+
+    // The value a switch dispatches on for a value of this enum.
+    private static string EnumDiscriminant(EnumInfo enumInfo, string value, GeneratedNames names)
+        => UsesNicheOption(enumInfo, names) ? $"({value} === null)" : $"{value}.$tag";
+
+    // The case label that matches EnumDiscriminant for one case.
+    private static string EnumCaseLabel(EnumInfo enumInfo, string caseName, GeneratedNames names)
+    {
+        if (!UsesNicheOption(enumInfo, names))
+        {
+            return JavaScriptLiteralWriter.WriteString(caseName);
+        }
+        MirEnumCase enumCase = enumInfo.Definition.Cases.Single(candidate => candidate.Name == caseName);
+        return enumCase.PayloadFields.Count == 0 ? "true" : "false";
+    }
+
+    private static string EnumPayloadAccess(EnumInfo enumInfo, string value, int index, GeneratedNames names)
+    {
+        if (UsesNicheOption(enumInfo, names))
+        {
+            return value;
+        }
+        return IsProduction(names) ? $"{value}.{ProductionEnumPayloadName(index)}" : $"{value}.$payload[{index}]";
+    }
+
+    // The case name as a string, for code that records which case a value is.
+    private static string EnumTagName(EnumInfo enumInfo, string value, GeneratedNames names)
+    {
+        if (!UsesNicheOption(enumInfo, names))
+        {
+            return $"{value}.$tag";
+        }
+        string empty = enumInfo.Definition.Cases.Single(candidate => candidate.PayloadFields.Count == 0).Name;
+        string present = enumInfo.Definition.Cases.Single(candidate => candidate.PayloadFields.Count == 1).Name;
+        return $"({value} === null ? {JavaScriptLiteralWriter.WriteString(empty)} : {JavaScriptLiteralWriter.WriteString(present)})";
+    }
+
     private static string EmitProductionEnumConstruction(
         EnumInfo enumInfo,
         MirEnumCase enumCase,
         GeneratedNames names,
         IReadOnlyList<string> payloads)
     {
+        if (enumInfo.IsNicheOption)
+        {
+            return enumCase.PayloadFields.Count == 0 ? "null" : payloads[0];
+        }
         if (enumCase.PayloadFields.Count == 0)
         {
             return ProductionEnumSingletonName(names, enumInfo, enumCase);
@@ -5976,48 +6349,12 @@ public static partial class JavaScriptBackend
                 : $"{names.MakeValue}({names.TypeToken(enumInfo)}, {JavaScriptLiteralWriter.WriteString(value.CaseName)}, [{string.Join(", ", values)}])");
     }
 
+    // A match in expression position becomes a switch that assigns a temporary in the enclosing
+    // statement's prelude. It never allocates a closure: an immediately invoked arrow per evaluation
+    // cost about half the run time of recursive matches on Node.
     private static EmittedExpression EmitEnumMatchExpression(MirMatchExpression match, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled)
     {
-        if (ContainsControlFlow(match))
-        {
-            return EmitStructuredEnumMatch(match, function, catalog, results, names, flowEnabled);
-        }
-
-        EnumInfo enumInfo = catalog.GetEnum(match.Scrutinee.Type.Identifier);
-        var scrutinee = names.NextMatchScrutinee();
-        EmittedExpression input = EmitExpression(match.Scrutinee, function, catalog, results, names, flowEnabled);
-        var parts = new List<string> { "(() => {" };
-        parts.AddRange(input.Prelude.Select(line => line.Text));
-        parts.Add($"const {scrutinee} = {input.Value};");
-        if (!IsProduction(names))
-        {
-            parts.Add($"{names.Validator(enumInfo)}({scrutinee});");
-        }
-        parts.Add($"switch ({scrutinee}.$tag) {{");
-
-        foreach (MirMatchArm arm in match.Arms)
-        {
-            parts.Add($"case {JavaScriptLiteralWriter.WriteString(arm.CaseName)}: {{");
-            for (int index = 0; index < arm.PayloadBindings.Count; index += 1)
-            {
-                string binding = JavaScriptIdentifierEncoder.Encode(arm.PayloadBindings[index].Name);
-                string payload = IsProduction(names)
-                    ? $"{scrutinee}.{ProductionEnumPayloadName(index)}"
-                    : $"{scrutinee}.$payload[{index}]";
-                parts.Add($"const {binding} = {payload};");
-            }
-
-            EmittedExpression branch = EmitExpression(arm.Expression, function, catalog, results, names, flowEnabled);
-            parts.AddRange(branch.Prelude.Select(line => line.Text));
-            parts.Add($"return {branch.Value};");
-            parts.Add("}");
-        }
-
-        parts.Add("default:");
-        parts.Add($"return {names.Panic}();");
-        parts.Add("}");
-        parts.Add("})()");
-        return EmittedExpression.ValueOnly(string.Join(" ", parts));
+        return EmitStructuredEnumMatch(match, function, catalog, results, names, flowEnabled);
     }
 
     private static EmittedExpression EmitResultConstruction(MirExpression payload, MirResultType type, string tag, MirFunction function, EnumCatalog catalog, ResultCatalog results, GeneratedNames names, bool flowEnabled)
@@ -6229,17 +6566,15 @@ public static partial class JavaScriptBackend
             prelude.Add(new EmittedLine($"{names.Validator(enumInfo)}({scrutineeTemporary});", 0));
         }
         prelude.Add(new EmittedLine($"let {valueTemporary};", 0));
-        prelude.Add(new EmittedLine($"switch ({scrutineeTemporary}.$tag) {{", 0));
+        prelude.Add(new EmittedLine($"switch ({EnumDiscriminant(enumInfo, scrutineeTemporary, names)}) {{", 0));
         foreach (MirMatchArm arm in match.Arms)
         {
             EmittedExpression armExpression = EmitExpression(arm.Expression, function, catalog, results, names, flowEnabled);
-            prelude.Add(new EmittedLine($"case {JavaScriptLiteralWriter.WriteString(arm.CaseName)}:", 1));
+            prelude.Add(new EmittedLine($"case {EnumCaseLabel(enumInfo, arm.CaseName, names)}:", 1));
             prelude.Add(new EmittedLine("{", 1));
             for (int index = 0; index < arm.PayloadBindings.Count; index += 1)
             {
-                string payload = IsProduction(names)
-                    ? $"{scrutineeTemporary}.{ProductionEnumPayloadName(index)}"
-                    : $"{scrutineeTemporary}.$payload[{index}]";
+                string payload = EnumPayloadAccess(enumInfo, scrutineeTemporary, index, names);
                 prelude.Add(new EmittedLine($"const {JavaScriptIdentifierEncoder.Encode(arm.PayloadBindings[index].Name)} = {payload};", 2));
             }
             prelude.AddRange(armExpression.Prelude.Select(line => line.OffsetBy(2)));
@@ -6469,6 +6804,8 @@ public static partial class JavaScriptBackend
 
     private sealed class EnumCatalog
     {
+        private readonly Dictionary<string, bool> recursive = new(StringComparer.Ordinal);
+
         private readonly Dictionary<string, EnumInfo> byName = new(StringComparer.Ordinal);
         private readonly Dictionary<MirRecordTypeId, MirRecordDefinition> recordsById = [];
         private readonly Dictionary<MirTableId, MirTableDefinition> tablesById = [];
@@ -6489,6 +6826,10 @@ public static partial class JavaScriptBackend
             }
 
             Enums = values;
+            foreach (EnumInfo info in values)
+            {
+                info.IsNicheOption = IsNicheOptionDefinition(info.Definition, name => byName.TryGetValue(name, out EnumInfo? found) ? found.Definition : null);
+            }
             Records = records;
             foreach (MirRecordDefinition record in records)
             {
@@ -6574,38 +6915,85 @@ public static partial class JavaScriptBackend
                 }
             }
 
-            foreach (EnumInfo enumInfo in Enums)
-            {
-                if (HasRecursivePayloadShape(enumInfo, new HashSet<string>(StringComparer.Ordinal), new HashSet<string>(StringComparer.Ordinal)))
-                {
-                    AddUnsupported(diagnostics, $"recursive payload enum '{enumInfo.Definition.Name}'");
-                }
-            }
         }
 
-        private bool HasRecursivePayloadShape(EnumInfo current, HashSet<string> visiting, HashSet<string> visited)
+        // A recursive type reaches itself through enum payloads, record fields or Result payloads
+        // (Tree -> Node(Tree, Tree), or TreeNode -> Option<TreeNode> -> TreeNode). Validators check a
+        // recursive value by brand only; each value is checked in full when it is itself matched,
+        // read or encoded, so validation stays O(1) per node instead of O(subtree) per use.
+        public bool IsRecursive(EnumInfo enumInfo) => IsRecursiveNode("enum:" + enumInfo.Definition.Name);
+
+        public bool IsRecursive(MirRecordDefinition record) => IsRecursiveNode(RecordNode(record.Id));
+
+        private static string RecordNode(MirRecordTypeId id) => "record:" + id;
+
+        private bool IsRecursiveNode(string node)
         {
-            if (!visiting.Add(current.Definition.Name))
+            if (!recursive.TryGetValue(node, out bool isRecursive))
             {
-                return true;
+                isRecursive = Reaches(node, node, new HashSet<string>(StringComparer.Ordinal));
+                recursive[node] = isRecursive;
             }
+            return isRecursive;
+        }
 
-            if (!visited.Add(current.Definition.Name))
+        private bool Reaches(string current, string target, HashSet<string> visited)
+        {
+            foreach (string next in Successors(current))
             {
-                visiting.Remove(current.Definition.Name);
-                return false;
-            }
-
-            foreach (MirType payloadType in current.Definition.Cases.SelectMany(enumCase => enumCase.PayloadFields).Select(field => field.Type))
-            {
-                if (TryGetEnum(payloadType.Name, out EnumInfo nested) && HasRecursivePayloadShape(nested, visiting, visited))
+                if (next == target)
+                {
+                    return true;
+                }
+                if (visited.Add(next) && Reaches(next, target, visited))
                 {
                     return true;
                 }
             }
-
-            visiting.Remove(current.Definition.Name);
             return false;
+        }
+
+        private IEnumerable<string> Successors(string node)
+        {
+            IEnumerable<MirType> types = [];
+            if (node.StartsWith("enum:", StringComparison.Ordinal) && TryGetEnum(node["enum:".Length..], out EnumInfo enumInfo))
+            {
+                types = enumInfo.Definition.Cases.SelectMany(enumCase => enumCase.PayloadFields).Select(field => field.Type);
+            }
+            else if (node.StartsWith("record:", StringComparison.Ordinal))
+            {
+                MirRecordDefinition? record = Records.FirstOrDefault(candidate => RecordNode(candidate.Id) == node);
+                if (record is not null)
+                {
+                    types = record.Fields.Select(field => field.Type);
+                }
+            }
+            foreach (MirType type in types)
+            {
+                foreach (string next in TypeNodes(type))
+                {
+                    yield return next;
+                }
+            }
+        }
+
+        // The validated nominal types a value of this type is checked through.
+        private IEnumerable<string> TypeNodes(MirType type)
+        {
+            switch (type)
+            {
+                case MirResultType result:
+                    foreach (string node in TypeNodes(result.SuccessType)) yield return node;
+                    foreach (string node in TypeNodes(result.ErrorType)) yield return node;
+                    yield break;
+                case MirRecordType record:
+                    yield return RecordNode(record.RecordTypeId);
+                    yield break;
+            }
+            if (type is not MirArrayType && TryGetEnum(type.Identifier, out EnumInfo enumInfo))
+            {
+                yield return "enum:" + enumInfo.Definition.Name;
+            }
         }
     }
 
@@ -6626,6 +7014,9 @@ public static partial class JavaScriptBackend
         public MirEnum Definition { get; }
 
         public int Index { get; }
+
+        // Set by the catalog: production represents this Option without a wrapper.
+        public bool IsNicheOption { get; set; }
 
         public bool TryGetCase(string name, out MirEnumCase enumCase) => cases.TryGetValue(name, out enumCase!);
     }
@@ -7186,12 +7577,22 @@ public static partial class JavaScriptBackend
         private string? arrayReadHelper;
         private string? checkedIndexHelper;
         private string? checkedLowerIndexHelper;
+        private string? presentElementHelper;
         private string? arrayAllocationHelper;
         private string? booleanArrayAllocationHelper;
-        private string? intArrayAllocationHelper;
-        private readonly Dictionary<(string Signature, int Arity), string> fixedCallableHelpers = [];
         public string? NodeArraySnapshotHelper { get; private set; }
         public HashSet<string> NodeArraySnapshotFunctions { get; } = new(StringComparer.Ordinal);
+
+        public EnumCatalog? Catalog { get; set; }
+
+        // The production niche-represented Option enum for a type, if the type is one.
+        public EnumInfo? NicheOptionFor(MirType type)
+            => Profile == JavaScriptEmissionProfile.Production
+                && Catalog is not null
+                && Catalog.TryGetEnum(type.Identifier, out EnumInfo enumInfo)
+                && enumInfo.IsNicheOption
+                ? enumInfo
+                : null;
 
         private GeneratedNames(
             NameAllocator allocator,
@@ -7320,13 +7721,13 @@ public static partial class JavaScriptBackend
 
         public string CheckedLowerIndexHelper() => checkedLowerIndexHelper ??= allocator.AllocateRuntimeHelper("nonnegative_idx");
 
+        public string PresentElementHelper() => presentElementHelper ??= allocator.AllocateRuntimeHelper("present");
+
         public string ArrayAllocationHelper() => arrayAllocationHelper ??= allocator.AllocateRuntimeHelper("array");
 
         public string BooleanArrayAllocationHelper()
             => booleanArrayAllocationHelper ??= allocator.AllocateRuntimeHelper("boolean_array");
 
-        public string IntArrayAllocationHelper()
-            => intArrayAllocationHelper ??= allocator.AllocateRuntimeHelper("int_array");
 
         public string RegisterNodeArraySnapshot(string functionName)
         {
@@ -7336,25 +7737,6 @@ public static partial class JavaScriptBackend
 
         public JavaScriptNodeProjectionBindings AllocateNodeProjections()
             => new(allocator.AllocateRuntimeHelper("node_check"), allocator.AllocateRuntimeHelper("node_array"));
-
-        public string FixedCallableHelper(string signature, int arity)
-        {
-            if (!fixedCallableHelpers.TryGetValue((signature, arity), out string? name))
-            {
-                name = allocator.AllocateRuntimeHelper("call");
-                fixedCallableHelpers.Add((signature, arity), name);
-            }
-            return name;
-        }
-
-        public void EmitFixedCallableHelpers(JavaScriptTextWriter writer, bool usesEnvironments)
-        {
-            foreach (var (key, name) in fixedCallableHelpers)
-            {
-                writer.WriteLine();
-                EmitCallableDispatch(writer, name, key.Signature, key.Arity, usesEnvironments);
-            }
-        }
 
         public void EmitArrayHelpers(JavaScriptTextWriter writer)
         {
@@ -7377,6 +7759,17 @@ public static partial class JavaScriptBackend
                 writer.Indent();
                 writer.WriteLine(check);
                 writer.WriteLine("return index;");
+                writer.Unindent();
+                writer.WriteLine("}");
+            }
+            if (presentElementHelper is not null)
+            {
+                // Copeland never stores undefined in these arrays, so undefined means the read missed the array.
+                writer.WriteLine();
+                writer.WriteLine($"function {presentElementHelper}(value) {{");
+                writer.Indent();
+                writer.WriteLine("if (value === undefined) throw new RangeError(\"Copeland array index is out of bounds.\");");
+                writer.WriteLine("return value;");
                 writer.Unindent();
                 writer.WriteLine("}");
             }
@@ -7407,20 +7800,6 @@ public static partial class JavaScriptBackend
                 writer.Indent();
                 writer.WriteLine(checkLength);
                 writer.WriteLine("return new globalThis.Uint8Array(length);");
-                writer.Unindent();
-                writer.WriteLine("}");
-            }
-            if (intArrayAllocationHelper is not null)
-            {
-                writer.WriteLine();
-                writer.WriteLine($"function {intArrayAllocationHelper}(length) {{");
-                writer.Indent();
-                writer.WriteLine(checkLength);
-                // Appending zeros keeps the array packed. Bulk fill is cheaper for larger buffers.
-                writer.WriteLine($"if ((length | 0) !== length || length < {PackedIntArrayMinLength} || length > {PackedIntArrayMaxLength}) return Array(length).fill(0);");
-                writer.WriteLine("const values = [];");
-                writer.WriteLine("for (let index = 0; index < length; index++) values.push(0);");
-                writer.WriteLine("return values;");
                 writer.Unindent();
                 writer.WriteLine("}");
             }
@@ -7502,6 +7881,8 @@ public static partial class JavaScriptBackend
                 MirColumnType column => "column(" + StableTypeIdentity(column.ElementType) + ")",
                 MirArrayType array => "array(" + StableTypeIdentity(array.ElementType) + ")",
                 MirMutableArrayType array => (array.IsGrowable ? "mutable-list(" : "mutable-array(") + StableTypeIdentity(array.ElementType) + ")",
+                MirMapType map => (map.IsMutable ? "mutable-map(" : "map(") + StableTypeIdentity(map.KeyType) + "," + StableTypeIdentity(map.ValueType) + ")",
+                MirSetType set => (set.IsMutable ? "mutable-set(" : "set(") + StableTypeIdentity(set.ElementType) + ")",
                 MirResultType nested => "result(" + StableTypeIdentity(nested.SuccessType) + "!" + StableTypeIdentity(nested.ErrorType) + ")",
                 _ => type.Identifier,
             };

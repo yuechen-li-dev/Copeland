@@ -365,6 +365,8 @@ public static class FunctionEffectClassifier
                             {
                                 Function.NativeOperation: Copeland.TS.Mir.MirNativeOperation.MutableArrayFilled
                                     or Copeland.TS.Mir.MirNativeOperation.MutableListCreate
+                                    or Copeland.TS.Mir.MirNativeOperation.MapCreate
+                                    or Copeland.TS.Mir.MirNativeOperation.SetCreate
                             }))
                     {
                         _freshArrays.Add(variable.Variable);
@@ -577,7 +579,9 @@ public static class FunctionEffectClassifier
                             _info.UsesPortableHost = true;
                             _info.SetRuntime(FunctionEffect.HostInterop, "portable web host call uses runtime services");
                         }
-                        if (call.Function.NativeOperation == Copeland.TS.Mir.MirNativeOperation.MutableListAppend)
+                        if (call.Function.NativeOperation is Copeland.TS.Mir.MirNativeOperation.MutableListAppend
+                            or Copeland.TS.Mir.MirNativeOperation.MapSet
+                            or Copeland.TS.Mir.MirNativeOperation.SetAdd)
                         {
                             VisitCollectionWrite(call.Arguments[0]);
                         }

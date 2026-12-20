@@ -76,34 +76,28 @@ function main() {
   const $临甲 = 4;
   const circle = $录造甲($临甲);
   const shape = $值造甲($枚型甲, "Circle", [circle]);
-  const $临乙 = shape;
-  $枚验甲($临乙);
-  let $临丙;
-  switch ($临乙.$tag) {
-    case "Circle":
-    {
-      const value = $临乙.$payload[0];
-      const $临丁 = value;
-      $录验甲($临丁);
-      const $临己 = $临丁[$录域甲];
-      const $临戊 = value;
-      $录验甲($临戊);
-      $临丙 = ($临己 * $临戊[$录域甲]);
-      break;
+  const $配临甲 = shape;
+  $枚验甲($配临甲);
+  switch ($配临甲.$tag) {
+    case "Circle": {
+      const value = $配临甲.$payload[0];
+      const $临乙 = value;
+      $录验甲($临乙);
+      const $临丁 = $临乙[$录域甲];
+      const $临丙 = value;
+      $录验甲($临丙);
+      return ($临丁 * $临丙[$录域甲]);
     }
-    case "Rectangle":
-    {
-      const value = $临乙.$payload[0];
-      const $临庚 = value;
-      $录验乙($临庚);
-      const $临壬 = $临庚[$录域乙];
-      const $临辛 = value;
-      $录验乙($临辛);
-      $临丙 = ($临壬 * $临辛[$录域丙]);
-      break;
+    case "Rectangle": {
+      const value = $配临甲.$payload[0];
+      const $临戊 = value;
+      $录验乙($临戊);
+      const $临庚 = $临戊[$录域乙];
+      const $临己 = value;
+      $录验乙($临己);
+      return ($临庚 * $临己[$录域丙]);
     }
     default:
-      $终甲();
+      return $终甲();
   }
-  return $临丙;
 }

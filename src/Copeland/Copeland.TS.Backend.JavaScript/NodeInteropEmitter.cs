@@ -372,6 +372,29 @@ internal sealed class NodeInteropEmitter(MirProgram program, string prefix, stri
         lines.Add("}");
 
         lines.Add($"function {prefix}value_out_{index}(value) {{");
+        if (type is not MirResultType
+            && JavaScriptBackend.IsNicheOptionDefinition(enums[type.Identifier], name => enums.GetValueOrDefault(name)))
+        {
+            // Production Options are null for the empty case and the bare value otherwise.
+            foreach (Variant variant in variants)
+            {
+                string condition = variant.Fields.Count == 0 ? "value === null" : "value !== null";
+                string[] fields = variant.Fields.Select(field => $"[{Quote(field.Name)}]: {Project(field.Type, "value", ingress: false)}").ToArray();
+                var parts = new List<string> { $"tag: {Quote(variant.Tag)}" };
+                if (variant.NestedPayload)
+                {
+                    parts.Add("payload: { " + string.Join(", ", fields) + " }");
+                }
+                else
+                {
+                    parts.AddRange(fields);
+                }
+                lines.Add($"    if ({condition}) return {{ {string.Join(", ", parts)} }};");
+            }
+            lines.Add("    throw new TypeError(\"Copeland Node interop received an unknown carrier tag\");");
+            lines.Add("}");
+            return;
+        }
         lines.Add("    switch (value.$tag) {");
         foreach (Variant variant in variants)
         {

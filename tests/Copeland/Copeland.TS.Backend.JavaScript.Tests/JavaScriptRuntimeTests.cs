@@ -22,13 +22,21 @@ public sealed class JavaScriptRuntimeTests
         JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
             new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
         Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
-        Assert.Contains("values.push(0)", emitted.SourceText, StringComparison.Ordinal);
+        // Node 26 fills a fresh array into packed elements, so no per-element append loop is needed.
+        Assert.DoesNotContain("values.push(0)", emitted.SourceText, StringComparison.Ordinal);
         ProcessResult result = await RunNodeAsync(emitted.SourceText + """
 
+            // Node 26 is the JavaScript target; there, filling a fresh array must leave packed elements.
+            require("node:v8").setFlagsFromString("--allow-natives-syntax");
+            const hasHoles = new Function("values", "return %HasHoleyElements(values);");
+            const targetNode = Number(process.versions.node.split(".")[0]) >= 26;
             for (const length of [0, 1023, 1024, 131072, 131073]) {
                 const values = allocate(length);
                 const dense = Object.keys(values).length === length;
-                console.log(Array.isArray(values) && values.length === length && dense && values.every(value => value === 0));
+                // An empty fill never transitions, so only non-empty arrays are required to be packed.
+                // A fixed array never grows, so an empty one has no element to read either way.
+                const packed = !targetNode || length === 0 || !hasHoles(values);
+                console.log(Array.isArray(values) && values.length === length && dense && packed && values.every(value => value === 0));
             }
             for (const length of [-1, 1024.5]) {
                 try {
@@ -231,6 +239,159 @@ public sealed class JavaScriptRuntimeTests
         Assert.Equal("7 7 7 3 5 10\ntrue 3\ntrue 3\ntrue 3\ntrue 3\n", result.StdOut);
     }
 
+    [Fact]
+    public async Task Production_proves_loops_over_array_parameters_and_across_closed_calls()
+    {
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir("""
+            function scale(value: int): int { return value * 3; }
+
+            export function sumReadonly(input: int[]): int {
+                let total: int = 0;
+                for (let index: int = 0; index < input.length; index = index + 1) { total = total + input[index]; }
+                return total;
+            }
+
+            export function sumFixed(trace: MutableArray<int>): int {
+                let total: int = 0;
+                for (let index: int = 0; index < trace.length; index = index + 1) { total = total + trace[index]; }
+                return total;
+            }
+
+            export function fillScaled(input: int[], width: int): int {
+                if (input.length != width) { return -1; }
+                const output: MutableArray<int> = MutableArray<int>(width);
+                for (let index: int = 0; index < width; index = index + 1) { output[index] = scale(input[index]); }
+                return output[width - 1];
+            }
+            """);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions
+            {
+                Profile = JavaScriptEmissionProfile.Production,
+                KnownModuleExports = new HashSet<string>(StringComparer.Ordinal) { "sumReadonly", "sumFixed", "fillScaled" },
+            });
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        string source = Assert.IsType<string>(emitted.SourceText);
+        Assert.Contains("(input)[index]", source, StringComparison.Ordinal);
+        Assert.Contains("(trace)[index]", source, StringComparison.Ordinal);
+        // The store into the local array stays proven across the closed call. The input read still needs the
+        // length equality from the early return, which the analysis does not track, so it stays presence-checked.
+        Assert.Matches(@"\(\(output\)\[index\] = scale\(__cope_m3_present_\d+\(\(input\)\[index\]\)\)\)", source);
+        Assert.DoesNotContain("nonnegative_idx", source, StringComparison.Ordinal);
+
+        ProcessResult result = await RunNodeAsync(source + """
+
+            console.log(sumReadonly([1, 2, 3]), sumFixed([4, 5]), fillScaled([1, 2], 2), fillScaled([1], 2));
+            """);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("6 9 6 -1\n", result.StdOut);
+    }
+
+    [Fact]
+    public async Task Production_store_is_covered_by_an_unconditional_read_of_the_same_element()
+    {
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir("""
+            function bump(value: int): int { return value + 1; }
+
+            export function covered(slot: int): int {
+                const counts: MutableArray<int> = MutableArray<int>(4);
+                counts[slot] = counts[slot] + 1;
+                return counts[slot];
+            }
+
+            export function throughCall(slot: int): int {
+                const counts: MutableArray<int> = MutableArray<int>(4);
+                counts[slot] = bump(counts[slot]);
+                return counts[slot];
+            }
+
+            export function throughDivision(slot: int, divisor: int): int {
+                const counts: MutableArray<int> = MutableArray<int>(4);
+                counts[slot] = counts[slot] / divisor;
+                return counts[slot];
+            }
+
+            export function otherElement(slot: int): int {
+                const counts: MutableArray<int> = MutableArray<int>(4);
+                counts[slot] = counts[slot + 1] + 1;
+                return counts[slot];
+            }
+            """);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions
+            {
+                Profile = JavaScriptEmissionProfile.Production,
+                KnownModuleExports = new HashSet<string>(StringComparer.Ordinal)
+                    { "covered", "throughCall", "throughDivision", "otherElement" },
+            });
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        string source = Assert.IsType<string>(emitted.SourceText);
+
+        Assert.Matches(@"\(\(counts\)\[slot\] = \(\(__cope_m3_present_\d+\(\(counts\)\[slot\]\) \+ 1\) \| 0\)\)", FunctionText(source, "covered"));
+        Assert.DoesNotContain("(counts)[slot] =", FunctionText(source, "throughCall"), StringComparison.Ordinal);
+        Assert.DoesNotContain("(counts)[slot] =", FunctionText(source, "throughDivision"), StringComparison.Ordinal);
+        Assert.DoesNotContain("(counts)[slot] =", FunctionText(source, "otherElement"), StringComparison.Ordinal);
+
+        ProcessResult result = await RunNodeAsync(source + """
+
+            const outcomes = [];
+            for (const slot of [0, 3, 4, -1, 2147483647, -2147483648]) {
+                try { outcomes.push(String(covered(slot))); }
+                catch (error) { outcomes.push(error instanceof RangeError ? "R" : "X"); }
+            }
+            console.log(outcomes.join(" "));
+            """);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("1 1 R R R R\n", result.StdOut);
+    }
+
+    private static string FunctionText(string source, string name)
+    {
+        int start = source.IndexOf($"function {name}(", StringComparison.Ordinal);
+        int end = source.IndexOf("\n}\n", start, StringComparison.Ordinal);
+        return source[start..end];
+    }
+
+    [Fact]
+    public async Task Production_presence_checked_reads_reject_every_out_of_bounds_index()
+    {
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir("""
+            export function readInt(values: int[], index: int): int { return values[index]; }
+            export function readFloat(values: MutableArray<float>, index: int): float { return values[index]; }
+            export function readFlag(values: MutableArray<boolean>, index: int): boolean { return values[index]; }
+            """);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions
+            {
+                Profile = JavaScriptEmissionProfile.Production,
+                KnownModuleExports = new HashSet<string>(StringComparer.Ordinal) { "readInt", "readFloat", "readFlag" },
+            });
+        Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        string source = Assert.IsType<string>(emitted.SourceText);
+        string readInt = source[source.IndexOf("function readInt(", StringComparison.Ordinal)..source.IndexOf("function readFloat(", StringComparison.Ordinal)];
+        string readFlag = source[source.IndexOf("function readFlag(", StringComparison.Ordinal)..];
+        Assert.Contains("__cope_m3_present_", readInt, StringComparison.Ordinal);
+        // Boolean arrays use generic elements, so they keep the explicit bounds check.
+        Assert.DoesNotContain("__cope_m3_present_", readFlag[..readFlag.IndexOf("\n}", StringComparison.Ordinal)], StringComparison.Ordinal);
+
+        ProcessResult result = await RunNodeAsync(source + """
+
+            const outcomes = [];
+            for (const [read, values] of [[readInt, [7, 8]], [readFloat, [0.5, 1.5]], [readFlag, [false, true]]]) {
+                for (const index of [0, 1, 2, -1, 2147483647, -2147483648]) {
+                    try { outcomes.push(String(read(values, index))); }
+                    catch (error) { outcomes.push(error instanceof RangeError ? "R" : "X"); }
+                }
+            }
+            console.log(outcomes.join(" "));
+            """);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("7 8 R R R R 0.5 1.5 R R R R false true R R R R\n", result.StdOut);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -263,14 +424,10 @@ public sealed class JavaScriptRuntimeTests
         string source = Assert.IsType<string>(emitted.SourceText);
         string helper = source[source.IndexOf("function emit(", StringComparison.Ordinal)
             ..source.IndexOf("function run(", StringComparison.Ordinal)];
-        if (ownedByCallers)
-        {
-            Assert.Contains("(scratch)[3]", helper, StringComparison.Ordinal);
-        }
-        else
-        {
-            Assert.DoesNotContain("(scratch)[3]", helper, StringComparison.Ordinal);
-        }
+        // A proven read is bare. An unproven one is either staged behind an explicit check or
+        // wrapped in the presence check, so it never appears unwrapped.
+        bool bareRead = System.Text.RegularExpressions.Regex.IsMatch(helper, @"(?<!__cope_m3_present_\d+\()\(scratch\)\[3\]");
+        Assert.Equal(ownedByCallers, bareRead);
 
         ProcessResult result = await RunNodeAsync(source + """
 
@@ -453,9 +610,10 @@ public sealed class JavaScriptRuntimeTests
 
             const output = [null];
             console.log(local(7), store(11, output), output[0].$f0);
-            console.log(Object.getOwnPropertySymbols(output[0]).length, Object.getOwnPropertySymbols(returned(13)).length);
+            console.log(Object.getPrototypeOf(output[0]) !== Object.prototype, Object.getPrototypeOf(returned(13)) !== Object.prototype);
             """);
-        Assert.Equal("7 11 11\n1 1\n", result.StdOut);
+        // Escaping records are instances of the record's carrier class, which holds the brand.
+        Assert.Equal("7 11 11\ntrue true\n", result.StdOut);
     }
 
     [Fact]
@@ -2771,7 +2929,7 @@ public sealed class JavaScriptRuntimeTests
         JavaScriptCompilation emitted = Emit(source);
         Assert.True(emitted.Success);
         Assert.Single(Regex.Matches(emitted.SourceText!, @"const __cope_m3_match_\d+ = make\(\);").Cast<Match>());
-        Assert.Contains("default: return __cope_m3_panic_", emitted.SourceText, StringComparison.Ordinal);
+        Assert.Matches(@"default:\s*return __cope_m3_panic_", emitted.SourceText);
 
         string script = emitted.SourceText + """
             console.log(main());
@@ -2808,6 +2966,323 @@ public sealed class JavaScriptRuntimeTests
         Assert.Equal("1\nCopeland JavaScript backend invariant failure.\nCopeland JavaScript backend invariant failure.\nCopeland JavaScript backend invariant failure.\n", first.StdOut);
         Assert.Equal(string.Empty, first.StdErr);
         Assert.Equal(first, second);
+    }
+
+    [Fact]
+    public async Task Recursive_payload_enums_run_in_both_profiles_without_deep_validation()
+    {
+        const string source = """
+            enum List {
+              End,
+              Cons(head: int, tail: List),
+            }
+
+            enum Tree {
+              Leaf(value: int),
+              Node(left: Tree, right: Tree),
+            }
+
+            enum Even { Zero, NextOdd(odd: Odd), }
+            enum Odd { NextEven(even: Even), }
+
+            function total(list: List): int {
+              let sum: int = 0;
+              let cursor: List = list;
+              let running: boolean = true;
+              while (running) {
+                const next: List = match cursor {
+                  End => cursor,
+                  Cons(head, tail) => tail,
+                };
+                sum = sum + match cursor { End => 0, Cons(head, tail) => head, };
+                running = match cursor { End => false, Cons(head, tail) => true, };
+                cursor = next;
+              }
+              return sum;
+            }
+
+            function build(depth: int, seed: int): Tree {
+              if (depth == 0) {
+                return Tree.Leaf(seed);
+              }
+              return Tree.Node(build(depth - 1, seed * 2), build(depth - 1, seed * 2 + 1));
+            }
+
+            function sumTree(tree: Tree): int {
+              return match tree {
+                Leaf(value) => value,
+                Node(left, right) => sumTree(left) + sumTree(right),
+              };
+            }
+
+            function parity(value: Even): int {
+              return match value {
+                Zero => 0,
+                NextOdd(odd) => match odd { NextEven(even) => 2 + parity(even), },
+              };
+            }
+
+            function main(): int {
+              let list: List = List.End;
+              for (let index: int = 0; index < 200000; index = index + 1) {
+                list = List.Cons(index % 7, list);
+              }
+              let even: Even = Even.Zero;
+              for (let index: int = 0; index < 50; index = index + 1) {
+                even = Even.NextOdd(Odd.NextEven(even));
+              }
+              return total(list) + sumTree(build(10, 1)) + parity(even);
+            }
+            """;
+
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir(source);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation diagnostic = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!);
+        JavaScriptCompilation production = JavaScriptBackend.Emit(
+            compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
+        Assert.True(diagnostic.Success, string.Join(Environment.NewLine, diagnostic.Diagnostics));
+        Assert.True(production.Success, string.Join(Environment.NewLine, production.Diagnostics));
+
+        // A recursive payload is checked by brand, so no validator calls itself on a child value.
+        foreach (string text in new[] { diagnostic.SourceText!, production.SourceText! })
+        {
+            foreach (Match validator in Regex.Matches(text, @"function (__cope_m3_validate_\d+)\(value\) \{(?:(?!\nfunction ).)*", RegexOptions.Singleline).Cast<Match>())
+            {
+                string name = validator.Groups[1].Value;
+                Assert.DoesNotContain(name + "(value.", validator.Value, StringComparison.Ordinal);
+            }
+            Assert.DoesNotMatch(@"\(\(\) => \{ const __cope_m3_match", text);
+        }
+
+        // sum of index % 7 below 200000 is 599994; leaves 1024..2047 sum to 1572352; parity is 100.
+        ProcessResult diagnosticResult = await RunNodeAsync(diagnostic.SourceText + "\nconsole.log(main());\n");
+        ProcessResult productionResult = await RunNodeAsync(production.SourceText + "\nconsole.log(main());\n");
+        Assert.Equal("2172446\n", diagnosticResult.StdOut);
+        Assert.Equal(string.Empty, diagnosticResult.StdErr);
+        Assert.Equal(diagnosticResult, productionResult);
+    }
+
+    [Fact]
+    public async Task Production_callables_are_direct_functions_with_snapshot_captures()
+    {
+        const string source = """
+            type Operation = (value: int) => int;
+            record Box { operation: Operation; }
+            enum Choice { Value(operation: Operation), }
+
+            function triple(value: int): int { return value * 3; }
+
+            function makeAdder(base: int): Operation {
+                return capture { base } (value: int) => base + value;
+            }
+
+            function apply(operation: Operation, value: int): int {
+                return operation(value);
+            }
+
+            function main(): int {
+                let base: int = 1;
+                const adder: Operation = capture { base } (value: int) => base + value;
+                base = 100;
+                const box: Box = { operation: makeAdder(10) };
+                const choice: Choice = Choice.Value(triple);
+                const fromChoice: int = match choice { Value(operation) => operation(2), };
+                return apply(adder, 1) * 10000 + box.operation(5) * 100 + fromChoice + apply(triple, 0);
+            }
+            """;
+
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir(source);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation production = JavaScriptBackend.Emit(
+            compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
+        JavaScriptCompilation diagnostic = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!);
+        Assert.True(production.Success, string.Join(Environment.NewLine, production.Diagnostics));
+        string apply = Regex.Match(production.SourceText!, @"function apply\(operation, value\) \{[^}]*\}").Value;
+        Assert.Equal("function apply(operation, value) {\n    return (operation)(value);\n}", apply);
+
+        // The capture snapshots base = 1; the later assignment of 100 is not observed.
+        string script = """
+            console.log(main());
+            console.log(__cope_callable_instances.has(makeAdder(1)), typeof makeAdder(1));
+            try { __cope_callable_invoke(makeAdder(1), "(named:int)->named:boolean", [1]); } catch (error) { console.log(error.message); }
+            """;
+        ProcessResult productionResult = await RunNodeAsync(production.SourceText + "\n" + script);
+        Assert.Equal("21506\ntrue function\nCOPE-PANIC-CALLABLE: invalid callable\n", productionResult.StdOut);
+        Assert.Equal(string.Empty, productionResult.StdErr);
+        ProcessResult diagnosticResult = await RunNodeAsync(diagnostic.SourceText + "\nconsole.log(main());\n");
+        Assert.Equal("21506\n", diagnosticResult.StdOut);
+    }
+
+    [Fact]
+    public async Task Production_options_use_null_and_the_bare_value_except_when_nested()
+    {
+        const string source = """
+            record Item { id: int; label: string; }
+            enum Shape { Dot, Circle(radius: int), }
+
+            function find(items: Item[], id: int): Option<Item> {
+              for (const item of items) {
+                if (item.id == id) { return Some(item); }
+              }
+              return None;
+            }
+
+            function maybeInt(value: int): Option<int> {
+              if (value % 2 == 0) { return Some(value); }
+              return None;
+            }
+
+            function nested(value: int): Option<Option<int>> {
+              if (value == 0) { return None; }
+              if (value == 1) { return Some(None); }
+              return Some(Some(value));
+            }
+
+            function depth(value: Option<Option<int>>): int {
+              return match value { None => 0, Some(inner) => match inner { None => 1, Some(v) => 10 + v, }, };
+            }
+
+            function shape(value: Option<Shape>): int {
+              return match value { None => -1, Some(s) => match s { Dot => 0, Circle(r) => r, }, };
+            }
+
+            function run(size: int, seed: int): int {
+              const items: Item[] = [{ id: 1, label: "a" }, { id: 2, label: "bb" }];
+              const found: Option<Item> = find(items, size % 3);
+              const label: string = found?.label ?? "none";
+              const flag: boolean = false;
+              const asBool: Option<boolean> = Some(flag);
+              let total: int = label.length + (maybeInt(size) ?? 100) + depth(nested(size % 3)) + shape(Some(Shape.Circle(7))) + shape(None);
+              total = total + match asBool { None => 1000, Some(b) => 2000, };
+              return total + seed;
+            }
+
+            function main(): string {
+              return `${run(0, 0)} ${run(1, 0)} ${run(2, 0)} ${run(3, 0)} ${run(4, 0)} ${run(5, 0)}`;
+            }
+            """;
+
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir(source);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        JavaScriptCompilation production = JavaScriptBackend.Emit(
+            compilation.MirCompilation!.Program!,
+            new JavaScriptEmissionOptions { Profile = JavaScriptEmissionProfile.Production });
+        JavaScriptCompilation diagnostic = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!);
+        Assert.True(production.Success, string.Join(Environment.NewLine, production.Diagnostics));
+
+        // Option<Item>, Option<int>, Option<boolean> and Option<Shape> need no wrapper; the outer
+        // Option of Option<Option<int>> keeps its tag so Some(None) stays distinct from None.
+        string script = """
+            console.log(main());
+            console.log(find([], 1), maybeInt(4), maybeInt(3), JSON.stringify(nested(1).$tag), nested(1).$p0, nested(0).$tag);
+            """;
+        ProcessResult productionResult = await RunNodeAsync(production.SourceText + "\n" + script);
+        Assert.Equal("2010 2108 2022 2110 2012 2120\nnull 4 null \"Some\" null None\n", productionResult.StdOut);
+        Assert.Equal(string.Empty, productionResult.StdErr);
+        ProcessResult diagnosticResult = await RunNodeAsync(diagnostic.SourceText + "\nconsole.log(main());\n");
+        Assert.Equal("2010 2108 2022 2110 2012 2120\n", diagnosticResult.StdOut);
+    }
+
+    [Fact]
+    public async Task Records_recursive_through_option_and_arrays_run_with_linear_validation()
+    {
+        const string source = """
+            record TreeNode { left: Option<TreeNode>; right: Option<TreeNode>; }
+            record Folder { name: string; children: Folder[]; }
+
+            function bottomUp(depth: int): TreeNode {
+              if (depth == 0) { return { left: None, right: None }; }
+              return { left: Some(bottomUp(depth - 1)), right: Some(bottomUp(depth - 1)) };
+            }
+
+            function check(node: TreeNode): int {
+              return match node.left {
+                None => 1,
+                Some(left) => match node.right { None => 1, Some(right) => 1 + check(left) + check(right), },
+              };
+            }
+
+            function count(folder: Folder): int {
+              let total: int = 1;
+              for (const child of folder.children) { total = total + count(child); }
+              return total;
+            }
+
+            function run(size: int, seed: int): int {
+              const leaf: Folder = { name: "leaf", children: [] };
+              const root: Folder = { name: "root", children: [leaf, { name: "mid", children: [leaf, leaf] }] };
+              return check(bottomUp(size)) * 100 + count(root) + seed;
+            }
+
+            function main(): string {
+              return `${run(0, 0)} ${run(3, 0)} ${run(14, 0)}`;
+            }
+            """;
+
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir(source);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        foreach (JavaScriptEmissionProfile profile in new[] { JavaScriptEmissionProfile.Diagnostic, JavaScriptEmissionProfile.Production })
+        {
+            JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!, new JavaScriptEmissionOptions { Profile = profile });
+            Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+            // 2^(n+1) - 1 tree nodes times 100, plus the 5 folders.
+            ProcessResult result = await RunNodeAsync(emitted.SourceText + "\nconsole.log(main());\n");
+            Assert.Equal("105 1505 3276705\n", result.StdOut);
+            Assert.Equal(string.Empty, result.StdErr);
+        }
+    }
+
+    [Fact]
+    public async Task Match_in_expression_position_keeps_order_laziness_and_loop_reevaluation()
+    {
+        const string source = """
+            enum Choice {
+              Off,
+              On(value: int),
+            }
+
+            function note(log: MutableArray<int>, mark: int, choice: Choice): Choice {
+              log[0] = log[0] * 10 + mark;
+              return choice;
+            }
+
+            function weight(log: MutableArray<int>, mark: int): int {
+              log[0] = log[0] * 10 + mark;
+              return mark;
+            }
+
+            function main(): int {
+              const log: MutableArray<int> = MutableArray<int>(1);
+              const ordered: int = weight(log, 1) + match note(log, 2, Choice.On(5)) { Off => 0, On(value) => value, };
+              const skipped: boolean = false && match note(log, 9, Choice.Off) { Off => true, On(value) => false, };
+              let remaining: Choice = Choice.On(3);
+              let loops: int = 0;
+              while (match remaining { Off => false, On(value) => value > 0, }) {
+                remaining = match remaining { Off => Choice.Off, On(value) => Choice.On(value - 1), };
+                loops = loops + 1;
+              }
+              let flag: int = 0;
+              if (!skipped) {
+                flag = 1;
+              }
+              return log[0] * 1000 + ordered * 100 + loops * 10 + flag;
+            }
+            """;
+
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir(source);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        foreach (JavaScriptEmissionProfile profile in new[] { JavaScriptEmissionProfile.Diagnostic, JavaScriptEmissionProfile.Production })
+        {
+            JavaScriptCompilation emitted = JavaScriptBackend.Emit(compilation.MirCompilation!.Program!, new JavaScriptEmissionOptions { Profile = profile });
+            Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+            Assert.DoesNotMatch(@"\(\(\) => \{ const __cope_m3_match", emitted.SourceText!);
+            ProcessResult result = await RunNodeAsync(emitted.SourceText + "\nconsole.log(main());\n");
+            // log 12: weight before note and the skipped note never runs; ordered 6; three loops; flag 1.
+            Assert.Equal("12631\n", result.StdOut);
+            Assert.Equal(string.Empty, result.StdErr);
+        }
     }
 
     [Fact]
@@ -2925,7 +3400,7 @@ public sealed class JavaScriptRuntimeTests
 
         Assert.True(validated.Success, string.Join(Environment.NewLine, validated.Diagnostics));
         Assert.True(production.Success, string.Join(Environment.NewLine, production.Diagnostics));
-        Assert.Contains("return { [", production.SourceText, StringComparison.Ordinal);
+        Assert.Matches(@"class __cope_m3_record_make_\w+_carrier \{", production.SourceText);
         Assert.Contains("$f0", production.SourceText, StringComparison.Ordinal);
         Assert.Contains("$p0", production.SourceText, StringComparison.Ordinal);
         Assert.DoesNotContain("new WeakSet()", production.SourceText, StringComparison.Ordinal);

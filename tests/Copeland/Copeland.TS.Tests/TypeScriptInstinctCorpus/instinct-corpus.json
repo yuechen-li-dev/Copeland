@@ -399,24 +399,24 @@
     "ExpectedJson": "1"
   },
   {
-    "Id": "native-map-gap",
+    "Id": "native-map-new",
     "Category": "collections",
     "Input": "function run(): int { const counts = new Map<string, int>(); return counts.size; }",
-    "Outcome": "unsupported capability",
+    "Outcome": "repair",
     "PrimaryCode": "COPE-COLLECTION-0001",
     "Anchor": "Map",
-    "Repair": "new Dictionary<K, V>()",
+    "Repair": "MutableMap<K, V>()",
     "AnchorOccurrence": 1
   },
   {
-    "Id": "native-map-type-gap",
+    "Id": "native-map-typed-new",
     "Category": "collections",
     "Input": "function run(): int { const counts: Map<string, int> = new Map<string, int>(); return counts.size; }",
-    "Outcome": "unsupported capability",
+    "Outcome": "repair",
     "PrimaryCode": "COPE-COLLECTION-0001",
     "Anchor": "Map",
-    "Repair": "new Dictionary<K, V>()",
-    "AnchorOccurrence": 1
+    "Repair": "MutableMap<K, V>()",
+    "AnchorOccurrence": 2
   },
   {
     "Id": "any-repair",

@@ -617,6 +617,14 @@ public sealed record MirMutableArrayType(MirType ElementType, bool IsGrowable = 
 {
     public override string Name => $"{(IsGrowable ? "MutableList" : "MutableArray")}<{ElementType.Name}>";
 }
+public sealed record MirMapType(MirType KeyType, MirType ValueType, bool IsMutable) : MirType("map")
+{
+    public override string Name => $"{(IsMutable ? "MutableMap" : "Map")}<{KeyType.Name}, {ValueType.Name}>";
+}
+public sealed record MirSetType(MirType ElementType, bool IsMutable) : MirType("set")
+{
+    public override string Name => $"{(IsMutable ? "MutableSet" : "Set")}<{ElementType.Name}>";
+}
 public sealed record MirResultType(MirType SuccessType, MirType ErrorType) : MirType("result") { public override string Name => $"{MirTypeText.FormatResultComponent(SuccessType)} ! {ErrorType.Name}"; }
 /// <summary>
 /// A compiler-owned asynchronous computation. This is deliberately not a host
@@ -662,6 +670,10 @@ public static class MirTypeFacts
                 && leftCallable.Parameters.Zip(rightCallable.Parameters).All(pair => AreEquivalent(pair.First.Type, pair.Second.Type))
                 && AreEquivalent(leftCallable.EventualReturnType, rightCallable.EventualReturnType),
             (MirIterableType leftIterable, MirIterableType rightIterable) => AreEquivalent(leftIterable.ElementType, rightIterable.ElementType),
+            (MirMapType leftMap, MirMapType rightMap) => leftMap.IsMutable == rightMap.IsMutable
+                && AreEquivalent(leftMap.KeyType, rightMap.KeyType) && AreEquivalent(leftMap.ValueType, rightMap.ValueType),
+            (MirSetType leftSet, MirSetType rightSet) => leftSet.IsMutable == rightSet.IsMutable && AreEquivalent(leftSet.ElementType, rightSet.ElementType),
+            (MirMapType, _) or (_, MirMapType) or (MirSetType, _) or (_, MirSetType) => false,
             (MirType leftNamed, MirType rightNamed) when left is not MirArrayType and not MirResultType and not MirAsyncType and not MirIterableType && right is not MirArrayType and not MirResultType and not MirAsyncType and not MirIterableType
                 => leftNamed.Identifier == rightNamed.Identifier
                     || (leftNamed.Identifier is "float" or "number" && rightNamed.Identifier is "float" or "number"),
@@ -727,7 +739,11 @@ public sealed record MirMutableArrayLengthExpression(MirExpression Receiver) : M
 public sealed record MirMutableArrayElementAccessExpression(MirExpression Receiver, MirExpression Index, MirType Type) : MirExpression(Type);
 public sealed record MirMutableArrayElementAssignmentExpression(MirExpression Receiver, MirExpression Index, MirExpression Value, MirType Type) : MirExpression(Type);
 public sealed record MirMutableArrayIterableExpression(MirExpression Receiver, MirIterableType IterableType) : MirExpression(IterableType);
-public sealed record MirMutableArrayFreezeExpression(MirExpression Receiver, MirArrayType ArrayType) : MirExpression(ArrayType);
+public sealed record MirMutableArrayFreezeExpression(MirExpression Receiver, MirArrayType ArrayType) : MirExpression(ArrayType)
+{
+    // The storage is compiler-owned and never used again (a collect list), so freezing may reuse it.
+    public bool ReleasesStorage { get; init; }
+}
 public sealed record MirBatchExpression(
     MirExpression Input,
     MirLocal Item,

@@ -77,5 +77,38 @@ function $枚验乙(value) {
 }
 function main() {
   const outer = $值造甲($枚型乙, "Nested", [$值造甲($枚型甲, "Number", [9])]);
-  return (() => { const $配临甲 = outer; $枚验乙($配临甲); switch ($配临甲.$tag) { case "Empty": { return "empty"; } case "Single": { const value = $配临甲.$payload[0]; return "single"; } case "Pair": { const first = $配临甲.$payload[0]; const second = $配临甲.$payload[1]; return second; } case "Nested": { const inner = $配临甲.$payload[0]; return (() => { const $配临乙 = inner; $枚验甲($配临乙); switch ($配临乙.$tag) { case "None": { return "none"; } case "Number": { const value = $配临乙.$payload[0]; return "nested"; } default: return $终甲(); } })(); } default: return $终甲(); } })();
+  const $配临甲 = outer;
+  $枚验乙($配临甲);
+  switch ($配临甲.$tag) {
+    case "Empty": {
+      return "empty";
+    }
+    case "Single": {
+      const value = $配临甲.$payload[0];
+      return "single";
+    }
+    case "Pair": {
+      const first = $配临甲.$payload[0];
+      const second = $配临甲.$payload[1];
+      return second;
+    }
+    case "Nested": {
+      const inner = $配临甲.$payload[0];
+      const $配临乙 = inner;
+      $枚验甲($配临乙);
+      switch ($配临乙.$tag) {
+        case "None": {
+          return "none";
+        }
+        case "Number": {
+          const value = $配临乙.$payload[0];
+          return "nested";
+        }
+        default:
+          return $终甲();
+      }
+    }
+    default:
+      return $终甲();
+  }
 }

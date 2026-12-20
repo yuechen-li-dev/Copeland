@@ -2915,67 +2915,68 @@ public static partial class Binder
             }
         }
 
+        // A record may reach itself through an Option, an array, or an enum, as long as some finite
+        // value of it exists (record TreeNode { left: Option<TreeNode>; }). A record with no finite
+        // value (record Point { x: Point; }, or recursion through enum cases that never end) is
+        // rejected. Inhabited types are computed as a least fixed point.
         private void ValidateRecordCycles()
         {
-            var visiting = new HashSet<RecordTypeSymbol>();
-            var visited = new HashSet<RecordTypeSymbol>();
+            var local = new HashSet<TypeSymbol>(_recordTypes.Values);
+            var inhabited = new HashSet<TypeSymbol>();
+            bool changed = true;
+            while (changed)
+            {
+                changed = false;
+                foreach (var recordType in _recordTypes.Values)
+                {
+                    if (!inhabited.Contains(recordType)
+                        && recordType.Fields.All(field => IsInhabited(field.Type, local, inhabited, [])))
+                    {
+                        inhabited.Add(recordType);
+                        changed = true;
+                    }
+                }
+            }
+
             foreach (var recordType in _recordTypes.Values)
             {
-                ValidateRecordCycle(recordType, visiting, visited);
-            }
-        }
-
-        private void ValidateRecordCycle(RecordTypeSymbol recordType, HashSet<RecordTypeSymbol> visiting, HashSet<RecordTypeSymbol> visited)
-        {
-            if (visited.Contains(recordType))
-            {
-                return;
-            }
-            if (!visiting.Add(recordType))
-            {
+                if (inhabited.Contains(recordType))
+                {
+                    continue;
+                }
                 SyntaxToken anchor = recordType is ClassTypeSymbol
                     ? _tree.Root.Members.OfType<ClassDeclarationSyntax>().First(item => item.Identifier.Text == recordType.Name).Identifier
                     : _tree.Root.Members.OfType<RecordDeclarationSyntax>().First(item => item.Identifier.Text == recordType.Name).Identifier;
                 string diagnosticId = recordType is ClassTypeSymbol ? "COPE-CLASS-0013" : "COPE-REC-0004";
-                Report(diagnosticId, $"Recursive nominal storage involving '{recordType.Name}' is not supported.", anchor);
-                return;
+                Report(diagnosticId, $"Recursive nominal storage involving '{recordType.Name}' is not supported: no finite value exists. Reach the record through Option, an array, or an enum case that ends the recursion.", anchor);
             }
-
-            foreach (var dependency in recordType.Fields.SelectMany(field => EnumerateContainedRecordTypes(field.Type)))
-            {
-                ValidateRecordCycle(dependency, visiting, visited);
-            }
-            visiting.Remove(recordType);
-            visited.Add(recordType);
         }
 
-        private static IEnumerable<RecordTypeSymbol> EnumerateContainedRecordTypes(TypeSymbol type)
-            => EnumerateContainedRecordTypes(type, []);
-
-        private static IEnumerable<RecordTypeSymbol> EnumerateContainedRecordTypes(TypeSymbol type, HashSet<TypeSymbol> visited)
+        // Records declared elsewhere (imported, generated or profile-owned) were checked where they
+        // were declared, so only this unit's records take part in the fixed point.
+        private static bool IsInhabited(TypeSymbol type, HashSet<TypeSymbol> localRecords, HashSet<TypeSymbol> inhabitedRecords, HashSet<TypeSymbol> visitingEnums)
         {
-            if (!visited.Add(type)) yield break;
             switch (type)
             {
                 case RecordTypeSymbol recordType:
-                    yield return recordType;
-                    break;
-                case ArrayTypeSymbol arrayType:
-                    foreach (var nested in EnumerateContainedRecordTypes(arrayType.ElementType, visited)) yield return nested;
-                    break;
+                    return !localRecords.Contains(recordType) || inhabitedRecords.Contains(recordType);
+                case ArrayTypeSymbol:
+                    return true;
                 case SpanTypeSymbol spanType:
-                    foreach (var nested in EnumerateContainedRecordTypes(spanType.ElementType, visited)) yield return nested;
-                    break;
+                    return IsInhabited(spanType.ElementType, localRecords, inhabitedRecords, visitingEnums);
                 case ResultTypeSymbol resultType:
-                    foreach (var nested in EnumerateContainedRecordTypes(resultType.SuccessType, visited)) yield return nested;
-                    foreach (var nested in EnumerateContainedRecordTypes(resultType.ErrorType, visited)) yield return nested;
-                    break;
+                    return IsInhabited(resultType.SuccessType, localRecords, inhabitedRecords, visitingEnums)
+                        || IsInhabited(resultType.ErrorType, localRecords, inhabitedRecords, visitingEnums);
                 case EnumTypeSymbol enumType:
-                    foreach (var payloadType in enumType.Cases.SelectMany(@case => @case.PayloadFields).Select(field => field.Type))
+                    if (!visitingEnums.Add(enumType))
                     {
-                        foreach (var nested in EnumerateContainedRecordTypes(payloadType, visited)) yield return nested;
+                        return false;
                     }
-                    break;
+                    bool any = enumType.Cases.Any(@case => @case.PayloadFields.All(field => IsInhabited(field.Type, localRecords, inhabitedRecords, visitingEnums)));
+                    visitingEnums.Remove(enumType);
+                    return any;
+                default:
+                    return true;
             }
         }
 
@@ -6281,10 +6282,106 @@ public static partial class Binder
         }
 
         private BoundStatement BindBlockItem(StatementSyntax statement)
-            => statement is VariableDeclarationStatementSyntax
-                { Initializer: IndexExpressionSyntax { Index: RangeExpressionSyntax range } slice } declaration
-                ? BindLocalArrayRange(declaration, slice, range)
-                : BindStatement(statement);
+            => statement switch
+            {
+                VariableDeclarationStatementSyntax { Initializer: IndexExpressionSyntax { Index: RangeExpressionSyntax range } slice } declaration
+                    => BindLocalArrayRange(declaration, slice, range),
+                VariableDeclarationStatementSyntax { Initializer: CollectExpressionSyntax collect } declaration
+                    => BindCollectDeclaration(declaration, collect),
+                _ => BindStatement(statement),
+            };
+
+        // The list a collect body appends to, and the function whose yields it receives.
+        private readonly Stack<(VariableSymbol List, TypeSymbol Element, FunctionSymbol? Owner)> _collectTargets = new();
+
+        private BoundExpression ReportMisplacedCollect(CollectExpressionSyntax collect)
+        {
+            Report("COPE-COLLECT-0001", "collect builds an array as a statement-level initializer: 'const values: T[] = collect (...) { ... };' or 'return collect (...) { ... };'.", collect.CollectKeyword);
+            return new BoundErrorExpression();
+        }
+
+        private BoundStatement BindCollectDeclaration(VariableDeclarationStatementSyntax declaration, CollectExpressionSyntax collect)
+        {
+            if (declaration.Type is null)
+            {
+                Report("COPE-COLLECT-0002", "Declare the element type of a collect result: 'const values: T[] = collect (...) { ... };'.", declaration.Identifier);
+                return new BoundExpressionStatement(new BoundErrorExpression());
+            }
+            TypeSymbol declared = BindType(declaration.Type, declaration.Identifier, "COPE-COLLECT-0002", "collect result");
+            if (declared == PrimitiveTypeSymbol.Error)
+            {
+                return new BoundExpressionStatement(new BoundErrorExpression());
+            }
+            if (BindCollect(collect, declared) is not { } collected)
+            {
+                return new BoundExpressionStatement(new BoundErrorExpression());
+            }
+            var variable = new VariableSymbol(declaration.Identifier.Text, declared, declaration.Keyword.Kind == SyntaxKind.ConstKeyword);
+            if (!_scope.TryDeclare(variable))
+            {
+                Report("COPE-BIND-0002", $"Duplicate declaration '{variable.Name}'.", declaration.Identifier);
+                return new BoundExpressionStatement(new BoundErrorExpression());
+            }
+            return new BoundBlockStatement([.. collected.Statements, new BoundVariableDeclaration(variable, collected.Result)]);
+        }
+
+        // Lowers collect to: a fresh MutableList, one for...of loop whose yields append to it, then
+        // freeze(). The body is ordinary statements in the enclosing function: no closure, no capture.
+        private (BoundStatement[] Statements, BoundExpression Result)? BindCollect(CollectExpressionSyntax collect, TypeSymbol expected)
+        {
+            if (expected is not ArrayTypeSymbol arrayType)
+            {
+                Report("COPE-COLLECT-0002", $"collect produces an array, but '{expected.Name}' is expected here.", collect.CollectKeyword);
+                return null;
+            }
+            var listType = new MutableArrayTypeSymbol(arrayType.ElementType, isGrowable: true);
+            var list = new VariableSymbol(TemporarySourceName("collect", collect.CollectKeyword.Position), listType, isReadOnly: true);
+            var create = new FunctionSymbol("MutableList", [], listType)
+            {
+                NativeOperation = Copeland.TS.Mir.MirNativeOperation.MutableListCreate,
+            };
+            var loop = new ForOfStatementSyntax(collect.CollectKeyword, collect.OpenParenToken, collect.DeclarationKeyword,
+                collect.Identifier, collect.OfKeyword, collect.Iterable, collect.CloseParenToken, collect.Body);
+            _collectTargets.Push((list, arrayType.ElementType, _currentFunction));
+            BoundStatement boundLoop;
+            try
+            {
+                boundLoop = BindStatement(loop);
+            }
+            finally
+            {
+                _collectTargets.Pop();
+            }
+            return (
+                [new BoundVariableDeclaration(list, new BoundCallExpression(create, [])), boundLoop],
+                new BoundMutableArrayFreezeExpression(new BoundVariableExpression(list), arrayType) { ReleasesStorage = true });
+        }
+
+        private BoundStatement BindCollectYield(YieldStatementSyntax statement, VariableSymbol list, TypeSymbol element)
+        {
+            if (statement.Expression is null || statement.StarToken is not null || statement.BreakKeyword is not null)
+            {
+                Report("COPE-COLLECT-0003", "Inside collect, 'yield value;' adds one element; 'yield*' and 'yield break' are not available.", statement.YieldKeyword);
+                return new BoundExpressionStatement(new BoundErrorExpression());
+            }
+            BoundExpression value = BindExpression(statement.Expression, element);
+            if (value.Type == PrimitiveTypeSymbol.Error)
+            {
+                return new BoundExpressionStatement(new BoundErrorExpression());
+            }
+            if (!IsAssignable(element, value.Type))
+            {
+                ReportTypeMismatch("COPE-TYPE-0005", element, value.Type, InferenceAnchor(statement.Expression));
+                return new BoundExpressionStatement(new BoundErrorExpression());
+            }
+            var listType = (MutableArrayTypeSymbol)list.Type;
+            var append = new FunctionSymbol("MutableList.append",
+                [new ParameterSymbol("list", listType), new ParameterSymbol("value", element)], PrimitiveTypeSymbol.Void)
+            {
+                NativeOperation = Copeland.TS.Mir.MirNativeOperation.MutableListAppend,
+            };
+            return new BoundExpressionStatement(new BoundCallExpression(append, [new BoundVariableExpression(list), value]));
+        }
 
         private BoundStatement BindExpressionStatement(ExpressionStatementSyntax statement)
         {
@@ -6719,6 +6816,12 @@ public static partial class Binder
 
         private BoundStatement BindReturn(ReturnStatementSyntax r)
         {
+            if (r.Expression is CollectExpressionSyntax collect && _currentFunction is { IsGenerator: false, IsAsync: false } collector)
+            {
+                return BindCollect(collect, collector.ReturnType) is { } collected
+                    ? new BoundBlockStatement([.. collected.Statements, new BoundReturnStatement(collected.Result)])
+                    : new BoundExpressionStatement(new BoundErrorExpression());
+            }
             if (_currentFunction?.IsGenerator == true)
             {
                 if (r.Expression is not null)
@@ -6770,6 +6873,11 @@ public static partial class Binder
 
         private BoundStatement BindYield(YieldStatementSyntax statement)
         {
+            if (_collectTargets.Count > 0 && ReferenceEquals(_collectTargets.Peek().Owner, _currentFunction))
+            {
+                var target = _collectTargets.Peek();
+                return BindCollectYield(statement, target.List, target.Element);
+            }
             if (_currentFunction?.IsGenerator != true)
             {
                 Report("COPE-GEN-0003", "'yield' is valid only inside a generator function.", statement.YieldKeyword);
@@ -6836,6 +6944,7 @@ public static partial class Binder
                 UnwrapExpressionSyntax u => BindUnwrap(u),
                 TryExceptExpressionSyntax t => BindTryExcept(t, contextualType),
                 BatchExpressionSyntax batch => BindBatch(batch),
+                CollectExpressionSyntax collect => ReportMisplacedCollect(collect),
                 AwaitExpressionSyntax a => BindAwait(a),
                 UnaryExpressionSyntax u => BindUnary(u),
                 BinaryExpressionSyntax b => BindBinary(b),
@@ -8450,7 +8559,8 @@ public static partial class Binder
             }
             if (op is SyntaxKind.EqualsEqualsToken or SyntaxKind.BangEqualsToken)
             {
-                if (l.Type == r.Type && IsPrimitiveEqualityType(l.Type))
+                // 'number' is a transparent alias of 'float', so equivalence, not symbol identity, decides.
+                if (TypeFacts.AreEquivalent(l.Type, r.Type) && IsPrimitiveEqualityType(l.Type))
                 {
                     return new BoundBinaryExpression(l, op, r, PrimitiveTypeSymbol.Boolean);
                 }
@@ -8609,6 +8719,10 @@ public static partial class Binder
 
         private BoundExpression BindCall(CallExpressionSyntax c, TypeSymbol? contextualType)
         {
+            if (IsIntentBuiltinCall(c, out string intentName))
+            {
+                return BindIntentBuiltin(c, intentName);
+            }
             if (c.Target is MemberAccessExpressionSyntax { NameToken.Text: "summarize" } summary)
             {
                 BoundExpression? result = BindTableSummary(summary, c.Arguments, [], contextualType);
@@ -8812,6 +8926,10 @@ public static partial class Binder
                 if (tableReceiver.Type == PrimitiveTypeSymbol.Error)
                 {
                     return new BoundErrorExpression();
+                }
+                if (BindCollectionMethod(c, tableMember, tableReceiver) is { } collectionCall)
+                {
+                    return collectionCall;
                 }
                 if (tableReceiver.Type is MutableArrayTypeSymbol mutableArray && tableMember.NameToken.Text == "freeze")
                 {
@@ -9364,8 +9482,207 @@ public static partial class Binder
                 return;
             }
             _missingNativeMapReported = true;
-            ReportRepair("COPE-COLLECTION-0001", "Native MutableMap<K, V> is not yet supported. For CLR-only storage use 'using System.Collections.Generic;' and 'new Dictionary<K, V>()'; use ContainsKey before indexed reads. Cross-backend Option-valued lookup and insertion-order iteration remain unsupported.", anchor,
-                "using System.Collections.Generic; new Dictionary<K, V>()", "unsupported-capability");
+            ReportRepair("COPE-COLLECTION-0001", "Construct a map with MutableMap<K, V>() and freeze() it into a read-only Map<K, V>; 'new' is not a Copeland construction form.", anchor,
+                "MutableMap<K, V>()", "construction-form");
+        }
+
+        private TypeSymbol BindCollectionType(GenericTypeSyntax syntax)
+        {
+            string name = syntax.Identifier.Text;
+            bool isMap = name is "Map" or "MutableMap";
+            int expected = isMap ? 2 : 1;
+            if (syntax.TypeArguments.Count != expected)
+            {
+                Report("COPE-COLLECTION-0002", isMap ? $"{name} expects a key type and a value type." : $"{name} expects one element type.", syntax.Identifier);
+                return PrimitiveTypeSymbol.Error;
+            }
+            TypeSymbol key = BindType(syntax.TypeArguments[0], syntax.Identifier, "COPE-COLLECTION-0002", "collection key");
+            if (key == PrimitiveTypeSymbol.Error || !IsCollectionKey(key, syntax.Identifier))
+            {
+                return PrimitiveTypeSymbol.Error;
+            }
+            bool isMutable = name.StartsWith("Mutable", StringComparison.Ordinal);
+            if (!isMap)
+            {
+                return new SetTypeSymbol(key, isMutable);
+            }
+            TypeSymbol value = BindType(syntax.TypeArguments[1], syntax.Identifier, "COPE-COLLECTION-0002", "map value");
+            if (value == PrimitiveTypeSymbol.Error)
+            {
+                return PrimitiveTypeSymbol.Error;
+            }
+            ValidateRuntimeValueType(value, syntax.Identifier, "Map value");
+            return new MapTypeSymbol(key, value, isMutable);
+        }
+
+        // Keys and set elements compare by value on every backend: int, string or boolean.
+        private bool IsCollectionKey(TypeSymbol type, SyntaxToken anchor)
+        {
+            if (TypeFacts.IsInt(type) || type == PrimitiveTypeSymbol.String || type == PrimitiveTypeSymbol.Boolean)
+            {
+                return true;
+            }
+            Report("COPE-COLLECTION-0003", $"'{type.Name}' cannot be a map key or set element; use int, string or boolean, which compare by value on every backend.", anchor);
+            return false;
+        }
+
+        private BoundExpression? BindCollectionConstruction(GenericCallExpressionSyntax call)
+        {
+            if (call.Target is not NameExpressionSyntax { IdentifierToken.Text: "MutableMap" or "MutableSet" } name)
+            {
+                return null;
+            }
+            bool isMap = name.IdentifierToken.Text == "MutableMap";
+            if (call.TypeArguments.Count != (isMap ? 2 : 1) || call.Arguments.Count != 0)
+            {
+                Report("COPE-COLLECTION-0002", isMap ? "MutableMap<K, V>() expects a key type, a value type and no arguments." : "MutableSet<T>() expects one element type and no arguments.", name.IdentifierToken);
+                return new BoundErrorExpression();
+            }
+            TypeSymbol key = BindType(call.TypeArguments[0], call.LessToken, "COPE-COLLECTION-0002", "collection key");
+            if (key == PrimitiveTypeSymbol.Error || !IsCollectionKey(key, name.IdentifierToken))
+            {
+                return new BoundErrorExpression();
+            }
+            TypeSymbol created;
+            if (isMap)
+            {
+                TypeSymbol value = BindType(call.TypeArguments[1], call.LessToken, "COPE-COLLECTION-0002", "map value");
+                if (value == PrimitiveTypeSymbol.Error)
+                {
+                    return new BoundErrorExpression();
+                }
+                ValidateRuntimeValueType(value, name.IdentifierToken, "Map value");
+                created = new MapTypeSymbol(key, value, isMutable: true);
+            }
+            else
+            {
+                created = new SetTypeSymbol(key, isMutable: true);
+            }
+            var create = new FunctionSymbol(name.IdentifierToken.Text, [], created)
+            {
+                NativeOperation = isMap ? Copeland.TS.Mir.MirNativeOperation.MapCreate : Copeland.TS.Mir.MirNativeOperation.SetCreate,
+            };
+            return new BoundCallExpression(create, []);
+        }
+
+        private BoundExpression CollectionCall(string name, Copeland.TS.Mir.MirNativeOperation operation, TypeSymbol result, params (BoundExpression Value, TypeSymbol Type)[] arguments)
+        {
+            var parameters = arguments.Select((argument, index) => new ParameterSymbol("argument" + index, argument.Type)).ToArray();
+            var function = new FunctionSymbol(name, parameters, result) { NativeOperation = operation };
+            return new BoundCallExpression(function, arguments.Select(argument => argument.Value).ToArray());
+        }
+
+        private BoundExpression? BindCollectionMethod(CallExpressionSyntax call, MemberAccessExpressionSyntax member, BoundExpression receiver)
+        {
+            string method = member.NameToken.Text;
+            if (receiver.Type is MapTypeSymbol map)
+            {
+                (string Name, int Arity, bool Mutating)? shape = method switch
+                {
+                    "set" => ("set", 2, true),
+                    "get" => ("get", 1, false),
+                    "has" => ("has", 1, false),
+                    "keys" => ("keys", 0, false),
+                    "values" => ("values", 0, false),
+                    "freeze" => ("freeze", 0, true),
+                    _ => null,
+                };
+                if (shape is null)
+                {
+                    Report("COPE-COLLECTION-0004", $"{map.Name} supports set, get, has, keys, values, freeze and size; '{method}' is not available.", member.NameToken);
+                    return new BoundErrorExpression();
+                }
+                if (!CheckCollectionCall(call, member, shape.Value.Arity, shape.Value.Mutating, map.IsMutable, map.Name))
+                {
+                    return new BoundErrorExpression();
+                }
+                BoundExpression? key = shape.Value.Arity > 0 ? BindCollectionArgument(call.Arguments[0], map.KeyType) : null;
+                if (shape.Value.Arity > 0 && key is null)
+                {
+                    return new BoundErrorExpression();
+                }
+                switch (method)
+                {
+                    case "set":
+                        BoundExpression? value = BindCollectionArgument(call.Arguments[1], map.ValueType);
+                        return value is null
+                            ? new BoundErrorExpression()
+                            : CollectionCall("MutableMap.set", Copeland.TS.Mir.MirNativeOperation.MapSet, PrimitiveTypeSymbol.Void, (receiver, map), (key!, map.KeyType), (value, map.ValueType));
+                    case "get":
+                        return CollectionCall("Map.get", Copeland.TS.Mir.MirNativeOperation.MapGet, GetOrCreateOptionType(map.ValueType), (receiver, map), (key!, map.KeyType));
+                    case "has":
+                        return CollectionCall("Map.has", Copeland.TS.Mir.MirNativeOperation.MapHas, PrimitiveTypeSymbol.Boolean, (receiver, map), (key!, map.KeyType));
+                    case "keys":
+                        return CollectionCall("Map.keys", Copeland.TS.Mir.MirNativeOperation.MapKeys, new ArrayTypeSymbol(map.KeyType), (receiver, map));
+                    case "values":
+                        return CollectionCall("Map.values", Copeland.TS.Mir.MirNativeOperation.MapValues, new ArrayTypeSymbol(map.ValueType), (receiver, map));
+                    default:
+                        return CollectionCall("MutableMap.freeze", Copeland.TS.Mir.MirNativeOperation.MapFreeze, new MapTypeSymbol(map.KeyType, map.ValueType, isMutable: false), (receiver, map));
+                }
+            }
+            if (receiver.Type is SetTypeSymbol set)
+            {
+                (string Name, int Arity, bool Mutating)? shape = method switch
+                {
+                    "add" => ("add", 1, true),
+                    "has" => ("has", 1, false),
+                    "values" => ("values", 0, false),
+                    "freeze" => ("freeze", 0, true),
+                    _ => null,
+                };
+                if (shape is null)
+                {
+                    Report("COPE-COLLECTION-0004", $"{set.Name} supports add, has, values, freeze and size; '{method}' is not available.", member.NameToken);
+                    return new BoundErrorExpression();
+                }
+                if (!CheckCollectionCall(call, member, shape.Value.Arity, shape.Value.Mutating, set.IsMutable, set.Name))
+                {
+                    return new BoundErrorExpression();
+                }
+                BoundExpression? element = shape.Value.Arity > 0 ? BindCollectionArgument(call.Arguments[0], set.ElementType) : null;
+                if (shape.Value.Arity > 0 && element is null)
+                {
+                    return new BoundErrorExpression();
+                }
+                return method switch
+                {
+                    "add" => CollectionCall("MutableSet.add", Copeland.TS.Mir.MirNativeOperation.SetAdd, PrimitiveTypeSymbol.Void, (receiver, set), (element!, set.ElementType)),
+                    "has" => CollectionCall("Set.has", Copeland.TS.Mir.MirNativeOperation.SetHas, PrimitiveTypeSymbol.Boolean, (receiver, set), (element!, set.ElementType)),
+                    "values" => CollectionCall("Set.values", Copeland.TS.Mir.MirNativeOperation.SetValues, new ArrayTypeSymbol(set.ElementType), (receiver, set)),
+                    _ => CollectionCall("MutableSet.freeze", Copeland.TS.Mir.MirNativeOperation.SetFreeze, new SetTypeSymbol(set.ElementType, isMutable: false), (receiver, set)),
+                };
+            }
+            return null;
+        }
+
+        private bool CheckCollectionCall(CallExpressionSyntax call, MemberAccessExpressionSyntax member, int arity, bool mutating, bool isMutable, string typeName)
+        {
+            if (mutating && !isMutable)
+            {
+                Report("COPE-COLLECTION-0005", $"{typeName} is read-only; '{member.NameToken.Text}' needs the Mutable form it was frozen from.", member.NameToken);
+                return false;
+            }
+            if (call.Arguments.Count != arity)
+            {
+                Report("COPE-COLLECTION-0004", $"{typeName}.{member.NameToken.Text} expects {arity} argument{(arity == 1 ? "" : "s")}.", call.OpenParenToken);
+                return false;
+            }
+            return true;
+        }
+
+        private BoundExpression? BindCollectionArgument(ExpressionSyntax syntax, TypeSymbol expected)
+        {
+            BoundExpression value = BindExpression(syntax, expected);
+            if (value.Type == PrimitiveTypeSymbol.Error)
+            {
+                return null;
+            }
+            if (!IsAssignable(expected, value.Type))
+            {
+                ReportTypeMismatch("COPE-TYPE-0005", expected, value.Type, InferenceAnchor(syntax));
+                return null;
+            }
+            return value;
         }
 
         private BoundExpression BindNew(NewExpressionSyntax expression)
@@ -10907,6 +11224,10 @@ public static partial class Binder
                     closed.GetConstructors().Where(_clrResolver.IsMemberVisible), null, closed.FullName ?? closed.Name);
             }
 
+            if (BindCollectionConstruction(call) is { } collection)
+            {
+                return collection;
+            }
             if (call.Target is NameExpressionSyntax { IdentifierToken.Text: "MutableList" } listName)
             {
                 if (call.TypeArguments.Count != 1 || call.Arguments.Count != 0)
@@ -11382,6 +11703,8 @@ public static partial class Binder
                 RecordTypeSymbol record => record.GenericArguments.Any(IsOpenOrIllegalTypeArgument),
                 ArrayTypeSymbol array => IsOpenOrIllegalTypeArgument(array.ElementType),
                 MutableArrayTypeSymbol array => IsOpenOrIllegalTypeArgument(array.ElementType),
+                MapTypeSymbol map => IsOpenOrIllegalTypeArgument(map.KeyType) || IsOpenOrIllegalTypeArgument(map.ValueType),
+                SetTypeSymbol set => IsOpenOrIllegalTypeArgument(set.ElementType),
                 SpanTypeSymbol span => IsOpenOrIllegalTypeArgument(span.ElementType),
                 ResultTypeSymbol result => IsOpenOrIllegalTypeArgument(result.SuccessType) || IsOpenOrIllegalTypeArgument(result.ErrorType),
                 _ => false
@@ -11537,6 +11860,8 @@ public static partial class Binder
                 ColumnTypeSymbol column => "column(" + ClosedTypeIdentity(column.ElementType, depthRemaining - 1) + ")",
                 ArrayTypeSymbol array => "array(" + ClosedTypeIdentity(array.ElementType, depthRemaining - 1) + ")",
                 MutableArrayTypeSymbol array => (array.IsGrowable ? "mutable-list(" : "mutable-array(") + ClosedTypeIdentity(array.ElementType, depthRemaining - 1) + ")",
+                MapTypeSymbol map => (map.IsMutable ? "mutable-map(" : "map(") + ClosedTypeIdentity(map.KeyType, depthRemaining - 1) + "," + ClosedTypeIdentity(map.ValueType, depthRemaining - 1) + ")",
+                SetTypeSymbol set => (set.IsMutable ? "mutable-set(" : "set(") + ClosedTypeIdentity(set.ElementType, depthRemaining - 1) + ")",
                 SpanTypeSymbol span => "span(" + ClosedTypeIdentity(span.ElementType, depthRemaining - 1) + ")",
                 ResultTypeSymbol result => "result(" + ClosedTypeIdentity(result.SuccessType, depthRemaining - 1) + "," + ClosedTypeIdentity(result.ErrorType, depthRemaining - 1) + ")",
                 CallableTypeSymbol callable => "callable(" + string.Join(",", callable.Parameters.Select(parameter => ClosedTypeIdentity(parameter.Type, depthRemaining - 1))) + ")->" + ClosedTypeIdentity(callable.ReturnType, depthRemaining - 1),
@@ -11798,6 +12123,8 @@ public static partial class Binder
                 RecordTypeSymbol { GenericDefinition: not null } record => CloseHostRecord(record.GenericDefinition, record.GenericArguments.Select(argument => SubstituteType(argument, substitutions)).ToArray()),
                 ArrayTypeSymbol array => new ArrayTypeSymbol(SubstituteType(array.ElementType, substitutions)),
                 MutableArrayTypeSymbol array => new MutableArrayTypeSymbol(SubstituteType(array.ElementType, substitutions), array.IsGrowable),
+                MapTypeSymbol map => new MapTypeSymbol(SubstituteType(map.KeyType, substitutions), SubstituteType(map.ValueType, substitutions), map.IsMutable),
+                SetTypeSymbol set => new SetTypeSymbol(SubstituteType(set.ElementType, substitutions), set.IsMutable),
                 SpanTypeSymbol span => new SpanTypeSymbol(SubstituteType(span.ElementType, substitutions)),
                 IterableTypeSymbol iterable => new IterableTypeSymbol(SubstituteType(iterable.ElementType, substitutions)),
                 ResultTypeSymbol result => new ResultTypeSymbol(SubstituteType(result.SuccessType, substitutions), SubstituteType(result.ErrorType, substitutions)),
@@ -13090,6 +13417,13 @@ public static partial class Binder
                     case MutableArrayTypeSymbol array:
                         pending.Push(array.ElementType);
                         break;
+                    case MapTypeSymbol map:
+                        pending.Push(map.KeyType);
+                        pending.Push(map.ValueType);
+                        break;
+                    case SetTypeSymbol set:
+                        pending.Push(set.ElementType);
+                        break;
                     case SpanTypeSymbol span:
                         pending.Push(span.ElementType);
                         break;
@@ -13453,6 +13787,17 @@ public static partial class Binder
 
                 Report("COPE-SPAN-0002", $"Span values support only the 'length' property; '{m.NameToken.Text}' is not available.", m.NameToken);
                 return new BoundErrorExpression();
+            }
+            if (receiver.Type is MapTypeSymbol or SetTypeSymbol)
+            {
+                if (m.NameToken.Text != "size")
+                {
+                    Report("COPE-COLLECTION-0004", $"{receiver.Type.Name} has one property, 'size'; '{m.NameToken.Text}' is not available.", m.NameToken);
+                    return new BoundErrorExpression();
+                }
+                return receiver.Type is MapTypeSymbol sized
+                    ? CollectionCall("Map.size", Copeland.TS.Mir.MirNativeOperation.MapSize, PrimitiveTypeSymbol.Int, (receiver, sized))
+                    : CollectionCall("Set.size", Copeland.TS.Mir.MirNativeOperation.SetSize, PrimitiveTypeSymbol.Int, (receiver, receiver.Type));
             }
             if (receiver.Type is MutableArrayTypeSymbol mutableArray)
             {
@@ -14008,10 +14353,9 @@ public static partial class Binder
         {
             TypeSymbol? authored = BindAuthoredGenericType(syntax);
             if (authored is not null) return authored;
-            if (syntax.Identifier.Text is "Map" or "MutableMap")
+            if (syntax.Identifier.Text is "Map" or "MutableMap" or "Set" or "MutableSet")
             {
-                ReportMissingNativeMap(syntax.Identifier);
-                return PrimitiveTypeSymbol.Error;
+                return BindCollectionType(syntax);
             }
 
             if (!IsImportedGenericClrName(syntax.Identifier.Text)) return BindStructuralProjection(syntax, anchor, missingId, missingPrefix);
@@ -14514,6 +14858,9 @@ public static partial class Binder
                 "FromCode" => Copeland.TS.Mir.MirNativeOperation.StringFromCode,
                 "Slice" => Copeland.TS.Mir.MirNativeOperation.StringSlice,
                 "Join" => Copeland.TS.Mir.MirNativeOperation.StringJoin,
+                "AsciiLower" => Copeland.TS.Mir.MirNativeOperation.StringAsciiLower,
+                "AsciiUpper" => Copeland.TS.Mir.MirNativeOperation.StringAsciiUpper,
+                "Matches" => Copeland.TS.Mir.MirNativeOperation.StringMatches,
                 _ => null,
             };
             if (operation is null)
@@ -14555,6 +14902,10 @@ public static partial class Binder
                     failed = true;
                 }
             }
+            if (!failed && operation == Copeland.TS.Mir.MirNativeOperation.StringMatches && !ValidatePortablePattern(call.Arguments[1]))
+            {
+                failed = true;
+            }
             var function = new FunctionSymbol("String." + member.NameToken.Text, parameters, Project(signature.Result))
             {
                 NativeOperation = operation,
@@ -14594,6 +14945,9 @@ public static partial class Binder
                 "indexOf" or "IndexOf" => "IndexOf",
                 "charCodeAt" or "codeAt" or "CodeAt" => "CodeAt",
                 "slice" or "Slice" => "Slice",
+                "toLowerCase" => "AsciiLower",
+                "toUpperCase" => "AsciiUpper",
+                "match" => "Matches",
                 _ => null,
             };
             if (receiverType == PrimitiveTypeSymbol.String && nativeMethod is not null)

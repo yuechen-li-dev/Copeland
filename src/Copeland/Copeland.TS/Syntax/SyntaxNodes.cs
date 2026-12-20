@@ -2036,6 +2036,36 @@ public sealed record CoalesceExpressionSyntax(
     }
 }
 
+/// <summary>
+/// collect (const item of source) { ... yield value; ... } builds a fresh array from the values
+/// the body yields, in order. It is a statement-level initializer: a declaration, a return or an
+/// assignment, so it lowers to one loop with no closure and no intermediate array.
+/// </summary>
+public sealed record CollectExpressionSyntax(
+    SyntaxToken CollectKeyword,
+    SyntaxToken OpenParenToken,
+    SyntaxToken DeclarationKeyword,
+    SyntaxToken Identifier,
+    SyntaxToken OfKeyword,
+    ExpressionSyntax Iterable,
+    SyntaxToken CloseParenToken,
+    BlockStatementSyntax Body) : ExpressionSyntax
+{
+    public override SyntaxKind Kind => SyntaxKind.CollectExpression;
+
+    public override IEnumerable<object> GetChildren()
+    {
+        yield return CollectKeyword;
+        yield return OpenParenToken;
+        yield return DeclarationKeyword;
+        yield return Identifier;
+        yield return OfKeyword;
+        yield return Iterable;
+        yield return CloseParenToken;
+        yield return Body;
+    }
+}
+
 public sealed record BatchExpressionSyntax(
     SyntaxToken BatchKeyword,
     ExpressionSyntax Input,

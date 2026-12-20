@@ -418,65 +418,59 @@ function observation() {
   const $临庚 = $临己[$表列槽戊][$列取甲]($临戊[$表行序甲]);
   $果验戊($临庚);
   if ($临庚.$tag !== "ok") { $终甲(); }
-  const $临辛 = $临庚.$payload[0];
-  $枚验乙($临辛);
-  let $临壬;
-  switch ($临辛.$tag) {
-    case "Missing":
-    {
-      $临壬 = "missing";
-      break;
+  const $配临甲 = $临庚.$payload[0];
+  $枚验乙($配临甲);
+  switch ($配临甲.$tag) {
+    case "Missing": {
+      return "missing";
     }
-    case "Named":
-    {
-      const label = $临辛.$payload[0];
-      $临壬 = label;
-      break;
+    case "Named": {
+      const label = $配临甲.$payload[0];
+      return label;
     }
     default:
-      $终甲();
+      return $终甲();
   }
-  return $临壬;
 }
 function negativeZero() {
-  const $临癸 = $表值甲;
-  $表验甲($临癸);
-  const $临甲甲 = $临癸[$表列槽乙];
-  const $临甲乙 = 0;
-  $列验甲($临甲甲);
-  const $临甲丙 = $临甲甲[$列取甲]($临甲乙);
-  $果验乙($临甲丙);
-  const $临甲丁 = $临甲丙;
-  $果验乙($临甲丁);
-  if ($临甲丁.$tag === "err") {
-    $终解甲($临甲丁.$payload[0]);
+  const $临辛 = $表值甲;
+  $表验甲($临辛);
+  const $临壬 = $临辛[$表列槽乙];
+  const $临癸 = 0;
+  $列验甲($临壬);
+  const $临甲甲 = $临壬[$列取甲]($临癸);
+  $果验乙($临甲甲);
+  const $临甲乙 = $临甲甲;
+  $果验乙($临甲乙);
+  if ($临甲乙.$tag === "err") {
+    $终解甲($临甲乙.$payload[0]);
   }
-  return $临甲丁.$payload[0];
+  return $临甲乙.$payload[0];
 }
 function nested() {
-  const $临甲戊 = $表值甲;
-  $表验甲($临甲戊);
-  const $临甲己 = $临甲戊[$表列槽己];
-  const $临甲庚 = 1;
-  $列验甲($临甲己);
-  const $临甲辛 = $临甲己[$列取甲]($临甲庚);
-  $果验己($临甲辛);
-  const $临甲壬 = $临甲辛;
-  $果验己($临甲壬);
-  if ($临甲壬.$tag === "err") {
-    $终解甲($临甲壬.$payload[0]);
+  const $临甲丙 = $表值甲;
+  $表验甲($临甲丙);
+  const $临甲丁 = $临甲丙[$表列槽己];
+  const $临甲戊 = 1;
+  $列验甲($临甲丁);
+  const $临甲己 = $临甲丁[$列取甲]($临甲戊);
+  $果验己($临甲己);
+  const $临甲庚 = $临甲己;
+  $果验己($临甲庚);
+  if ($临甲庚.$tag === "err") {
+    $终解甲($临甲庚.$payload[0]);
   }
-  return $临甲壬.$payload[0];
+  return $临甲庚.$payload[0];
 }
 function emptyBounds() {
-  const $临乙癸 = $表值乙;
-  $表验乙($临乙癸);
-  const $临乙甲 = $临乙癸[$表列槽庚];
-  const $临乙乙 = 0;
-  $列验甲($临乙甲);
-  const $临乙丙 = $临乙甲[$列取甲]($临乙乙);
-  $果验乙($临乙丙);
-  const $临乙丁 = $临乙丙;
+  const $临甲辛 = $表值乙;
+  $表验乙($临甲辛);
+  const $临甲壬 = $临甲辛[$表列槽庚];
+  const $临乙癸 = 0;
+  $列验甲($临甲壬);
+  const $临乙甲 = $临甲壬[$列取甲]($临乙癸);
+  $果验乙($临乙甲);
+  const $临乙丁 = $临乙甲;
   $果验乙($临乙丁);
   let $临乙戊;
   switch ($临乙丁.$tag) {
@@ -487,7 +481,27 @@ function emptyBounds() {
     }
     case "err": {
       const error = $临乙丁.$payload[0];
-      $临乙戊 = (() => { const $配临甲 = error; $枚验甲($配临甲); switch ($配临甲.$tag) { case "InvalidIndex": { const index = $配临甲.$payload[0]; return 1000; } case "OutOfBounds": { const index = $配临甲.$payload[0]; const rowCount = $配临甲.$payload[1]; return 2000; } default: return $终甲(); } })();
+      const $临乙乙 = error;
+      $枚验甲($临乙乙);
+      let $临乙丙;
+      switch ($临乙乙.$tag) {
+        case "InvalidIndex":
+        {
+          const index = $临乙乙.$payload[0];
+          $临乙丙 = 1000;
+          break;
+        }
+        case "OutOfBounds":
+        {
+          const index = $临乙乙.$payload[0];
+          const rowCount = $临乙乙.$payload[1];
+          $临乙丙 = 2000;
+          break;
+        }
+        default:
+          $终甲();
+      }
+      $临乙戊 = $临乙丙;
       break;
     }
     default:

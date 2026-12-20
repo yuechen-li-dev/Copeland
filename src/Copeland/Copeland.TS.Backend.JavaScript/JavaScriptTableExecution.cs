@@ -344,16 +344,14 @@ public static partial class JavaScriptBackend
     {
         if (catalog.TryGetEnum(type.Name, out EnumInfo enumInfo))
         {
-            lines.Add(new EmittedLine($"{atoms}.push({value}.$tag);", indent));
-            lines.Add(new EmittedLine($"switch ({value}.$tag) {{", indent));
+            lines.Add(new EmittedLine($"{atoms}.push({EnumTagName(enumInfo, value, names)});", indent));
+            lines.Add(new EmittedLine($"switch ({EnumDiscriminant(enumInfo, value, names)}) {{", indent));
             foreach (MirEnumCase enumCase in enumInfo.Definition.Cases)
             {
-                lines.Add(new EmittedLine($"case {JavaScriptLiteralWriter.WriteString(enumCase.Name)}:", indent + 1));
+                lines.Add(new EmittedLine($"case {EnumCaseLabel(enumInfo, enumCase.Name, names)}:", indent + 1));
                 for (int index = 0; index < enumCase.PayloadFields.Count; index++)
                 {
-                    string payload = IsProduction(names)
-                        ? $"{value}.{ProductionEnumPayloadName(index)}"
-                        : $"{value}.$payload[{index}]";
+                    string payload = EnumPayloadAccess(enumInfo, value, index, names);
                     EmitSummaryKeyAtoms(enumCase.PayloadFields[index].Type, payload, atoms, lines, indent + 2, catalog, names);
                 }
                 lines.Add(new EmittedLine("break;", indent + 2));

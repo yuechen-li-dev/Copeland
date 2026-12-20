@@ -36,6 +36,239 @@ public sealed class ResultBackendParityTests
     }
 
     [Fact]
+    public async Task Maps_and_sets_have_insertion_order_and_option_lookup_parity()
+    {
+        const string source = """
+            function tally(words: string[]): Map<string, int> {
+              const counts: MutableMap<string, int> = MutableMap<string, int>();
+              for (const word of words) {
+                counts.set(word, (counts.get(word) ?? 0) + 1);
+              }
+              return counts.freeze();
+            }
+
+            function distinct(values: int[]): Set<int> {
+              const seen: MutableSet<int> = MutableSet<int>();
+              for (const value of values) { seen.add(value); }
+              return seen.freeze();
+            }
+
+            function nested(): int {
+              const lookup: MutableMap<int, Option<int>> = MutableMap<int, Option<int>>();
+              lookup.set(1, None);
+              lookup.set(2, Some(5));
+              const a: int = match lookup.get(1) { None => -1, Some(inner) => match inner { None => 10, Some(v) => v, }, };
+              const b: int = match lookup.get(2) { None => -1, Some(inner) => match inner { None => 10, Some(v) => v, }, };
+              const c: int = match lookup.get(3) { None => -1, Some(inner) => match inner { None => 10, Some(v) => v, }, };
+              return a * 100 + b * 10 + c;
+            }
+
+            function run(size: int, seed: int): int {
+              const counts: Map<string, int> = tally(["b", "a", "b", "c", "b", "a"]);
+              let order: string = "";
+              for (const key of counts.keys()) { order = order + key; }
+              const unique: Set<int> = distinct([3, 1, 3, 2, 1]);
+              let sum: int = 0;
+              for (const value of unique.values()) { sum = sum * 10 + value; }
+              const hasB: boolean = counts.has("b");
+              let flag: int = 0;
+              if (hasB && !unique.has(7)) { flag = 1; }
+              return order.length * 1000000 + (counts.get("b") ?? 0) * 100000 + counts.size * 10000 + unique.size * 1000 + sum + flag + nested() * 0 + seed + size * 0;
+            }
+
+            function nestedRun(size: int, seed: int): int { return nested() + size + seed; }
+
+            function main(): string { return `${run(0, 0)} ${nestedRun(0, 0)}`; }
+            """;
+
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir(source);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        CSharpCompilation csharp = CSharpBackend.Emit(compilation.MirCompilation!.Program!);
+        Assert.Empty(csharp.Diagnostics);
+        RoslynCompileResult generated = RoslynCompileHelper.CompileGeneratedSource(csharp.SourceText);
+        Assert.True(generated.Success, string.Join(Environment.NewLine, generated.Diagnostics));
+        // Keys in insertion order "bac"; b counted 3 times; sizes 3 and 3; set values 3, 1, 2; nested lookups 10, 5, -1.
+        const string expected = "3333313 1049";
+        Assert.Equal(expected, Assert.IsType<string>(GeneratedModuleInvoker.Invoke(generated.Assembly!, "main")));
+        foreach (JavaScriptEmissionProfile profile in new[] { JavaScriptEmissionProfile.Diagnostic, JavaScriptEmissionProfile.Production })
+        {
+            JavaScriptCompilation javaScript = JavaScriptBackend.Emit(compilation.MirCompilation.Program!, new JavaScriptEmissionOptions { Profile = profile });
+            Assert.True(javaScript.Success, string.Join(Environment.NewLine, javaScript.Diagnostics));
+            ProcessResult node = await RunNodeAsync(javaScript.SourceText + "console.log(main());\n");
+            Assert.Equal(expected + "\n", node.StdOut);
+        }
+    }
+
+    [Fact]
+    public async Task Collect_blocks_append_yields_in_order_on_both_backends()
+    {
+        const string source = """
+            function evensSquared(values: int[]): int[] {
+              return collect (const value of values) {
+                if (value % 2 == 0) {
+                  yield value * value;
+                }
+              };
+            }
+
+            function run(size: int, seed: int): int {
+              const source: MutableArray<int> = MutableArray<int>(size);
+              for (let index: int = 0; index < size; index = index + 1) { source[index] = (index * 7 + seed) % 1000; }
+              const values: int[] = source.freeze();
+              let seen: int = 0;
+              const kept: int[] = collect (const value of values) {
+                const scaled: int = value * 3 + seed;
+                seen = seen + 1;
+                if (scaled % 3 != 0) {
+                  yield scaled;
+                }
+              };
+              const pairs: int[] = collect (const value of kept) {
+                if (value % 5 == 0) {
+                  yield value;
+                  yield value >> 1;
+                }
+              };
+              let sum: int = 0;
+              for (const value of kept) { sum = (sum + value) % 1000003; }
+              return (sum + pairs.length * 7 + evensSquared([1, 2, 3, 4]).length + seen) % 1000003;
+            }
+
+            function main(): string { return `${run(10, 7)} ${run(200000, 7)}`; }
+            """;
+
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir(source);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        CSharpCompilation csharp = CSharpBackend.Emit(compilation.MirCompilation!.Program!);
+        Assert.Empty(csharp.Diagnostics);
+        RoslynCompileResult generated = RoslynCompileHelper.CompileGeneratedSource(csharp.SourceText);
+        Assert.True(generated.Success, string.Join(Environment.NewLine, generated.Diagnostics));
+        // Reference values from the same computation written as plain JavaScript loops.
+        const string expected = "1265 859099";
+        Assert.Equal(expected, Assert.IsType<string>(GeneratedModuleInvoker.Invoke(generated.Assembly!, "main")));
+        foreach (JavaScriptEmissionProfile profile in new[] { JavaScriptEmissionProfile.Diagnostic, JavaScriptEmissionProfile.Production })
+        {
+            JavaScriptCompilation javaScript = JavaScriptBackend.Emit(compilation.MirCompilation.Program!, new JavaScriptEmissionOptions { Profile = profile });
+            Assert.True(javaScript.Success, string.Join(Environment.NewLine, javaScript.Diagnostics));
+            if (profile == JavaScriptEmissionProfile.Production)
+            {
+                // One loop per collect: no closure and no copy of the compiler-owned list.
+                string text = javaScript.SourceText!;
+                string body = text[text.IndexOf("function run(", StringComparison.Ordinal)..];
+                Assert.DoesNotContain("(() =>", body, StringComparison.Ordinal);
+                Assert.Contains(".push(", body, StringComparison.Ordinal);
+            }
+            ProcessResult node = await RunNodeAsync(javaScript.SourceText + "console.log(main());\n");
+            Assert.Equal(expected + "\n", node.StdOut);
+        }
+    }
+
+    [Fact]
+    public async Task Intent_builtins_compute_the_same_results_on_both_backends()
+    {
+        const string source = """
+            record Item { id: int; label: string; score: int; weight: float; }
+
+            function items(seed: int): Item[] {
+              return [
+                { id: 1, label: "b", score: 5 + seed, weight: 1.5 },
+                { id: 2, label: "a", score: 9, weight: 0.5 },
+                { id: 3, label: "c", score: 5 + seed, weight: 2.0 },
+                { id: 4, label: "a", score: 1, weight: 1.0 },
+              ];
+            }
+
+            function run(size: int, seed: int): string {
+              const all: Item[] = items(seed);
+              const threshold: int = 4 + size;
+              const above: int = Count(all, item => item.score > threshold);
+              const total: int = Sum(all, item => item.score);
+              const mass: float = Sum(all, item => item.weight);
+              const anyNine: boolean = Any(all, item => item.score == 9);
+              const allPositive: boolean = All(all, item => item.score > 0);
+              const firstA: int = match Find(all, item => item.label == "a") { None => -1, Some(found) => found.id, };
+              const lowest: int = match MinBy(all, item => item.score) { None => -1, Some(found) => found.id, };
+              const highest: int = match MaxBy(all, item => item.score) { None => -1, Some(found) => found.id, };
+              let byLabel: string = "";
+              for (const item of SortedBy(all, item => item.label)) { byLabel = `${byLabel}${item.id}`; }
+              let byScore: string = "";
+              for (const item of SortedByDescending(all, item => item.score)) { byScore = `${byScore}${item.id}`; }
+              let top: string = "";
+              for (const item of Top(all, 2, item => item.score)) { top = `${top}${item.id}`; }
+              const labels: Map<string, int> = Tally(all, item => item.label);
+              const groups: Map<string, Item[]> = GroupBy(all, item => item.label);
+              const index: Map<int, Item> = IndexBy(all, item => item.id);
+              let tally: string = "";
+              for (const key of labels.keys()) { tally = `${tally}${key}${labels.get(key) ?? 0}`; }
+              let grouped: string = "";
+              for (const key of groups.keys()) {
+                const members: Item[] = groups.get(key) ?? [];
+                grouped = `${grouped}${key}${members.length}`;
+              }
+              const third: string = match index.get(3) { None => "?", Some(found) => found.label, };
+              return `${above} ${total} ${mass} ${anyNine} ${allPositive} ${firstA} ${lowest} ${highest} ${byLabel} ${byScore} ${top} ${tally} ${grouped} ${third}`;
+            }
+
+            function main(): string { return `${run(0, 0)} | ${run(1, 1)}`; }
+            """;
+
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir(source);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        CSharpCompilation csharp = CSharpBackend.Emit(compilation.MirCompilation!.Program!);
+        Assert.Empty(csharp.Diagnostics);
+        RoslynCompileResult generated = RoslynCompileHelper.CompileGeneratedSource(csharp.SourceText);
+        Assert.True(generated.Success, string.Join(Environment.NewLine, generated.Diagnostics));
+        // Count, Sum (int and float), Any, All, Find, MinBy, MaxBy, stable SortedBy and
+        // SortedByDescending, Top, Tally and GroupBy in first-appearance order, IndexBy.
+        const string expected = "3 20 5 true true 2 4 2 2413 2134 21 b1a2c1 b1a2c1 c | 3 22 5 true true 2 4 2 2413 2134 21 b1a2c1 b1a2c1 c";
+        Assert.Equal(expected, Assert.IsType<string>(GeneratedModuleInvoker.Invoke(generated.Assembly!, "main")));
+        foreach (JavaScriptEmissionProfile profile in new[] { JavaScriptEmissionProfile.Diagnostic, JavaScriptEmissionProfile.Production })
+        {
+            JavaScriptCompilation javaScript = JavaScriptBackend.Emit(compilation.MirCompilation.Program!, new JavaScriptEmissionOptions { Profile = profile });
+            Assert.True(javaScript.Success, string.Join(Environment.NewLine, javaScript.Diagnostics));
+            ProcessResult node = await RunNodeAsync(javaScript.SourceText + "console.log(main());\n");
+            Assert.Equal(expected + "\n", node.StdOut);
+        }
+    }
+
+    [Fact]
+    public async Task Ascii_case_mapping_and_portable_patterns_match_on_both_backends()
+    {
+        const string source = """
+            function run(size: int, seed: int): string {
+              const text: string = "The quick, brown FOX. The fox's den\nÉcole 42 and the end";
+              const lower: string = String.AsciiLower(text);
+              const words: string[] = String.Matches(lower, "[a-z]+");
+              const digits: string[] = String.Matches(text, "\d+");
+              const tally: Map<string, int> = Tally(words, word => word);
+              let top: string = "";
+              for (const word of Top(tally.keys(), 2, word => tally.get(word) ?? 0)) { top = `${top}${word},`; }
+              return `${String.AsciiUpper("abcÉ")} ${lower.length} ${words.length} ${String.Join(words, "|")} ${digits.length} ${top}`;
+            }
+
+            function main(): string { return run(0, 0); }
+            """;
+
+        CopelandCompilation compilation = CopelandCompiler.CompileToMir(source);
+        Assert.True(compilation.Success, string.Join(Environment.NewLine, compilation.Diagnostics));
+        CSharpCompilation csharp = CSharpBackend.Emit(compilation.MirCompilation!.Program!);
+        Assert.Empty(csharp.Diagnostics);
+        RoslynCompileResult generated = RoslynCompileHelper.CompileGeneratedSource(csharp.SourceText);
+        Assert.True(generated.Success, string.Join(Environment.NewLine, generated.Diagnostics));
+        // Copeland string literals keep backslashes, so the text holds a literal "\n" and the É is
+        // left alone by ASCII case mapping on both backends.
+        const string expected = "ABCÉ 57 13 the|quick|brown|fox|the|fox|s|den|n|cole|and|the|end 1 the,fox,";
+        Assert.Equal(expected, Assert.IsType<string>(GeneratedModuleInvoker.Invoke(generated.Assembly!, "main")));
+        foreach (JavaScriptEmissionProfile profile in new[] { JavaScriptEmissionProfile.Diagnostic, JavaScriptEmissionProfile.Production })
+        {
+            JavaScriptCompilation javaScript = JavaScriptBackend.Emit(compilation.MirCompilation.Program!, new JavaScriptEmissionOptions { Profile = profile });
+            Assert.True(javaScript.Success, string.Join(Environment.NewLine, javaScript.Diagnostics));
+            ProcessResult node = await RunNodeAsync(javaScript.SourceText + "console.log(main());\n");
+            Assert.Equal(expected + "\n", node.StdOut);
+        }
+    }
+
+    [Fact]
     public async Task JavaScript_And_CSharp_Table_Vertical_Program_Returns_8_Repeatedly()
     {
         const string source = """
