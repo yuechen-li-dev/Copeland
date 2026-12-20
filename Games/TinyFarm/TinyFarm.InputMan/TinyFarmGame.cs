@@ -18,6 +18,7 @@ public enum TinyFarmScreen
     Inventory,
     Stats,
     Crafting,
+    Fields,
     Container
 }
 
@@ -36,8 +37,11 @@ public enum TinyFarmChapter
     /// <summary>A3: the shipping chest.</summary>
     Shipping,
 
-    /// <summary>A4: Mara's supper, the river road, mushrooms and mint. The full game.</summary>
+    /// <summary>A4: Mara's supper, the river road, mushrooms and mint.</summary>
     Supper,
+    Calendar,
+    Economy,
+    Fields,
 }
 
 /// <summary>Small-game application policy; all world changes go through the simulation host.</summary>
@@ -94,6 +98,9 @@ public sealed partial class TinyFarmGame : IDisposable
     public int FeedbackEpoch { get; private set; }
     private string SaveSlot => Chapter switch
     {
+        TinyFarmChapter.Calendar => "sleeping-spring-f2",
+        TinyFarmChapter.Economy => "sleeping-spring-f3",
+        TinyFarmChapter.Fields => "sleeping-spring-f4",
         TinyFarmChapter.Supper => "sleeping-spring-a4",
         TinyFarmChapter.Shipping => "sleeping-spring-a3",
         TinyFarmChapter.Crafting => "sleeping-spring-a2",
@@ -124,7 +131,7 @@ public sealed partial class TinyFarmGame : IDisposable
     }
 
     public bool IsAgentMenu => Screen is TinyFarmScreen.Inventory or TinyFarmScreen.Stats;
-    public bool IsModalMenu => IsAgentMenu || Screen is TinyFarmScreen.Crafting or TinyFarmScreen.Title or TinyFarmScreen.Container;
+    public bool IsModalMenu => IsAgentMenu || Screen is TinyFarmScreen.Crafting or TinyFarmScreen.Title or TinyFarmScreen.Container or TinyFarmScreen.Fields;
 
     public void Start()
     {
@@ -138,7 +145,9 @@ public sealed partial class TinyFarmGame : IDisposable
     /// <summary>The first hint of a fresh game.</summary>
     public void ShowOpeningStatus()
     {
-        Status = "A turnip is ready. Harvest it, make broth at home, then follow the path to Old Burrow.";
+        Status = State.Version >= TinyFarmState.CalendarSaveVersion
+            ? "A turnip is ready. Cook broth at home. Five more seed packets await in the chest."
+            : "A turnip is ready. Harvest it, make broth at home, then follow the path to Old Burrow.";
     }
 
     /// <summary>Show the title backdrop again (for example after the host returns to its title menu).</summary>
@@ -201,6 +210,15 @@ public sealed partial class TinyFarmGame : IDisposable
             HandleMenuInput(input);
             return;
         }
+        if (HandleFieldControls(input))
+        {
+            return;
+        }
+        if (input.WasPressed(GameControls.CycleSeed))
+        {
+            CycleSeed();
+        }
+        UpdateGardenCursor(input);
         foreach (TinyFarmInputCommand command in controls.Map(input))
         {
             switch (command)
@@ -209,7 +227,7 @@ public sealed partial class TinyFarmGame : IDisposable
                 case SubmitGameIntent { Intent: SpatialMoveIntent }:
                     break;
                 case SubmitGameIntent submit:
-                    Execute(submit.Intent);
+                    Execute(ApplyGardenCursor(submit.Intent));
                     break;
                 case TogglePauseCommand:
                     OpenPause();
@@ -252,6 +270,10 @@ public sealed partial class TinyFarmGame : IDisposable
     {
         CompletePendingPersistence();
         bool playing = !CapturesGameplay && focused;
+        if (!playing)
+        {
+            ChargeSeconds = 0;
+        }
         Host.Execute(new SetSimulationModeCommand(playing ? TinyFarmSimulationMode.Playing : TinyFarmSimulationMode.Paused));
         var move = input.GetAxis2(GameControls.Move);
         int x = playing ? Math.Sign(move.X) : 0;
@@ -285,6 +307,11 @@ public sealed partial class TinyFarmGame : IDisposable
 
     public TinyFarmStepResult Execute(GameIntent intent)
     {
+        if (intent is SelectHotbarSlotIntent or SelectSeedIntent or PlantIntent or HarvestIntent or WaterIntent)
+        {
+            selectedBed = null;
+        }
+        int rank = TinyFarmFields.Skill(State).Rank;
         TinyFarmStepResult step = Host.ExecuteIntent(intent);
         SynchronizeScene();
         ProjectFeedback(step.Results);
@@ -304,10 +331,22 @@ public sealed partial class TinyFarmGame : IDisposable
         {
             if (Save())
             {
-                Status = "Morning. Your garden has grown. Rest saved your progress.";
+                Status = result.Events.Any(item => item.Kind == GameEventKind.CropAdvanced)
+                    ? "Your garden grew overnight. Rest saved your progress."
+                    : "A new morning. Rest saved your progress.";
             }
         }
         ApplyCraftingFeedback(intent, result);
+        if (State.Slice?.Fields is not null && TinyFarmFields.Skill(State).Rank > rank)
+        {
+            Status = (rank + 1) switch
+            {
+                1 => "Farming 1! Hold G for a row of three. Use 1 to water or 2 to till.",
+                3 => "Farming 3! Hold G for a full second to reach a 3 x 3 area.",
+                5 => "Farming 5! Charged tools now cost 1 less SP.",
+                _ => $"Farming {rank + 1}! " + Status
+            };
+        }
         ApplyContainerFeedback(result);
         CheckCompletion();
         return step;
@@ -325,12 +364,24 @@ public sealed partial class TinyFarmGame : IDisposable
         {
             return result.Reason switch
             {
+                IntentReason.NoToolTargets => "No targets. Face clear grass with 2 or dry planted beds with 1.",
+                IntentReason.SoilResting => "Clover is restoring this bed. Check F for the return date.",
+                IntentReason.InsufficientSpirit when intent is ChargeIntent or FieldIntent => "Eat or rest to recover SP.",
+                IntentReason.FieldUnavailable => "Check the field journal with F for the requirements.",
+                IntentReason.UncultivableGround => "Find clear grass south of the path or west of the house. Face a green square and use K.",
+                IntentReason.PlotOccupied when State.SelectedHotbarSlot == TinyFarmCultivation.HoeSlot
+                    => "A plant is growing here. Harvest the whole bed before lifting it.",
+                IntentReason.PlotOccupied => "No room there. Try another spot or till a bed with 2 + K.",
                 IntentReason.MissingIngredient => "Broth needs one turnip. Harvest the cream bulb in your garden.",
                 IntentReason.WrongWeapon or IntentReason.MissingSword => "Equip your sword in I / Equipment before striking. Finish an active dodge first.",
                 IntentReason.MissingAxe => "Equip your axe in I / Equipment, then use tool 3 beside a tree.",
                 IntentReason.WrongLocation when intent is SleepIntent => "Rest beside your bed at home.",
                 IntentReason.WrongLocation => "This road is closed for now. Follow the woodland path east.",
                 IntentReason.SupperNotReady => "A few supper jobs remain. Your journal shows what is missing.",
+                IntentReason.InventoryFull => "Your pockets are full. Leave goods at the shipping chest, then try again.",
+                IntentReason.ItemNotOwned when intent is PlantIntent => "Out of seeds. Visit the shipping chest beside the fence to get more.",
+                IntentReason.SelectedBindingUnavailable when State.SelectedHotbarSlot == 1 && TinyFarmSupper.IsAuthored(Definitions)
+                    => "Out of seeds. Visit the shipping chest beside the fence to get more.",
                 _ => "Move closer and face the object. E interacts; K uses your selected tool.",
             };
         }
@@ -346,12 +397,43 @@ public sealed partial class TinyFarmGame : IDisposable
         {
             return "Supper with Mara: the river road is open. Mushrooms, mint and a seed for tomorrow.";
         }
-        return result.Events.LastOrDefault()?.Kind switch
+        GameEvent? last = result.Events.LastOrDefault();
+        GameEvent? picked = result.Events.FirstOrDefault(item => item.Kind == GameEventKind.CropHarvested);
+        if (picked?.Crop is CropId harvested && (harvested != TinyFarmIds.TurnipCrop || picked.Amount > 2))
+        {
+            CropDefinition crop = Definitions.Crop(harvested);
+            int price = TinyFarmMarket.NextPrice(State, Definitions.Item(crop.HarvestItemId));
+            string message = $"{CropName(harvested)} x{picked.Amount}. Ships for {price * picked.Amount}c.";
+            if (picked.Cell is int cell && State.FarmPlots.Single(bed => bed.Id == picked.Plot).PlantAt(cell) is FarmPlant plant)
+            {
+                message += $" {crop.Picks - plant.Harvests} more to grow.";
+            }
+            if (last?.Kind == GameEventKind.RecipeLearned && last.Recipe is CookingRecipeId recipe)
+            {
+                message += $" Learned {Definitions.Item(Definitions.CookingRecipe(recipe).OutputProduct).Name}.";
+            }
+            return message;
+        }
+        if (last?.Kind == GameEventKind.SeedSelected && Packet.Seasons is CropSeasons seasons)
+        {
+            string fast = seasons.AlsoFavoured is FarmSeason second ? $"{seasons.Favoured} & {second}" : seasons.Favoured.ToString();
+            return $"{CropName(Packet.Id)}  /  {Packet.GrowthDays} base days  /  +50% {fast}  /  -33% {seasons.Slow}";
+        }
+        return last?.Kind switch
         {
             GameEventKind.DayStarted => "Morning. Watered crops have grown. Your garden is waiting.",
-            GameEventKind.PlotWatered => "Watered. Rest in your bed tonight, then return to your garden.",
+            GameEventKind.HotbarSlotSelected when State.SelectedHotbarSlot == TinyFarmCultivation.HoeSlot
+                => "Face a dot south of the path or west of home. K tills or lifts an empty bed.",
+            GameEventKind.HotbarSlotSelected when State.SelectedHotbarSlot == 1
+                => "K fills the next spot. Choose a specific spot with Q or a right stick click.",
+            GameEventKind.BedTilled => "Four spots ready. Select seeds with 1, then press K for each planting.",
+            GameEventKind.BedLifted => "Bed lifted. You can till the grass here again.",
+            GameEventKind.ToolCharged => $"Charged tool reached {last.Amount} beds.",
+            GameEventKind.FieldTended when intent is FieldIntent field => FieldFeedback(field.Action),
+            GameEventKind.PlotWatered => "All four spots are watered for today. Sleep at home to grow your crops.",
             GameEventKind.SceneEntered => OpeningSceneStatus(),
-            GameEventKind.CropPlanted => "Your seed is planted. E waters it; sleep at home to grow it.",
+            GameEventKind.CropPlanted => PlantingFeedback(result.Events.Last().Plot),
+            GameEventKind.CropHarvested when TinyFarmSupper.IsComplete(State) => "Two turnips. Cook soup at home or ship them in the chest by the fence.",
             GameEventKind.CropHarvested when State.Slice?.OwnHarvest == true => "A turnip of your own. The stove turns it into healing broth.",
             GameEventKind.CropHarvested => "Starter turnip harvested. Bring it to the house stove for broth.",
             GameEventKind.RecipeCooked => "One turnip, one broth. R eats it when you need health.",
@@ -368,21 +450,29 @@ public sealed partial class TinyFarmGame : IDisposable
         }
         if (State.CurrentScene == TinyFarmSceneIds.Overworld)
         {
-            return TinyFarmSupper.IsRequested(State) && !TinyFarmSupper.IsComplete(State)
-                ? "The river road is open: Riverside lies along the water."
+            return TinyFarmSupper.IsRequested(State)
+                ? "Cross the bridge and head southeast for Riverside."
                 : "Follow the path across the bridge, then north to Old Burrow.";
         }
         if (State.CurrentScene == TinyFarmSceneIds.Riverside)
         {
-            return "Hen-of-the-woods grows by the water; wild mint on the bank. E gathers.";
+            return TinyFarmSupper.IsComplete(State)
+                ? "Pick hen-of-the-woods by the water. It grows back each morning."
+                : "Hen-of-the-woods grows by the water. Gather wild mint on the bank with E.";
         }
         if (State.CurrentScene == TinyFarmSceneIds.Residence)
         {
             return State.Version >= TinyFarmState.CraftingSaveVersion
-                ? "E opens the stove. Pick up the recipe card beside your bed, or experiment."
+                ? "Your bed is on the rug. Use E at the stove or B beside your bed."
                 : "The stove cooks broth. Your bed is beside the south wall.";
         }
-        return "Home again. Watered crops grow after a night's rest.";
+        if (TinyFarmSupper.CanRequest(State, Definitions))
+        {
+            return "Mara is waiting by the garden. Talk to her about supper.";
+        }
+        return TinyFarmSpring.IsRestored(State)
+            ? SpringWaterHint()
+            : "Home again. Watered crops grow after a night's rest.";
     }
 
     /// <summary>
@@ -533,6 +623,7 @@ public sealed partial class TinyFarmGame : IDisposable
         supperShown = TinyFarmSupper.IsComplete(State);
         effectsScene = null;
         FeedbackEpoch++;
+        selectedBed = null;
         Effects = NewEffects();
         PendingAudio.Clear();
         Status = "Welcome back. Everything is just where you left it.";
@@ -540,49 +631,15 @@ public sealed partial class TinyFarmGame : IDisposable
         RestoreContainerPresentation();
     }
 
-    /// <summary>The journal heading for <see cref="Objectives"/>.</summary>
-    public string JournalTitle => SupperInProgress ? "SUPPER WITH MARA" : "THE SLEEPING SPRING";
-
-    private bool SupperInProgress => TinyFarmSupper.IsRequested(State) && !TinyFarmSupper.IsComplete(State);
-
-    /// <summary>The current journal: the opening loop, or Mara's supper while it is under way.</summary>
-    public string[] Objectives()
-    {
-        string Mark(bool done, string text) => (done ? "[done] " : "[  ] ") + text;
-        if (SupperInProgress)
-        {
-            return
-            [
-                Mark(TinyFarmSupper.SeedPlanted(State), "Plant a turnip for tomorrow / 1 + K"),
-                Mark(TinyFarmSupper.HasCookedMushrooms(State), "Riverside mushrooms, sauteed at your stove"),
-                Mark(TinyFarmSupper.HasMint(State), "Wild mint from the riverbank / E"),
-                Mark(TinyFarmSupper.BurrowCleared(State), "One fewer slime in Old Burrow"),
-                Mark(false, "Bring supper to Mara / E"),
-            ];
-        }
-        if (State.Slice is not TinyFarmSliceState slice)
-        {
-            return [];
-        }
-        return
-        [
-            Mark(slice.CookedBroth, State.Version >= TinyFarmState.CraftingSaveVersion ? "Harvest a turnip; E opens your stove to cook soup" : "Harvest the starter turnip; E cooks broth at home"),
-            Mark(slice.Defeats > 0, "Follow the east path; clear Old Burrow"),
-            Mark(slice.ReturnedHome, "Return home from your adventure"),
-            Mark(slice.Slept, "Plant with 1 + K, water with E, sleep in your bed"),
-            Mark(slice.OwnHarvest, "Return in the morning and harvest your own turnip"),
-        ];
-    }
-
     private void CheckCompletion()
     {
         if (TinyFarmSupper.IsComplete(State) && !Dialogue.IsActive && !supperShown)
         {
             supperShown = true;
-            Status = "Supper with Mara. The stove is warm and you are rested. Tomorrow can wait.";
+            Status = "Supper with Mara. Pack food for the spring crew in the chest by the fence.";
             return;
         }
-        if (State.Slice is { LoopComplete: true } && !completionShown)
+        if (State.Slice is { LoopComplete: true } && !completionShown && !TinyFarmSupper.IsAuthored(Definitions))
         {
             completionShown = true;
             Status = "Home, garden, adventure. Opening loop complete. Stay a little longer.";
@@ -595,6 +652,9 @@ public sealed partial class TinyFarmGame : IDisposable
         TinyFarmChapter.Crafting => TinyFarmCraftingContent.Load(),
         TinyFarmChapter.Shipping => TinyFarmShippingContent.Load(),
         TinyFarmChapter.Supper => TinyFarmSupperContent.Load(),
+        TinyFarmChapter.Calendar => TinyFarmCalendarContent.Load(),
+        TinyFarmChapter.Economy => TinyFarmEconomyContent.Load(),
+        TinyFarmChapter.Fields => TinyFarmFieldContent.Load(),
         _ => throw new ArgumentOutOfRangeException(nameof(chapter)),
     };
 
@@ -604,6 +664,9 @@ public sealed partial class TinyFarmGame : IDisposable
         TinyFarmChapter.Crafting => TinyFarmCraftingContent.Start(definitions),
         TinyFarmChapter.Shipping => TinyFarmShippingContent.Start(definitions),
         TinyFarmChapter.Supper => TinyFarmSupperContent.Start(definitions),
+        TinyFarmChapter.Calendar => TinyFarmCalendarContent.Start(definitions),
+        TinyFarmChapter.Economy => TinyFarmEconomyContent.Start(definitions),
+        TinyFarmChapter.Fields => TinyFarmFieldContent.Start(definitions),
         _ => throw new ArgumentOutOfRangeException(nameof(chapter)),
     };
 

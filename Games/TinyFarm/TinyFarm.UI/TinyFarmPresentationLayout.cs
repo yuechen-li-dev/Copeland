@@ -29,4 +29,9 @@ internal sealed record TinyFarmPresentationLayout(int Width, int Height)
         return new Native2DRect(UiLeft + rect.X * UiScale, UiTop + rect.Y * UiScale,
             rect.Width * UiScale, rect.Height * UiScale);
     }
+
+    public Native2DRect PacketRect(int index)
+    {
+        return UiRect(new Native2DRect(24 + index * 42, 142, 38, 38));
+    }
 }

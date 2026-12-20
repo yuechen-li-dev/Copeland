@@ -92,12 +92,27 @@ public static class TinyFarmInventory
                 InventoryCategory.Materials => "Gathered material. Keep it for future crafting; crafting is not part of this menu yet.",
                 _ => "An item in your pockets."
             };
+            CropDefinition? crop = definitions.Crops.FirstOrDefault(candidate =>
+                candidate.SeedItemId == stack.Product || candidate.HarvestItemId == stack.Product);
+            if (crop?.Seasons is CropSeasons seasons && crop.SeedItemId == stack.Product)
+            {
+                string fast = seasons.Favoured.ToString();
+                if (seasons.AlsoFavoured is FarmSeason second)
+                {
+                    fast += $" and {second}";
+                }
+                description = $"{crop.GrowthDays} days with water. Faster in {fast}. Slower in {seasons.Slow}.";
+            }
+            else if (crop?.Seasons is not null && crop.Id != TinyFarmIds.TurnipCrop)
+            {
+                description = $"Next pickup pays {TinyFarmMarket.NextPrice(state, definition)} coins each. Collect at 09:00.";
+            }
             if (definition.Food is TinyFarmFoodEffect food)
             {
                 description = $"Restores {food.HealthRestore} HP and {food.SpiritRestore} SP. Consumed only when either is needed.";
             }
             rows.Add(new TinyFarmInventoryRow(new TinyFarmInventoryKey.Product(stack.Product), definition.Name, category,
-                stack.Count, definition.SellPrice, description, null, stack.Product, null, false));
+                stack.Count, TinyFarmMarket.NextPrice(state, definition), description, null, stack.Product, null, false));
         }
         return rows;
     }

@@ -59,6 +59,7 @@ public sealed class TinyFarmVisualEffectProjector
             GameEventKind.PlayerHealed => VisualEffectIds.PickupSparkle,
             GameEventKind.EnemyDefeated => VisualEffectIds.SwordHit,
             GameEventKind.CropHarvested or GameEventKind.ForageGathered => VisualEffectIds.HarvestPuff,
+            GameEventKind.BedTilled => VisualEffectIds.FootstepDust,
             GameEventKind.ItemTaken => VisualEffectIds.PickupSparkle,
             GameEventKind.ActorMoved when result.Envelope.Sequence % 4 == 0 => VisualEffectIds.FootstepDust,
             _ => null,
@@ -103,6 +104,18 @@ public sealed class TinyFarmVisualEffectProjector
         TinyFarmState state,
         TinyFarmDefinitions definitions)
     {
+        if (gameEvent.Plot is FarmPlotId id && state.Slice is not null
+            && state.FarmPlots.FirstOrDefault(plot => plot.Id == id) is FarmPlotState bed)
+        {
+            GridPosition tile = bed.Position(definitions.Scenes.Get(TinyFarmSceneIds.Farm));
+            var point = new Vector2(tile.X + .5f, tile.Y + .5f);
+            if (gameEvent.Cell is int cell)
+            {
+                point.X += cell % 2 == 0 ? -.23f : .23f;
+                point.Y += cell < 2 ? -.21f : .21f;
+            }
+            return point * ScenePosition.UnitsPerTile;
+        }
         if (gameEvent.Enemy is not null && state.Slice is not null)
         {
             return new Vector2(state.Slice.SlimePosition.XUnits, state.Slice.SlimePosition.YUnits);

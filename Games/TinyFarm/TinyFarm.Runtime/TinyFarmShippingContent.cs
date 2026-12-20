@@ -3,7 +3,7 @@ namespace TinyFarm.Core;
 /// <summary>A3 adds one authored object agent to the established opening campaign.</summary>
 public static class TinyFarmShippingContent
 {
-    public static readonly ActorId Chest = new("shipping-chest");
+    public static readonly ActorId Chest = TinyFarmIds.ShippingChest;
 
     public static TinyFarmDefinitions Load()
     {

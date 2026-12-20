@@ -100,7 +100,7 @@ public static class TinyFarmCrafting
                 }
                 return new TinyFarmCraftQuote(recipe, modifier?.Output ?? recipe.OutputProduct, difficulty, cost,
                     experience, Math.Min(5, experience / 4), known, available,
-                    modifier?.Description ?? "Plain soup; no seasoning.");
+                    modifier?.Description ?? definitions.Item(recipe.OutputProduct).Name);
             }
         }
         return new TinyFarmCraftQuote(null, null, 0, ExperimentCost, 0, 0, false, available,

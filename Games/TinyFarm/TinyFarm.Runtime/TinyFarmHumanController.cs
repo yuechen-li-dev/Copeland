@@ -47,7 +47,9 @@ public static class TinyFarmHumanController
             TinyFarmControl.Give => GiveFirstItem(state, player),
             TinyFarmControl.Buy => BuyAtStore(state, player),
             TinyFarmControl.Sell => SellAtStore(state, player),
-            TinyFarmControl.Plant => FirstEmptyPlot(state, player) is FarmPlotState empty ? new PlantIntent(empty.Id, TinyFarmIds.TurnipCrop) : null,
+            TinyFarmControl.Plant => FirstEmptyPlot(state, player) is FarmPlotState empty
+                ? new PlantIntent(empty.Id, state.SelectedCrop)
+                : null,
             TinyFarmControl.Water => FirstPlantedPlot(state, player) is FarmPlotState planted ? new WaterIntent(planted.Id) : null,
             TinyFarmControl.Harvest => FirstPlantedPlot(state, player) is FarmPlotState crop ? new HarvestIntent(crop.Id) : null,
             TinyFarmControl.Wait => new WaitIntent(240),
@@ -79,7 +81,7 @@ public static class TinyFarmHumanController
             TinyFarmControl.Buy => BuyAtStore(state, player, scenes),
             TinyFarmControl.Sell => SellAtStore(state, player, scenes),
             TinyFarmControl.Plant => FirstEmptyPlot(state, player, scenes) is FarmPlotState empty
-                ? new PlantIntent(empty.Id, TinyFarmIds.TurnipCrop)
+                ? new PlantIntent(empty.Id, state.SelectedCrop)
                 : null,
             TinyFarmControl.Water => FirstPlantedPlot(state, player, scenes) is FarmPlotState planted
                 ? new WaterIntent(planted.Id)
@@ -185,7 +187,7 @@ public static class TinyFarmHumanController
         TinyFarmState state,
         ActorState player,
         TinyFarmSceneCatalog? scenes = null) => state.FarmPlots
-        .Where(plot => plot.Location == player.Location && plot.Crop is null)
+        .Where(plot => plot.Location == player.Location && plot.Count < (state.Slice is null ? 1 : FarmPlotState.Capacity))
         .Where(plot => IsAdjacentToPlotWhenSpatial(state, player.Id, plot.Id, scenes))
         .OrderBy(plot => plot.Id.Value, StringComparer.Ordinal)
         .FirstOrDefault();
@@ -194,7 +196,7 @@ public static class TinyFarmHumanController
         TinyFarmState state,
         ActorState player,
         TinyFarmSceneCatalog? scenes = null) => state.FarmPlots
-        .Where(plot => plot.Location == player.Location && plot.Crop is not null)
+        .Where(plot => plot.Location == player.Location && plot.Count > 0)
         .Where(plot => IsAdjacentToPlotWhenSpatial(state, player.Id, plot.Id, scenes))
         .OrderBy(plot => plot.Id.Value, StringComparer.Ordinal)
         .FirstOrDefault();
@@ -236,13 +238,13 @@ public static class TinyFarmHumanController
         }
 
         ActorSceneState placement = state.ActorScene(actor);
+        if (state.Version >= TinyFarmState.ContinuousSceneSaveVersion)
+        {
+            return TinyFarmSpatialQueries.SelectInteractionTarget(state, actor, scenes!)?.Plot == plot;
+        }
         SceneDefinition farm = scenes!.Get(TinyFarmSceneIds.Farm);
         SceneLayoutRow row = farm.Layout.Single(layout =>
             farm.Object(layout.ObjectId).SemanticReference == plot.Value);
-        if (state.Version >= TinyFarmState.ContinuousSceneSaveVersion)
-        {
-            return TinyFarmSpatialQueries.SelectInteractionTarget(state, actor, scenes)?.Plot == plot;
-        }
         return placement.Scene == TinyFarmSceneIds.Farm
             && placement.Position.ManhattanDistance(new GridPosition(row.X, row.Y)) == 1;
     }

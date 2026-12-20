@@ -167,8 +167,8 @@ public static class TinyFarmPlayerUiProjector
             return $"Cook {definitions.Item(recipe.OutputProduct).Name} [Interact]";
         }
         if (target?.Plot is FarmPlotId plot
-            && state.FarmPlots.Single(candidate => candidate.Id == plot).Crop is null
-            && selected.SemanticId == TinyFarmIds.TurnipSeed.Value
+            && state.FarmPlots.Single(candidate => candidate.Id == plot).Count < (state.Slice is null ? 1 : FarmPlotState.Capacity)
+            && selected.SemanticId == definitions.Crop(state.SelectedCrop).SeedItemId.Value
             && selected.VisualState == TinyFarmHotbarSlotVisualState.Available)
         {
             return $"Plant {selected.Label} [Use]";
@@ -189,6 +189,11 @@ public static class TinyFarmPlayerUiProjector
         HotbarSlot slot,
         HotbarSlotId selectedSlot)
     {
+        if (state.Slice is not null && slot.Id.Value == TinyFarmCultivation.HoeSlot)
+        {
+            return new TinyFarmHotbarSlotView(slot.Id, "Tool", "hoe", "Hoe", 1,
+                slot.Id == selectedSlot, TinyFarmHotbarSlotVisualState.Available);
+        }
         if (slot.Binding is null
             || slot.Binding is ItemHotbarBinding versionedItem
                 && (versionedItem.Item == TinyFarmIds.Axe && state.Version < TinyFarmState.WoodcuttingSaveVersion
@@ -221,6 +226,10 @@ public static class TinyFarmPlayerUiProjector
         }
 
         ProductHotbarBinding product = (ProductHotbarBinding)slot.Binding;
+        if (state.Version >= TinyFarmState.CalendarSaveVersion && slot.Id.Value == 1)
+        {
+            product = new ProductHotbarBinding(definitions.Crop(state.SelectedCrop).SeedItemId);
+        }
 
         int count = state.ProductCount(player.Id, product.Product);
         return new TinyFarmHotbarSlotView(

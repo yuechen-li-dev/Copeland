@@ -21,58 +21,109 @@ internal static partial class TinyFarmMenuPresentation
             size: TextSize.Md, color: TinyFarmUiTheme.Text));
         nodes.Add(StandardUI.Button("Close / ESC", TinyFarmUiActions.Close, 1022, 80, 190,
             style: TinyFarmUiTheme.Button()));
-        // One button per stove recipe; unknown recipes stay visible but disabled until read, taught or discovered.
-        int left = 66;
-        foreach (CookingRecipeDefinition recipe in game.Definitions.CookingRecipes.Where(recipe => recipe.Crafting is not null))
+        var key = TinyFarmUiIds.Nodes[TinyFarmUiNode.StovePanel];
+        nodes.Add(StandardUI.Label("RECIPE BOOK", 72, 167, 310, id: key.Child("book"), color: TinyFarmUiTheme.Accent));
+        int row = 0;
+        foreach (CookingRecipeDefinition recipe in game.StoveRecipes)
         {
-            string name = game.Definitions.Items.Single(item => item.Id == recipe.OutputProduct).Name;
-            nodes.Add(StandardUI.Button("Learned: " + name, TinyFarmUiActions.Recipes[recipe.Id], left, 162, 300,
-                disabled: !profile.Crafting!.Knows(recipe.Id),
-                style: TinyFarmUiTheme.Button(selected: game.SelectedCraftRecipe == recipe.Id, disabled: !profile.Crafting!.Knows(recipe.Id))));
-            left += 312;
+            int y = 202 + row * 57;
+            string name = game.Definitions.Item(recipe.OutputProduct).Name;
+            bool known = profile.Crafting!.Knows(recipe.Id);
+            bool selected = game.SelectedCraftRecipe == recipe.Id;
+            nodes.Add(StandardUI.Button(name, TinyFarmUiActions.Recipes[recipe.Id], 124, y, 260,
+                disabled: !known, style: TinyFarmUiTheme.Button(selected, !known)));
+            if (!known)
+            {
+                string unlock = "Harvest " + string.Join(" or ", game.Definitions.Crops
+                    .Where(crop => crop.HarvestRecipe == recipe.Id).Select(crop => crop.Id.Value));
+                if (recipe.Id == TinyFarmCraftingContent.Recipe)
+                {
+                    unlock = "Read the card at home";
+                }
+                if (recipe.Id == TinyFarmIds.SauteedHenOfTheWoodsRecipe)
+                {
+                    unlock = "Mara after Old Burrow";
+                }
+                nodes.Add(StandardUI.Label(unlock, 124, y + 35, 290, id: key.Child("unlock" + row),
+                    size: TextSize.Sm, color: TinyFarmUiTheme.Text));
+            }
+            row++;
         }
-        nodes.Add(StandardUI.Button("Experiment / clear", TinyFarmUiActions.Experiment, left, 162, 250,
+        nodes.Add(StandardUI.Button("Experiment / clear", TinyFarmUiActions.Experiment, 72, 554, 312,
             style: TinyFarmUiTheme.Button(selected: game.SelectedCraftRecipe is null)));
-        nodes.Add(StandardUI.Label("Water is supplied here. Other ingredients come from your bag.", 66, 210, 1100, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.Supplies],
-            size: TextSize.Md, color: TinyFarmUiTheme.Text));
 
-        ItemDefinition[] ingredients = game.Definitions.Items.Where(item => item.Food is null
-            && (game.State.ProductCount(TinyFarmIds.Player, item.Id) > 0 || TinyFarmCrafting.IsSupplied(game.Definitions, item.Id)))
-            .OrderBy(item => item.Name, StringComparer.Ordinal).Take(8).ToArray();
-        UiTableColumn[] columns = [new("Ingredient", 270), new("Available", 130), new("Input", 90)];
-        UiTableRow[] rows = ingredients.Select(item => new UiTableRow(TinyFarmUiIds.Ingredients[item.Id],
-            [item.Name, TinyFarmCrafting.IsSupplied(game.Definitions, item.Id) ? "Unlimited" : game.State.ProductCount(TinyFarmIds.Player, item.Id).ToString(),
-                (game.CraftInputs.SingleOrDefault(input => input.Product == item.Id)?.Count ?? 0).ToString()], TinyFarmUiActions.AddIngredients[item.Id])).ToArray();
-        nodes.Add(UI.Anchor(UiDataTable.Build(TinyFarmUiIds.Nodes[TinyFarmUiNode.CraftInputs], columns, rows, colors: TableColors), left: 66, top: 250, width: 490, height: 330));
+        ItemDefinition[] ingredients = game.StoveIngredients();
+        UiTableColumn[] columns = [new("Ingredient", 205), new("Have", 72), new("Use", 60)];
+        UiTableRow[] rows = ingredients.Select((item, index) => new UiTableRow(TinyFarmUiIds.Ingredients[item.Id],
+            [item.Name, TinyFarmCrafting.IsSupplied(game.Definitions, item.Id) ? "Free" : game.State.ProductCount(TinyFarmIds.Player, item.Id).ToString(),
+                (game.CraftInputs.SingleOrDefault(input => input.Product == item.Id)?.Count ?? 0).ToString()],
+            TinyFarmUiActions.AddIngredients[item.Id], game.IngredientRow == index)).ToArray();
+        nodes.Add(UI.Anchor(UiDataTable.Build(TinyFarmUiIds.Nodes[TinyFarmUiNode.CraftInputs], columns, rows, colors: TableColors),
+            left: 407, top: 164, width: 337, height: 360));
         for (int index = 0; index < ingredients.Length; index++)
         {
-            nodes.Add(StandardUI.Button("-", TinyFarmUiActions.RemoveIngredients[ingredients[index].Id], 566, 286 + index * 34, 48,
+            nodes.Add(StandardUI.Button("-", TinyFarmUiActions.RemoveIngredients[ingredients[index].Id], 750, 200 + index * 34, 42,
                 style: TinyFarmUiTheme.Button()));
         }
-        nodes.Add(StandardUI.Label(quote.Recipe is null ? "Unmatched experiment" : game.Definitions.Items.Single(item => item.Id == quote.Output).Name, 652, 252, 530, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.CraftResult],
-            size: TextSize.H1, color: TinyFarmUiTheme.Accent));
-        nodes.Add(StandardUI.Label($"Cost: {quote.SpiritCost} SP   /   Difficulty {quote.Difficulty}", 652, 304, 530, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.CraftCost],
-            size: TextSize.Md, color: TinyFarmUiTheme.Text));
-        nodes.Add(StandardUI.Label($"Cooking XP: {(profile.ProgressionEnabled && TinyFarmCrafting.Rank(profile, TinyFarmSkill.Cooking) < 50 ? quote.Experience : 0)}   Fire XP: {(profile.ProgressionEnabled && TinyFarmCrafting.Rank(profile, TinyFarmSkill.Fire) < 50 ? quote.FireExperience : 0)}", 652, 342, 530, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.CraftXp],
-            size: TextSize.Md, color: TinyFarmUiTheme.Text));
-        nodes.Add(StandardUI.Label(quote.Known ? "Learned recipe cost" : "Unknown recipe: +50% SP; success discovers it", 652, 382, 530, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.CraftKnowledge],
-            size: TextSize.Md, color: TinyFarmUiTheme.Text));
-        TinyFarmFoodEffect? food = game.Definitions.Items.SingleOrDefault(item => item.Id == quote.Output)?.Food;
-        nodes.Add(StandardUI.Label(food is null ? "Unmatched inputs cost 2 SP; ingredients retained." : $"Food restores {food.HealthRestore} HP + {food.SpiritRestore} SP", 652, 424, 530, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.CraftFood],
-            size: TextSize.Md, color: TinyFarmUiTheme.Text));
-        nodes.Add(StandardUI.Label(profile.SpiritCurrent < quote.SpiritCost ? "Insufficient SP: attempt exhausts you; inputs retained." : "Click an ingredient to add one; use - to remove.", 652, 466, 530, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.CraftWarning],
-            size: TextSize.Sm, color: TinyFarmUiTheme.Accent));
-        nodes.Add(StandardUI.Button("Cook / ENTER", TinyFarmUiActions.Craft, 652, 512, 270,
-            disabled: game.CraftInputs.Count == 0 || !quote.IngredientsAvailable,
-            style: TinyFarmUiTheme.Button(disabled: game.CraftInputs.Count == 0 || !quote.IngredientsAvailable)));
-        bool cannotEat = quote.Output is not ProductId output || game.State.ProductCount(TinyFarmIds.Player, output) == 0;
-        nodes.Add(StandardUI.Button("Eat result", TinyFarmUiActions.Eat, 936, 512, 256,
-            disabled: cannotEat,
-            style: TinyFarmUiTheme.Button(disabled: cannotEat)));
-        nodes.Add(StandardUI.Label(game.Status, 66, 610, 1130, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.CraftStatus],
-            size: TextSize.Sm, color: TinyFarmUiTheme.Accent));
-        nodes.Add(StandardUI.Label("Recipe card: pick it up at home, then Read in I. Rock salt: gather the outcrop east of the garden.", 66, 650, 1140, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.CraftHelp],
-            size: TextSize.Sm, color: TinyFarmUiTheme.Text));
+        nodes.Add(StandardUI.Label("Click a row to add one.", 410, 533, 380, id: key.Child("add"), color: TinyFarmUiTheme.Text));
+        nodes.Add(StandardUI.Label("Water comes from the stove.", 410, 562, 380, id: key.Child("water"), color: TinyFarmUiTheme.Text));
+
+        ItemDefinition? dish = quote.Output is ProductId product ? game.Definitions.Item(product) : null;
+        nodes.Add(StandardUI.Panel(811, 156, 398, 435, id: key.Child("preview"), style: TinyFarmUiTheme.Panel(0x102820FF)));
+        nodes.Add(StandardUI.Label(dish?.Name ?? "Test kitchen", 830, 178, 363,
+            id: TinyFarmUiIds.Nodes[TinyFarmUiNode.CraftResult], size: TextSize.H1, color: TinyFarmUiTheme.Accent));
+        if (dish?.Food is TinyFarmFoodEffect food)
+        {
+            int raw = game.CraftInputs.Sum(input => input.Count * TinyFarmMarket.NextPrice(game.State, game.Definitions.Item(input.Product)));
+            nodes.Add(StandardUI.Label($"+{food.HealthRestore} HP    +{food.SpiritRestore} SP", 835, 347, 358,
+                id: TinyFarmUiIds.Nodes[TinyFarmUiNode.CraftFood], color: TinyFarmUiTheme.Accent));
+            nodes.Add(StandardUI.Label($"Ship dish {dish.SellPrice}c   /   Raw {raw}c", 835, 379, 358,
+                id: key.Child("sale"), color: TinyFarmUiTheme.Text));
+            nodes.Add(StandardUI.Label(quote.Known ? "Learned recipe" : "New discovery   +50% SP cost", 835, 412, 358,
+                id: TinyFarmUiIds.Nodes[TinyFarmUiNode.CraftKnowledge], color: TinyFarmUiTheme.Text));
+        }
+        else
+        {
+            nodes.Add(StandardUI.Label("Try turnip + water for soup.", 835, 254, 356, id: key.Child("soup"), color: TinyFarmUiTheme.Text));
+            nodes.Add(StandardUI.Label("Add rock salt for extra SP.", 835, 292, 356, id: key.Child("salt"), color: TinyFarmUiTheme.Text));
+            nodes.Add(StandardUI.Label("Harvest crops to learn recipes.", 835, 350, 356, id: key.Child("learn"), color: TinyFarmUiTheme.Text));
+            nodes.Add(StandardUI.Label("A miss keeps your ingredients.", 835, 388, 356, id: key.Child("miss"), color: TinyFarmUiTheme.Text));
+        }
+        int cookingXp = profile.ProgressionEnabled && TinyFarmCrafting.Rank(profile, TinyFarmSkill.Cooking) < 50 ? quote.Experience : 0;
+        int fireXp = profile.ProgressionEnabled && TinyFarmCrafting.Rank(profile, TinyFarmSkill.Fire) < 50 ? quote.FireExperience : 0;
+        nodes.Add(StandardUI.Label($"Cost {quote.SpiritCost} SP   /   Difficulty {quote.Difficulty}", 835, 439, 358,
+            id: TinyFarmUiIds.Nodes[TinyFarmUiNode.CraftCost], color: TinyFarmUiTheme.Text));
+        nodes.Add(StandardUI.Label($"Cooking XP {cookingXp}   /   Fire XP {fireXp}", 835, 466, 358,
+            id: TinyFarmUiIds.Nodes[TinyFarmUiNode.CraftXp], color: TinyFarmUiTheme.Text));
+        string hint = "Ready to cook";
+        if (game.CraftInputs.Count == 0)
+        {
+            hint = "Choose a dish or ingredients";
+        }
+        else if (!quote.IngredientsAvailable)
+        {
+            hint = "Missing ingredients";
+        }
+        else if (profile.SpiritCurrent < quote.SpiritCost)
+        {
+            hint = "Low SP! Cooking will exhaust you.";
+        }
+        else if (dish is null)
+        {
+            hint = "Unknown combination";
+        }
+        nodes.Add(StandardUI.Label(hint, 835, 500, 358, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.CraftWarning],
+            color: TinyFarmUiTheme.Accent));
+        bool cannotCook = game.CraftInputs.Count == 0 || !quote.IngredientsAvailable;
+        nodes.Add(StandardUI.Button("Cook / ENTER", TinyFarmUiActions.Craft, 828, 537, 195,
+            disabled: cannotCook, style: TinyFarmUiTheme.Button(disabled: cannotCook)));
+        bool cannotEat = dish is null || game.State.ProductCount(TinyFarmIds.Player, dish.Id) == 0;
+        nodes.Add(StandardUI.Button("Eat result", TinyFarmUiActions.Eat, 1037, 537, 154,
+            disabled: cannotEat, style: TinyFarmUiTheme.Button(disabled: cannotEat)));
+        nodes.Add(StandardUI.Label(game.Status, 72, 617, 1120, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.CraftStatus],
+            color: TinyFarmUiTheme.Accent));
+        nodes.Add(StandardUI.Label("LEFT-RIGHT recipe   /   DOWN to ingredients   /   LEFT-RIGHT remove or add   /   ENTER cook",
+            66, 684, 1140, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.CraftHelp], color: TinyFarmUiTheme.Text));
     }
 }
 

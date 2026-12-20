@@ -28,6 +28,15 @@ public static class TinyFarmUiActions
     public static readonly UiAction<TinyFarmMenuMessage> FirstLearnedRecipe = Command("recipe", TinyFarmMenuCommand.FirstLearnedRecipe);
     public static readonly UiAction<TinyFarmMenuMessage> Craft = Command("craft", TinyFarmMenuCommand.Craft);
     public static readonly UiAction<TinyFarmMenuMessage> Eat = Command("eat", TinyFarmMenuCommand.Eat);
+    public static readonly UiAction<TinyFarmMenuMessage> OrderSeed = Command("order-seed", TinyFarmMenuCommand.OrderSeed);
+    public static readonly UiAction<TinyFarmMenuMessage> CycleSeed = Command("cycle-seed", TinyFarmMenuCommand.CycleSeed);
+    public static readonly UiAction<TinyFarmMenuMessage> Catalogue = Command("catalogue", TinyFarmMenuCommand.Catalogue);
+    public static readonly UiAction<TinyFarmMenuMessage> OrderBed = Command("order-bed", TinyFarmMenuCommand.OrderBed);
+    public static readonly UiActionFamily<FieldAction, TinyFarmMenuMessage> Fields = new(
+        new UiActionId("field"), value => value.ToString().ToLowerInvariant(), value => new TinyFarmMenuMessage.Field(value));
+    public static readonly UiActionFamily<CropId, TinyFarmMenuMessage> Packets = new(
+        new UiActionId("packet"), value => value.Value, value => new TinyFarmMenuMessage.Packet(value));
+    public static readonly UiAction<TinyFarmMenuMessage> RepairSpring = Command("repair-spring", TinyFarmMenuCommand.RepairSpring);
 
     public static readonly UiActionFamily<InventoryCategory, TinyFarmMenuMessage> Categories = new(
         new UiActionId("category"), value => value.ToString(), value => new TinyFarmMenuMessage.Category(value));

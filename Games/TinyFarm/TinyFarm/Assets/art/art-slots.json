@@ -15,6 +15,8 @@
     {
       "id": "forage.riverside-hen-of-the-woods",
       "placeholder": "placeholders/riverside-hen-of-the-woods.svg",
+      "final": "spring/maitake.png",
+      "finalSha256": "9743e3156e15b34ae8de66e352aaf427766a7d4b35e4e6d15c31ca3efcc32efc",
       "width": 128,
       "height": 112,
       "worldHeight": 0.95,
@@ -24,6 +26,8 @@
     {
       "id": "forage.riverside-hen-of-the-woods.depleted",
       "placeholder": "placeholders/riverside-stump.svg",
+      "final": "spring/stump.png",
+      "finalSha256": "fd0f0bd9c8c747cf6101a9d0007c42508485334b7a357e011f25397e7b8be2bb",
       "width": 128,
       "height": 80,
       "worldHeight": 0.65,
@@ -33,6 +37,8 @@
     {
       "id": "forage.farm-rock-salt",
       "placeholder": "placeholders/farm-rock-salt.svg",
+      "final": "spring/salt.png",
+      "finalSha256": "06d30428e4dca39111df86b3d144d011d57cc725ef3a5de5a185be3979e9f292",
       "width": 112,
       "height": 96,
       "worldHeight": 0.8,
@@ -42,6 +48,8 @@
     {
       "id": "forage.farm-rock-salt.depleted",
       "placeholder": "placeholders/farm-rock-salt-depleted.svg",
+      "final": "spring/rock.png",
+      "finalSha256": "4d2f6b9e59311712d3c5933f048782c73427c893a4ede633c3aad2683d3a72ef",
       "width": 112,
       "height": 64,
       "worldHeight": 0.55,
@@ -51,6 +59,8 @@
     {
       "id": "item.wild-mint",
       "placeholder": "placeholders/item-wild-mint.svg",
+      "final": "spring/mint.png",
+      "finalSha256": "4abf6147d1d652e65180cfbd9ad70e1fcabdb136c150def85d12d8b3e8944014",
       "width": 64,
       "height": 64,
       "worldHeight": 0.45,
@@ -60,6 +70,8 @@
     {
       "id": "item.turnip-soup-recipe-card",
       "placeholder": "placeholders/item-recipe-card.svg",
+      "final": "spring/recipe.png",
+      "finalSha256": "89f23b3c76220b242da3dd4605f53872d44cb1a8fcdb3a5d72e89042f2615d24",
       "width": 64,
       "height": 64,
       "worldHeight": 0.4,
@@ -69,6 +81,8 @@
     {
       "id": "prop.riverside-bench",
       "placeholder": "placeholders/riverside-bench.svg",
+      "final": "spring/bench.png",
+      "finalSha256": "565cadac21154bb4bbc3574be3fb31107bd3fdebf1890bb0c77805345739d8ba",
       "width": 192,
       "height": 112,
       "worldHeight": 0.95,

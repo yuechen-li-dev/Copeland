@@ -108,6 +108,35 @@ public static class TinyFarmSemanticHash
                 if (state.Slice is not null)
                 {
                     canonical.Append('|').Append(plot.PlantedByPlayer ? '1' : '0');
+                    if (plot.SeedLevel > 1)
+                    {
+                        canonical.Append("|level=").Append(plot.SeedLevel);
+                    }
+                    if (plot.Harvests > 0)
+                    {
+                        canonical.Append("|picks=").Append(plot.Harvests);
+                    }
+                    if (plot.Anchor is GridPosition anchor)
+                    {
+                        canonical.Append("|at=").Append(anchor.X).Append(',').Append(anchor.Y);
+                    }
+                    for (int cell = 1; cell < FarmPlotState.Capacity; cell++)
+                    {
+                        if (plot.PlantAt(cell) is FarmPlant plant)
+                        {
+                            canonical.Append("|cell=").Append(cell).Append(',').Append(plant.Crop.Value)
+                                .Append(',').Append(plant.PlantedDay).Append(',').Append(plant.GrowthStage)
+                                .Append(',').Append(plant.PlantedByPlayer ? '1' : '0');
+                            if (plant.SeedLevel > 1)
+                            {
+                                canonical.Append(",level=").Append(plant.SeedLevel);
+                            }
+                            if (plant.Harvests > 0)
+                            {
+                                canonical.Append(",picks=").Append(plant.Harvests);
+                            }
+                        }
+                    }
                 }
                 canonical.Append(TinyFarmCanonicalText.NewLine);
             }

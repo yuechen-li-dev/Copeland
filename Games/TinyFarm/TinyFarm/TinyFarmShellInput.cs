@@ -27,14 +27,18 @@ public static class TinyFarmShellInput
         new("move.right", "Move right", GameControl.Key(KeyboardKey.D), GameControl.Key(KeyboardKey.ArrowRight)),
         new("interact", "Talk / use / enter", GameControl.Key(KeyboardKey.E)) { Gamepad = GameControl.Gamepad(GamepadButton.South) },
         new("use-tool", "Use selected tool", GameControl.Key(KeyboardKey.K), GameControl.Mouse(MouseButton.Primary)) { Gamepad = GameControl.Gamepad(GamepadButton.North) },
+        new("cycle-cell", "Choose planting spot", GameControl.Key(KeyboardKey.Q)) { Gamepad = GameControl.Gamepad(GamepadButton.RightStick) },
+        new("fields", "Field journal", GameControl.Key(KeyboardKey.F)),
+        new("charge", "Charge water / hoe", GameControl.Key(KeyboardKey.G)),
+        new("cycle-seed", "Next seed packet", GameControl.Key(KeyboardKey.T)) { Gamepad = GameControl.Gamepad(GamepadButton.LeftStick) },
         new("sword", "Swing sword", GameControl.Key(KeyboardKey.J)) { Gamepad = GameControl.Gamepad(GamepadButton.West) },
         new("dodge", "Dodge", GameControl.Key(KeyboardKey.Space)) { Gamepad = GameControl.Gamepad(GamepadButton.East) },
-        new("eat", "Eat broth", GameControl.Key(KeyboardKey.R)) { Gamepad = GameControl.Gamepad(GamepadButton.RightShoulder) },
+        new("eat", "Eat least valuable meal", GameControl.Key(KeyboardKey.R)) { Gamepad = GameControl.Gamepad(GamepadButton.RightShoulder) },
         new("sleep", "Sleep", GameControl.Key(KeyboardKey.B)),
         new("inventory", "Pockets", GameControl.Key(KeyboardKey.I)) { Gamepad = GameControl.Gamepad(GamepadButton.Back) },
         new("stats", "Character", GameControl.Key(KeyboardKey.C)) { Gamepad = GameControl.Gamepad(GamepadButton.LeftShoulder) },
         new("hotbar.1", "Tool 1", GameControl.Key(KeyboardKey.Number1)) { Gamepad = GameControl.Gamepad(GamepadButton.DpadUp) },
-        new("hotbar.2", "Tool 2", GameControl.Key(KeyboardKey.Number2)) { Gamepad = GameControl.Gamepad(GamepadButton.DpadRight) },
+        new("hotbar.2", "Select hoe", GameControl.Key(KeyboardKey.Number2)) { Gamepad = GameControl.Gamepad(GamepadButton.DpadRight) },
         new("hotbar.3", "Tool 3", GameControl.Key(KeyboardKey.Number3)) { Gamepad = GameControl.Gamepad(GamepadButton.DpadDown) },
         new("hotbar.4", "Tool 4", GameControl.Key(KeyboardKey.Number4)) { Gamepad = GameControl.Gamepad(GamepadButton.DpadLeft) },
         new("toggle-hud", "Show / hide HUD", GameControl.Key(KeyboardKey.F9), Rebindable: false),
@@ -78,6 +82,10 @@ public static class TinyFarmShellInput
     [
         ("interact", Controls.Interact),
         ("use-tool", Controls.UseSelected),
+        ("cycle-cell", Controls.CycleCell),
+        ("fields", Controls.Fields),
+        ("charge", Controls.Charge),
+        ("cycle-seed", Controls.CycleSeed),
         ("sword", Controls.Sword),
         ("dodge", Controls.Dodge),
         ("eat", Controls.Eat),
@@ -113,7 +121,7 @@ public static class TinyFarmShellInput
     /// with the mouse wheel).</param>
     /// <param name="walk">Movement chosen by click-to-go, replacing the keys and stick while it lasts.</param>
     public static InputFrame Frame(GameInputState input, long sequence, float seconds,
-        IReadOnlyCollection<ActionId>? extraPresses = null, Vector2? walk = null)
+        IReadOnlyCollection<ActionId>? extraPresses = null, Vector2? walk = null, bool pickedSeed = false)
     {
         var actions = new Dictionary<ActionId, ActionValue>();
         foreach (ActionId extra in extraPresses ?? [])
@@ -122,6 +130,10 @@ public static class TinyFarmShellInput
         }
         foreach ((string shell, ActionId tinyFarm) in Actions)
         {
+            if (pickedSeed && tinyFarm == Controls.UseSelected)
+            {
+                continue;
+            }
             ActionValue value = input.WasPressed(shell) ? ActionValue.Pressed
                 : input.IsDown(shell) ? ActionValue.Held
                 : input.WasReleased(shell) ? ActionValue.Released

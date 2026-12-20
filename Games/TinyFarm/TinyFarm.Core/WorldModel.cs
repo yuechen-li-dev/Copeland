@@ -111,11 +111,16 @@ public sealed record ItemState(
 public sealed record ItemDefinition(ProductId Id, string Name, int BuyPrice, int SellPrice,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TinyFarmFoodEffect? Food = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsKeyItem = false);
-public sealed record CropDefinition(CropId Id, ProductId SeedItemId, ProductId HarvestItemId, int GrowthDays, int WaterRequirement, int Yield);
+public sealed record CropDefinition(CropId Id, ProductId SeedItemId, ProductId HarvestItemId, int GrowthDays,
+    int WaterRequirement, int Yield, CropSeasons? Seasons = null, int Picks = 1, int RegrowDays = 0)
+{
+    public int RequiredGrowth => Seasons is null ? GrowthDays : GrowthDays * TinyFarmCalendar.UnitsPerDay;
+    // Established roots keep their progress. Only the last stretch grows back after picking.
+    public int RegrowthStart => RequiredGrowth - RegrowDays * TinyFarmCalendar.UnitsPerDay;
+    public CookingRecipeId? HarvestRecipe { get; init; }
+}
 public sealed record InventoryStack(ActorId Actor, ProductId Product, int Count);
 public sealed record ShopStock(ProductId Product, int Count, int DailyRestockCount);
-public sealed record FarmPlotState(FarmPlotId Id, LocationId Location, CropId? Crop, int? PlantedDay, int GrowthStage, bool WateredToday,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool PlantedByPlayer = false);
 public sealed record ForageNodeDefinition(
     ForageNodeId Id,
     SceneId Scene,
@@ -195,7 +200,10 @@ public sealed class TinyFarmDefinitions
         foreach (CropDefinition crop in Crops)
         {
             if (!Items.Any(item => item.Id == crop.SeedItemId) || !Items.Any(item => item.Id == crop.HarvestItemId)
-                || crop.GrowthDays <= 0 || crop.WaterRequirement != 1 || crop.Yield <= 0)
+                || crop.GrowthDays <= 0 || crop.WaterRequirement != 1 || crop.Yield <= 0
+                || crop.HarvestRecipe is CookingRecipeId recipeId && !CookingRecipes.Any(recipe => recipe.Id == recipeId)
+                || crop.Picks < 1 || crop.Picks == 1 && crop.RegrowDays != 0
+                || crop.Picks > 1 && (crop.Seasons is null || crop.RegrowDays <= 0 || crop.RegrowDays >= crop.GrowthDays))
             {
                 throw new InvalidDataException($"Crop definition '{crop.Id}' is invalid for TinyFarm M2 semantics.");
             }
@@ -348,7 +356,11 @@ public enum WorldFact
     FirstCropSold,
     SupperRequested,
     SupperCompleted,
-    SupperSeedPlanted
+    SupperSeedPlanted,
+    SpringTurnipDelivered,
+    SpringSoupDelivered,
+    SpringMushroomsDelivered,
+    SpringRestored
 }
 
 public sealed class TinyFarmState
@@ -384,6 +396,9 @@ public sealed class TinyFarmState
     public const int RpgProfileSaveVersion = 14;
     public const int CraftingSaveVersion = 15;
     public const int ContainerSaveVersion = 16;
+    public const int CalendarSaveVersion = 17;
+    public const int EconomySaveVersion = 18;
+    public const int FieldSaveVersion = 19;
 
     [JsonConstructor]
     public TinyFarmState(
@@ -432,6 +447,8 @@ public sealed class TinyFarmState
     public int Version { get; internal set; }
     public int Minute { get; internal set; }
     public int Day => Minute / 1440 + 1;
+    [JsonIgnore]
+    public CropId SelectedCrop => Slice?.SelectedCrop ?? TinyFarmIds.TurnipCrop;
     public IReadOnlyList<ActorState> Actors => actors;
     public IReadOnlyList<ItemState> Items => items;
     public IReadOnlyList<WorldFact> Facts => facts;
@@ -566,6 +583,7 @@ public static class TinyFarmIds
     public static readonly ActorId Mara = new("mara");
     public static readonly ActorId Elias = new("elias");
     public static readonly ActorId Sela = new("sela");
+    public static readonly ActorId ShippingChest = new("shipping-chest");
     public static readonly LocationId Farmhouse = new("farmhouse");
     public static readonly LocationId TownSquare = new("town-square");
     public static readonly LocationId GeneralStore = new("general-store");
@@ -578,6 +596,8 @@ public static class TinyFarmIds
     public static readonly ItemId Sword = new("sword");
     public static readonly ProductId TurnipSeed = new("turnip-seed");
     public static readonly ProductId Turnip = new("turnip");
+    public static readonly ProductId TurnipSoup = new("turnip-broth");
+    public static readonly ProductId SaltedTurnipSoup = new("salted-turnip-soup");
     public static readonly ProductId HenOfTheWoods = new("hen-of-the-woods");
     public static readonly ProductId SauteedHenOfTheWoods = new("sauteed-hen-of-the-woods");
     public static readonly ProductId Wood = new("wood");

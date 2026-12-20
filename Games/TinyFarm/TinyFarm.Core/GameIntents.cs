@@ -39,6 +39,11 @@ namespace TinyFarm.Core;
 [JsonDerivedType(typeof(OpenContainerIntent), "open-container")]
 [JsonDerivedType(typeof(CloseContainerIntent), "close-container")]
 [JsonDerivedType(typeof(TransferContainerIntent), "transfer-container")]
+[JsonDerivedType(typeof(OrderSeedIntent), "order-seed")]
+[JsonDerivedType(typeof(FieldIntent), "field")]
+[JsonDerivedType(typeof(ChargeIntent), "charge")]
+[JsonDerivedType(typeof(SelectSeedIntent), "select-seed")]
+[JsonDerivedType(typeof(RepairSpringIntent), "repair-spring")]
 public abstract record GameIntent;
 
 public sealed record SetEquipmentIntent(EquipmentSlot Slot, ItemId? Item) : GameIntent;
@@ -73,11 +78,13 @@ public sealed record BuyProductIntent(ProductId Product) : GameIntent;
 
 public sealed record SellProductIntent(ProductId Product) : GameIntent;
 
-public sealed record PlantIntent(FarmPlotId Plot, CropId Crop) : GameIntent;
+public sealed record PlantIntent(FarmPlotId Plot, CropId Crop,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Cell = null) : GameIntent;
 
 public sealed record WaterIntent(FarmPlotId Plot) : GameIntent;
 
-public sealed record HarvestIntent(FarmPlotId Plot) : GameIntent;
+public sealed record HarvestIntent(FarmPlotId Plot,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Cell = null) : GameIntent;
 
 public sealed record GatherIntent(ForageNodeId Node) : GameIntent;
 
@@ -182,7 +189,14 @@ public enum IntentReason
     ContainerClosed,
     KeyItemProtected,
     EquippedItemProtected,
-    InvalidTransfer
+    InvalidTransfer,
+    DeliveriesMissing,
+    AlreadyRepaired,
+    UncultivableGround,
+    InvalidCell,
+    SoilResting,
+    FieldUnavailable,
+    NoToolTargets
 }
 
 public enum GameEventKind
@@ -229,7 +243,13 @@ public enum GameEventKind
     ContainerOpened,
     ContainerClosed,
     ContainerTransferred,
-    ShipmentCollected
+    ShipmentCollected,
+    SpringRepaired,
+    BedTilled,
+    BedLifted,
+    SeedSelected,
+    FieldTended,
+    ToolCharged
 }
 
 public enum DialogueTopic
@@ -269,7 +289,8 @@ public sealed record GameEvent(
     EnemyId? Enemy = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     EnemyKind? EnemyKind = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TinyFarmSkill? Skill = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TinyFarmSkill? Skill = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Cell = null);
 
 public sealed record IntentResult(IntentEnvelope Envelope, IntentResultStatus Status, IntentReason Reason, IReadOnlyList<GameEvent> Events);
 

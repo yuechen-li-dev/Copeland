@@ -57,14 +57,34 @@ public static class TinyFarmTextProjection
                 .Where(stack => stack.Actor == player.Id)
                 .Select(stack => $"{stack.Product.Value} x{stack.Count}");
             string products = string.Join(", ", productDescriptions);
-            IEnumerable<string> plotDescriptions = state.FarmPlots.Select(plot => plot.Crop is null
-                ? $"{plot.Id.Value}: empty"
-                : $"{plot.Id.Value}: {plot.Crop.Value.Value} stage {plot.GrowthStage}");
+            IEnumerable<string> plotDescriptions = state.FarmPlots.Select(plot =>
+            {
+                if (state.Slice is not null)
+                {
+                    return DescribeBed(plot);
+                }
+                return plot.Crop is null
+                    ? $"{plot.Id.Value}: empty"
+                    : $"{plot.Id.Value}: {plot.Crop.Value.Value} stage {plot.GrowthStage}";
+            });
             string plots = string.Join(", ", plotDescriptions);
             text.Append(" | Products: ").Append(products.Length == 0 ? "empty" : products)
                 .AppendLine().Append("Plots: ").Append(plots);
         }
         return text.ToString();
+    }
+
+    internal static string DescribeBed(FarmPlotState bed)
+    {
+        string[] cells = new string[FarmPlotState.Capacity];
+        for (int cell = 0; cell < cells.Length; cell++)
+        {
+            cells[cell] = bed.PlantAt(cell) is FarmPlant plant
+                ? $"{plant.Crop.Value}:{plant.GrowthStage}"
+                : "empty";
+        }
+        string water = bed.WateredToday ? "wet" : "dry";
+        return $"{bed.Id.Value} {water} [{string.Join(", ", cells)}]";
     }
 }
 

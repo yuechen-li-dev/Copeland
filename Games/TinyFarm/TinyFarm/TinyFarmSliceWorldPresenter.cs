@@ -18,19 +18,14 @@ internal sealed partial class TinyFarmWorldPresenter
                     new WorldPoint2(doorway.Position.X + doorway.Width / 2.0, doorway.Position.Y + .4),
                     elapsed, doorway.Position.Y, .78));
             }
-            else if (item.Kind is SceneObjectKind.Bed or SceneObjectKind.CookingStation or SceneObjectKind.Plot)
+            else if (item.Kind is SceneObjectKind.Bed or SceneObjectKind.CookingStation)
             {
-                int pose = item.Kind switch
-                {
-                    SceneObjectKind.Bed => 0,
-                    SceneObjectKind.CookingStation => 1,
-                    _ => 2
-                };
+                int pose = item.Kind == SceneObjectKind.Bed ? 0 : 1;
                 double feetY = item.Position.Y + item.Height;
                 worldSpriteScratch.Add(new WorldSprite(new WorldPresentationId("opening-prop-" + item.Id.Value),
                     new WorldPoint2(item.Position.X + item.Width / 2.0, feetY), sliceArt.Props.Id,
                     pose.ToString(), null, elapsed, false, 1, Native2DTint.White,
-                    item.Kind == SceneObjectKind.Plot ? WorldSpriteLayer.Ground : WorldSpriteLayer.Actors, feetY, false));
+                    WorldSpriteLayer.Actors, feetY, false));
             }
             else if (item.Id.Value == "hill")
             {
@@ -46,6 +41,15 @@ internal sealed partial class TinyFarmWorldPresenter
                 {
                     double x = item.Position.X + .75 + section * 1.5;
                     double feetY = item.Position.Y + 1;
+                    // Seat the spring inside the existing solid fence, leaving both plot approaches open.
+                    if (section == 1 && frame.ActiveScene == TinyFarmSceneIds.Farm)
+                    {
+                        string pose = TinyFarmSpring.IsRestored(game.State) ? "3" : "2";
+                        worldSpriteScratch.Add(new WorldSprite(new WorldPresentationId("garden-spring"),
+                            new WorldPoint2(x, feetY + .14), sliceArt.Garden.Id, pose, null, elapsed, false, 1.32,
+                            Native2DTint.White, WorldSpriteLayer.Actors, feetY, false));
+                        continue;
+                    }
                     worldSpriteScratch.Add(new WorldSprite(new WorldPresentationId("opening-fence-" + section),
                         new WorldPoint2(x, feetY), sliceArt.Props.Id, "3", null, elapsed, false, 1,
                         Native2DTint.White, WorldSpriteLayer.Actors, feetY, false));
@@ -58,6 +62,19 @@ internal sealed partial class TinyFarmWorldPresenter
             else if (SlotFor(item) is string slot)
             {
                 AddSlot("object-" + item.Id.Value, slot, item.Position.X + item.Width / 2.0, item.Position.Y + item.Height, elapsed);
+            }
+        }
+        foreach (TinyFarmPlotView bed in frame.Plots)
+        {
+            Native2DTint tint = bed.WateredToday ? new Native2DTint(.59f, .73f, .9f, 1) : Native2DTint.White;
+            AddBed(bed.Id.Value, bed.Position.X, bed.Position.Y, elapsed, tint);
+        }
+        if (ShowingHoe(frame))
+        {
+            HoePreview preview = TinyFarmCultivation.Preview(game.State, game.Definitions.Scenes);
+            if (preview.Action == HoeAction.Till)
+            {
+                AddBed("preview", preview.Tile.X, preview.Tile.Y, elapsed, new Native2DTint(.8f, 1, .82f, .62f));
             }
         }
         foreach (TinyFarmItemView item in frame.GroundItems)
@@ -114,7 +131,13 @@ internal sealed partial class TinyFarmWorldPresenter
                     (frame.SceneWidth + 8) * scale, (frame.SceneHeight + 8) * scale),
                 Native2DUvRect.Full, ResolveTexture(m24Assets.Meadow.Id), new Native2DTint(.83f, .94f, .87f, 1))));
         }
-        if (cave || house)
+        if (frame.ActiveScene == TinyFarmSceneIds.Residence)
+        {
+            context.Present(painterly, pass => pass.SubmitQuad(new NativeQuadSubmission(
+                new Native2DRect(left, top - scale, frame.SceneWidth * scale, (frame.SceneHeight + 1) * scale),
+                Native2DUvRect.Full, painterlyResources.Get(sliceArt.HearthHouse.Id), Native2DTint.White)));
+        }
+        else if (cave || house)
         {
             context.Present(painterly, pass => pass.SubmitQuad(new NativeQuadSubmission(
                 new Native2DRect(left, top, frame.SceneWidth * scale, frame.SceneHeight * scale),
@@ -205,43 +228,293 @@ internal sealed partial class TinyFarmWorldPresenter
         });
     }
 
+    private bool ShowingHoe(TinyFarmFrame frame)
+    {
+        return frame.ActiveScene == TinyFarmSceneIds.Farm && !game.CapturesGameplay
+            && game.State.SelectedHotbarSlot == TinyFarmCultivation.HoeSlot;
+    }
+
+    private void AddBed(string id, int x, int y, TimeSpan elapsed, Native2DTint tint)
+    {
+        worldSpriteScratch.Add(new WorldSprite(new WorldPresentationId("bed-" + id),
+            new WorldPoint2(x + .5, y + .98), sliceArt.Props.Id, "2", null, elapsed, false, .96,
+            tint, WorldSpriteLayer.Ground, y + 1, false));
+    }
+
+    private void DrawIrrigation(VulkanOrderedQuadRenderer pass)
+    {
+        int tier = game.State.Slice?.Fields?.Irrigation ?? 0;
+        if (tier == 0)
+        {
+            return;
+        }
+
+        // Branch only as far as the last tilled bed in each column.
+        float southLeft = 8.35f;
+        float southRight = tier >= 2 ? 11.6f : 8.5f;
+        float westLeft = 4.5f;
+        for (int x = 1; x <= 12; x++)
+        {
+            int first = 8;
+            int end = 8;
+            foreach (FarmPlotState bed in game.State.FarmPlots)
+            {
+                if (bed.Anchor is GridPosition tile && tile.X == x && TinyFarmFields.Supplied(tile, tier))
+                {
+                    first = Math.Min(first, tile.Y);
+                    end = Math.Max(end, tile.Y + 1);
+                }
+            }
+            if (end == first)
+            {
+                continue;
+            }
+            if (x <= 3)
+            {
+                westLeft = Math.Min(westLeft, x);
+            }
+            else
+            {
+                southLeft = Math.Min(southLeft, x);
+                southRight = Math.Max(southRight, x);
+            }
+            Furrow(x, first, end - first, vertical: true);
+        }
+        Furrow(southLeft, 8, southRight - southLeft, vertical: false);
+        if (westLeft < 4.5f)
+        {
+            Furrow(westLeft, 8, 4.5f - westLeft, vertical: false);
+        }
+
+        void Furrow(float x, float y, float length, bool vertical)
+        {
+            Strip(0, length, .135f, 0x3C291CAA);
+            Strip(0, length, .095f, 0x85572DFF);
+            Strip(0, length, .065f, 0x179DA1FF);
+            float flow = game.State.Slice!.Tick % 90 / 180f;
+            for (float d = flow; d + .13f < length; d += .5f)
+            {
+                Strip(d, .13f, .023f, 0xB8FAF1CD);
+            }
+            for (float d = .04f; d < length; d += .35f)
+            {
+                float adjacent = MathF.Sin(d * 19) * .015f;
+                float dx = vertical ? adjacent + .055f : d;
+                float dy = vertical ? d : adjacent + .055f;
+                Tile(pass, x + dx - .027f, y + dy - .025f, .06f, .05f, 0xD6AC6AD9, scale * .025f);
+            }
+
+            void Strip(float offset, float span, float width, uint tint)
+            {
+                float dx = vertical ? 0 : offset;
+                float dy = vertical ? offset : 0;
+                Tile(pass, x + dx - width / 2, y + dy - width / 2, vertical ? width : span + width,
+                    vertical ? span + width : width, tint, scale * width / 2);
+            }
+        }
+    }
+
     private void PresentSliceCrops(NativeLayerFrameContext context, TinyFarmFrame frame)
     {
+        if (frame.ActiveScene != TinyFarmSceneIds.Farm)
+        {
+            return;
+        }
+        context.Present(shapes, pass =>
+        {
+            DrawIrrigation(pass);
+            foreach (TinyFarmPlotView bed in frame.Plots)
+            {
+                for (int cell = 0; cell < FarmPlotState.Capacity; cell++)
+                {
+                    float x = bed.Position.X + .27f + .46f * (cell % 2);
+                    float y = bed.Position.Y + .36f + .42f * (cell / 2);
+                    Tile(pass, x - .17f, y - .075f, .34f, .15f, 0x26171599, scale * .075f);
+                }
+            }
+        });
         context.Present(painterly, pass =>
         {
-            foreach (TinyFarmPlotView plot in frame.Plots)
+            foreach (TinyFarmPlotView bed in frame.Plots)
             {
-                if (plot.Crop is null)
+                for (int cell = 0; cell < FarmPlotState.Capacity; cell++)
+                {
+                    if (TinyFarmFields.Covered(game.State, bed.Id))
+                    {
+                        float cloverX = bed.Position.X + .035f + .42f * (cell % 2);
+                        float cloverY = bed.Position.Y - .05f + .4f * (cell / 2);
+                        DrawFieldArt(pass, FieldAction.Clover, new Native2DRect(left + cloverX * scale,
+                            top + cloverY * scale, .53f * scale, .53f * scale));
+                        continue;
+                    }
+                    if (bed.Cells?[cell] is not FarmPlant plant)
+                    {
+                        continue;
+                    }
+                    CropDefinition crop = game.Definitions.Crop(plant.Crop);
+                    int stage = TinyFarmCalendar.ArtStage(crop, plant.GrowthStage);
+                    float x = bed.Position.X + .27f + .46f * (cell % 2);
+                    float y = bed.Position.Y + .43f + .42f * (cell / 2);
+                    DrawCrop(pass, crop, stage, left + x * scale, top + y * scale, .49f * scale, Native2DTint.White);
+                }
+            }
+            int irrigation = game.State.Slice?.Fields?.Irrigation ?? 0;
+            if (irrigation >= 1)
+            {
+                Waterwork(FieldAction.Channel, 8, 7.04f);
+            }
+            if (irrigation >= 2)
+            {
+                Waterwork(FieldAction.Wheel, 11.15f, 7.04f);
+            }
+            if (irrigation >= 3)
+            {
+                Waterwork(FieldAction.Reservoir, 3.96f, 8);
+            }
+
+            void Waterwork(FieldAction action, float x, float y)
+            {
+                DrawFieldArt(pass, action, new Native2DRect(left + x * scale, top + y * scale, scale, scale));
+            }
+        });
+    }
+
+    private void PresentBedMarkers(NativeLayerFrameContext context, TinyFarmFrame frame)
+    {
+        if (frame.ActiveScene != TinyFarmSceneIds.Farm || !game.Presentation.HudVisible)
+        {
+            return;
+        }
+        FarmPlotId? focus = TinyFarmSpatialQueries.SelectInteractionTarget(
+            game.State, TinyFarmIds.Player, game.Definitions.Scenes)?.Plot;
+        context.Present(shapes, pass =>
+        {
+            foreach (TinyFarmPlotView bed in frame.Plots)
+            {
+                if (bed.WateredToday)
+                {
+                    Tile(pass, bed.Position.X + .21f, bed.Position.Y + .88f, .58f, .04f, 0x93DDEAFF, scale * .02f);
+                }
+                if (TinyFarmFields.Covered(game.State, bed.Id))
                 {
                     continue;
                 }
-                float x = plot.Position.X + .5f;
-                float y = plot.Position.Y + .85f;
-                FarmPlotState truth = game.State.FarmPlots.Single(candidate => candidate.Id == plot.Id);
-                bool ripe = truth.GrowthStage >= game.Definitions.Crop(truth.Crop!.Value).GrowthDays;
-                SpriteFrameMetadata pose = sliceArt.TurnipPose;
-                float sourceFraction = ripe ? 1 : .58f;
-                float size = (float)pose.Scale * scale / 48 * (ripe ? 1 : .6f);
-                float width = pose.Width * size;
-                float height = pose.Height * size * sourceFraction;
-                UvRect uv = pose.Uv;
-                pass.SubmitQuad(new NativeQuadSubmission(
-                    new Native2DRect(left + x * scale - width / 2, top + y * scale - height, width, height),
-                    new Native2DUvRect((float)uv.U0, (float)uv.V0, (float)uv.U1,
-                        (float)(uv.V0 + (uv.V1 - uv.V0) * sourceFraction)),
-                    painterlyResources.Get(sliceArt.Turnip.Id), Native2DTint.White));
+                if (!game.CapturesGameplay && !ShowingHoe(frame) && bed.Id == focus)
+                {
+                    FarmPlotState plot = game.State.FarmPlots.Single(item => item.Id == bed.Id);
+                    if (game.SelectedCell(bed.Id) is int selected)
+                    {
+                        CellCorners(pass, bed, selected, 0xFFF4C4FF);
+                        continue;
+                    }
+                    int ripe = plot.FirstRipe(game.Definitions);
+                    int empty = plot.FirstEmpty();
+                    if (ripe >= 0)
+                    {
+                        CellCorners(pass, bed, ripe, 0xFFDA72FF);
+                    }
+                    if (game.State.SelectedHotbarSlot == 1 && empty >= 0)
+                    {
+                        CellCorners(pass, bed, empty, 0xC3F6ABFF);
+                    }
+                }
+            }
+            if (game.ChargeSeconds > 0)
+            {
+                SceneDefinition farm = game.Definitions.Scenes.Get(TinyFarmSceneIds.Farm);
+                uint glow = game.ChargeSeconds >= .45 ? 0x95FBEEFF : 0xFFF0C588;
+                foreach (FarmPlotState bed in TinyFarmFields.Targets(game.State, game.Definitions.Scenes, game.ChargeTier))
+                {
+                    GridPosition tile = bed.Position(farm);
+                    Corners(pass, tile.X + .5f, tile.Y + .5f, .46f, glow);
+                }
+                return;
+            }
+            if (ShowingHoe(frame))
+            {
+                SceneDefinition farm = game.Definitions.Scenes.Get(TinyFarmSceneIds.Farm);
+                // Mark workable ground only while the hoe is out.
+                for (int y = 0; y < farm.Height; y++)
+                {
+                    for (int x = 0; x < farm.Width; x++)
+                    {
+                        var tile = new GridPosition(x, y);
+                        if (TinyFarmCultivation.IsMeadow(farm, tile)
+                            && !frame.Plots.Any(plot => plot.Position.X == x && plot.Position.Y == y))
+                        {
+                            bool supplied = TinyFarmFields.Supplied(tile, game.State.Slice?.Fields?.Irrigation ?? 0);
+                            uint dot = supplied ? 0x79F4FFFF : 0xEFFEB885;
+                            Tile(pass, x + .46f, y + .46f, .08f, .08f, dot, scale * .04f);
+                        }
+                    }
+                }
+                HoePreview preview = TinyFarmCultivation.Preview(game.State, game.Definitions.Scenes);
+                uint color = preview.Action switch
+                {
+                    HoeAction.Till => 0xC3F6ABFF,
+                    HoeAction.Lift => 0xFFDA72FF,
+                    _ => 0xFF947EFF
+                };
+                Corners(pass, preview.Tile.X + .5f, preview.Tile.Y + .5f, .5f, color);
+                if (preview.Action == HoeAction.Till)
+                {
+                    Tile(pass, preview.Tile.X + .49f, preview.Tile.Y + .1f, .02f, .8f, 0xEBFFBCA0, .01f * scale);
+                    Tile(pass, preview.Tile.X + .1f, preview.Tile.Y + .49f, .8f, .02f, 0xEBFFBCA0, .01f * scale);
+                }
             }
         });
+    }
+
+    private void CellCorners(VulkanOrderedQuadRenderer pass, TinyFarmPlotView bed, int cell, uint color)
+    {
+        float x = bed.Position.X + .27f + .46f * (cell % 2);
+        float y = bed.Position.Y + .29f + .42f * (cell / 2);
+        Corners(pass, x, y, .2f, color);
+    }
+
+    private void Corners(VulkanOrderedQuadRenderer pass, float x, float y, float half, uint color)
+    {
+        float arm = half * .45f;
+        for (int corner = 0; corner < 4; corner++)
+        {
+            float leftX = x + (corner % 2 == 0 ? -half : half);
+            float topY = y + (corner < 2 ? -half : half);
+            Tile(pass, leftX - (corner % 2 == 0 ? 0 : arm) - .015f, topY - .015f,
+                arm + .03f, .03f, color, .015f * scale);
+            Tile(pass, leftX - .015f, topY - (corner < 2 ? 0 : arm) - .015f,
+                .03f, arm + .03f, color, .015f * scale);
+        }
+    }
+
+    // The painted spout and pool are in the second fence section. Keep the flow
+    // on the simulation clock so the spray freezes while the chest is open.
+    private void PresentSpringWater(NativeLayerFrameContext context)
+    {
+        float time = game.State.Slice!.Tick % 3600 / 60f;
         context.Present(shapes, pass =>
         {
-            foreach (TinyFarmPlotView plot in frame.Plots)
+            const float spoutX = 9.25f;
+            const float poolY = 3.53f;
+            for (int drop = 0; drop < 8; drop++)
             {
-                FarmPlotState truth = game.State.FarmPlots.Single(candidate => candidate.Id == plot.Id);
-                if (truth.WateredToday)
+                float phase = (time * 3 + drop / 8f) % 1;
+                float side = drop % 2 == 0 ? -1 : 1;
+                float x = spoutX + side * phase * (.1f + drop * .014f);
+                float y = poolY - .34f * phase * (1 - phase);
+                Tile(pass, x, y, .025f, .035f, 0xD7FCFACC, .015f * scale);
+            }
+            for (int glint = 0; glint < 3; glint++)
+            {
+                float phase = (time + glint / 3f) % 1;
+                float x = spoutX + (glint - 1) * .24f;
+                float y = poolY + .04f + glint % 2 * .09f;
+                float size = .045f * MathF.Sin(phase * MathF.PI);
+                if (size < .008f)
                 {
-                    Tile(pass, plot.Position.X + .75f, plot.Position.Y + .68f, .12f, .12f,
-                        0xB0D7D3FF, scale * .06f);
+                    continue;
                 }
+                Tile(pass, x - size, y, 2 * size, .016f, 0xFDFFE3D0, .008f * scale);
+                Tile(pass, x, y - size, .016f, 2 * size, 0xFDFFE3D0, .008f * scale);
             }
         });
     }

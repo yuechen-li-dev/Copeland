@@ -36,7 +36,11 @@ public sealed record TinyFarmSliceState(
     int Defeats,
     bool CookedBroth = false,
     bool SwordBuffered = false,
-    bool ReturnedHome = false)
+    bool ReturnedHome = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    CropId? SelectedCrop = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    FarmProgress? Fields = null)
 {
     public static TinyFarmSliceState Start(ScenePosition slime) => new(
         0, 12, 0, 0, 0, 0, default, slime, SlimePhase.Watch, 18, default,

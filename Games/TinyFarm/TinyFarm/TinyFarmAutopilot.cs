@@ -97,9 +97,38 @@ internal sealed class TinyFarmAutopilot(TinyFarmGame game)
                 faceX = 0;
             }
             game.Execute(new SpatialMoveIntent(faceX, faceY, 1));
-            game.Execute(new InteractIntent());
+            if (arrived.Plot is FarmPlotId id)
+            {
+                UseCell(id, arrived.Cell);
+            }
+            else
+            {
+                game.Execute(new InteractIntent());
+            }
         }
         return null;
+    }
+
+    private void UseCell(FarmPlotId id, int cell)
+    {
+        FarmPlotState? plot = game.State.FarmPlots.FirstOrDefault(candidate => candidate.Id == id);
+        if (plot is null)
+        {
+            return;
+        }
+        FarmPlant? plant = plot.PlantAt(cell);
+        if (plant is null && game.State.SelectedHotbarSlot == 1)
+        {
+            game.Execute(new PlantIntent(id, game.State.SelectedCrop, cell));
+        }
+        else if (plant is not null && plant.GrowthStage >= game.Definitions.Crop(plant.Crop).RequiredGrowth)
+        {
+            game.Execute(new HarvestIntent(id, cell));
+        }
+        else if (plot.Count > 0 && !plot.WateredToday)
+        {
+            game.Execute(new WaterIntent(id));
+        }
     }
 
     private static bool Near(ScenePosition a, ScenePosition b) =>
@@ -129,10 +158,21 @@ internal sealed class TinyFarmAutopilot(TinyFarmGame game)
                 Consider(actor.WorldPosition);
             }
         }
+        if (definition.Id == TinyFarmSceneIds.Farm)
+        {
+            FarmPlotState? plot = game.State.FarmPlots.FirstOrDefault(bed => bed.Position(definition) == point.Tile);
+            if (plot is not null)
+            {
+                ScenePosition center = ScenePosition.FromGrid(point.Tile);
+                int column = point.XUnits < center.XUnits ? 0 : 1;
+                int rowIndex = point.YUnits < center.YUnits ? 0 : 1;
+                return new TinyFarmAutopilotTarget(center, plot.Id, rowIndex * 2 + column);
+            }
+        }
         foreach (SceneLayoutRow row in definition.Layout)
         {
             SceneObjectKind kind = definition.Object(row.ObjectId).Kind;
-            if (kind is SceneObjectKind.Portal or SceneObjectKind.Plot or SceneObjectKind.Forage
+            if (kind is SceneObjectKind.Portal or SceneObjectKind.Forage
                 or SceneObjectKind.CookingStation or SceneObjectKind.Bed or SceneObjectKind.Tree)
             {
                 Consider(new ScenePosition(
@@ -164,4 +204,4 @@ internal sealed class TinyFarmAutopilot(TinyFarmGame game)
     }
 }
 
-internal readonly record struct TinyFarmAutopilotTarget(ScenePosition Center);
+internal readonly record struct TinyFarmAutopilotTarget(ScenePosition Center, FarmPlotId? Plot = null, int Cell = 0);

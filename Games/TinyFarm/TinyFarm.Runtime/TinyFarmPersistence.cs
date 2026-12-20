@@ -196,7 +196,10 @@ public static class TinyFarmChunkedSaveCodec
             && state.Version != TinyFarmState.AgentAuthoringSaveVersion
             && state.Version != TinyFarmState.RpgProfileSaveVersion
             && state.Version != TinyFarmState.CraftingSaveVersion
-            && state.Version != TinyFarmState.ContainerSaveVersion)
+            && state.Version != TinyFarmState.ContainerSaveVersion
+            && state.Version != TinyFarmState.CalendarSaveVersion
+            && state.Version != TinyFarmState.EconomySaveVersion
+            && state.Version != TinyFarmState.FieldSaveVersion)
         {
             throw new InvalidDataException($"Unsupported TinyFarm game save version {state.Version}.");
         }
@@ -387,8 +390,58 @@ public static class TinyFarmChunkedSaveCodec
             }
         }
 
+        ValidateFields(state, definitions);
+        if (state.Version >= TinyFarmState.CalendarSaveVersion)
+        {
+            if (state.Slice?.SelectedCrop is not CropId selected || !definitions.Crops.Any(crop => crop.Id == selected)
+                || definitions.Crops.Any(crop => crop.Seasons is null || !state.ShopStock.Any(stock => stock.Product == crop.SeedItemId)))
+            {
+                throw new InvalidDataException("The calendar has an unknown seed packet or missing crop stock.");
+            }
+        }
+        else if (state.Slice?.SelectedCrop is not null)
+        {
+            throw new InvalidDataException("Seed selection requires the calendar.");
+        }
         foreach (FarmPlotState plot in state.FarmPlots)
         {
+            if (plot.SeedLevel < 1 || plot.Crop is null && plot.SeedLevel != 1)
+            {
+                throw new InvalidDataException("Invalid seed level.");
+            }
+            if (plot.Harvests != 0 && (plot.Crop is null || state.Slice is null))
+            {
+                throw new InvalidDataException($"Invalid harvest count on bed '{plot.Id}'.");
+            }
+            if (state.Slice is null && (plot.Anchor is not null || plot.NorthEast is not null
+                || plot.SouthWest is not null || plot.SouthEast is not null))
+            {
+                throw new InvalidDataException("Extra planting cells require a campaign save.");
+            }
+            if (state.Slice is not null)
+            {
+                SceneDefinition farm = definitions.Scenes.Get(TinyFarmSceneIds.Farm);
+                bool validSite = plot.Anchor is GridPosition tile
+                    ? TinyFarmCultivation.IsMeadow(farm, tile) && plot.Id == TinyFarmCultivation.MeadowId(tile)
+                    : plot.Id == TinyFarmIds.PlotOne || plot.Id == TinyFarmIds.PlotTwo;
+                if (!validSite || plot.Location != TinyFarmIds.Farmhouse)
+                {
+                    throw new InvalidDataException($"Invalid farm site '{plot.Id}'.");
+                }
+                foreach (FarmPlant plant in plot.Plants())
+                {
+                    CropDefinition? definition = definitions.Crops.SingleOrDefault(candidate => candidate.Id == plant.Crop);
+                    if (definition is null || plant.GrowthStage < 0 || plant.GrowthStage > definition.RequiredGrowth
+                        || plant.SeedLevel < 1 || plant.SeedLevel > TinyFarmFields.Level(state, plant.Crop)
+                        || plant.Harvests < 0 || plant.Harvests >= definition.Picks
+                        || plant.Harvests > 0 && (state.Version < TinyFarmState.EconomySaveVersion
+                            || plant.GrowthStage < definition.RegrowthStart)
+                        || plant.PlantedDay < 1 || plant.PlantedDay > state.Day)
+                    {
+                        throw new InvalidDataException($"Invalid plant on bed '{plot.Id}'.");
+                    }
+                }
+            }
             if (plot.Crop is CropId crop && !definitions.Crops.Any(item => item.Id == crop))
             {
                 throw new InvalidDataException($"Farm plot '{plot.Id}' references unknown crop '{crop}'.");
@@ -521,8 +574,68 @@ public static class TinyFarmChunkedSaveCodec
         }
     }
 
+    private static void ValidateFields(TinyFarmState state, TinyFarmDefinitions definitions)
+    {
+        FarmProgress? fields = state.Slice?.Fields;
+        if ((state.Version >= TinyFarmState.FieldSaveVersion) != (fields is not null))
+        {
+            throw new InvalidDataException("Field progression does not match the campaign.");
+        }
+        if (fields is null)
+        {
+            return;
+        }
+        var crops = definitions.Crops.Select(crop => crop.Id).ToHashSet();
+        if (fields.Irrigation is < 0 or > 3 || fields.Irrigation > 0 && !TinyFarmSpring.IsRestored(state)
+            || fields.Seeds is null || fields.Sites is null || state.Actor(TinyFarmIds.Player).Rpg is null
+            || fields.Seeds.Any(line => line is null || !crops.Contains(line.Crop) || line.Level is < 2 or > 10)
+            || fields.Seeds.Select(line => line.Crop).Distinct().Count() != fields.Seeds.Count)
+        {
+            throw new InvalidDataException("Invalid irrigation or seed registry.");
+        }
+        SceneDefinition farm = definitions.Scenes.Get(TinyFarmSceneIds.Farm);
+        var sites = new HashSet<FarmPlotId> { TinyFarmIds.PlotOne, TinyFarmIds.PlotTwo };
+        for (int y = 0; y < farm.Height; y++)
+        {
+            for (int x = 0; x < farm.Width; x++)
+            {
+                var tile = new GridPosition(x, y);
+                if (TinyFarmCultivation.IsMeadow(farm, tile))
+                {
+                    sites.Add(TinyFarmCultivation.MeadowId(tile));
+                }
+            }
+        }
+        int day = TinyFarmCalendar.FarmDay(state.Minute);
+        foreach (SoilSite site in fields.Sites)
+        {
+            if (site is null || !sites.Remove(site.Id) || site.Experience is < 0 or > 80
+                || site.Health is < 0 or > 100 || site.Fertility is < 0 or > 100
+                || site.Previous is null || site.Previous.Count != FarmPlotState.Capacity
+                || site.Previous.Any(crop => crop.HasValue && !crops.Contains(crop.Value))
+                || site.CompostDay < 0 || site.CompostDay > day
+                || site.CloverUntil != 0 && (site.CloverUntil <= day || site.CloverUntil > day + 2
+                    || !state.FarmPlots.Any(plot => plot.Id == site.Id && plot.Count == 0)))
+            {
+                throw new InvalidDataException("Invalid soil history or cover crop.");
+            }
+        }
+    }
+
     internal static string RuntimeVersionFor(int gameVersion)
     {
+        if (gameVersion >= TinyFarmState.FieldSaveVersion)
+        {
+            return "tiny-farm-fields@19";
+        }
+        if (gameVersion >= TinyFarmState.EconomySaveVersion)
+        {
+            return "tiny-farm-economy@18";
+        }
+        if (gameVersion >= TinyFarmState.CalendarSaveVersion)
+        {
+            return "tiny-farm-calendar@17";
+        }
         if (gameVersion >= TinyFarmState.ContainerSaveVersion)
         {
             return "tiny-farm-containers@16";

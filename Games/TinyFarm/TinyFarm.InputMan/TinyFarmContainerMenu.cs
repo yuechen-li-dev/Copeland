@@ -45,6 +45,14 @@ public sealed partial class TinyFarmGame
 
     public const int ContainerPageSize = 7;
 
+    public bool CatalogueOpen => ContainerState.Catalogue;
+    public bool BuyBed => ContainerState.BuyBed;
+    public bool HasCatalogue => HasFarmOrders && State.Version >= TinyFarmState.EconomySaveVersion;
+
+    public bool HasFarmOrders => OpenContainer == TinyFarmIds.ShippingChest && TinyFarmSupper.IsAuthored(Definitions);
+
+    public bool CanSelectRepair => HasFarmOrders && TinyFarmSpring.IsActive(State) && TinyFarmSpring.DeliveredAll(State);
+
     public IReadOnlyList<TinyFarmInventoryRow> ContainerRows(bool deposit)
     {
         ActorId owner = deposit ? TinyFarmIds.Player : OpenContainer ?? TinyFarmIds.Player;
@@ -57,12 +65,51 @@ public sealed partial class TinyFarmGame
 
     public bool ContainerRowProtected(TinyFarmInventoryRow row)
     {
-        return row.Equipped || row.Item is ItemId item && TinyFarmContainers.IsKey(State.Item(item))
+        return row.Equipped || row.Item is ItemId item && (TinyFarmContainers.IsKey(State.Item(item))
+                || State.Item(item).Owner == TinyFarmIds.Player && TinyFarmContainers.IsEssential(item, Definitions))
             || row.Product is ProductId product && Definitions.Item(product).IsKeyItem;
     }
 
     private void HandleContainerAction(TinyFarmMenuMessage action)
     {
+        if (HasCatalogue && action is Command(TinyFarmMenuCommand.Catalogue))
+        {
+            ContainerState.Catalogue = true;
+            ContainerState.BuyBed = false;
+            ContainerSelection = -1;
+            ContainerDepositSide = true;
+            Status = "Prices include the weekly market bonus. Each morning Sela restocks four of each seed.";
+            return;
+        }
+        if (CatalogueOpen && action is TinyFarmMenuMessage.Packet(var id))
+        {
+            Execute(new SelectSeedIntent(id));
+            return;
+        }
+        if (CatalogueOpen && action is Command(TinyFarmMenuCommand.OrderBed))
+        {
+            Execute(new OrderSeedIntent(FarmPlotState.Capacity));
+            return;
+        }
+        if (HasFarmOrders && action is Command(TinyFarmMenuCommand.CycleSeed))
+        {
+            CycleSeed();
+            return;
+        }
+        if (HasFarmOrders && action is Command(TinyFarmMenuCommand.OrderSeed))
+        {
+            Execute(new OrderSeedIntent());
+            return;
+        }
+        if (CanSelectRepair && action is Command(TinyFarmMenuCommand.RepairSpring))
+        {
+            Execute(new RepairSpringIntent());
+            if (TinyFarmSpring.IsRestored(State))
+            {
+                ContainerSelection = 0;
+            }
+            return;
+        }
         if (action is MoveStack(var moveStack))
         {
             ContainerMoveStack = moveStack;
@@ -105,24 +152,91 @@ public sealed partial class TinyFarmGame
 
     private void HandleContainerInput(InputFrame input)
     {
+        if (CatalogueOpen)
+        {
+            int step = (input.WasPressed(GameControls.UiDown) ? 1 : 0) - (input.WasPressed(GameControls.UiUp) ? 1 : 0);
+            if (step != 0)
+            {
+                CycleSeed(step);
+            }
+            if (input.WasPressed(GameControls.UiLeft) || input.WasPressed(GameControls.UiRight))
+            {
+                ContainerState.BuyBed = input.WasPressed(GameControls.UiRight);
+            }
+            if (input.WasPressed(GameControls.UiConfirm))
+            {
+                DispatchMenu(BuyBed ? TinyFarmUiActions.OrderBed : TinyFarmUiActions.OrderSeed);
+            }
+            return;
+        }
+        // The row above the inventory holds Sela's seed and repair buttons.
+        if (ContainerSelection < 0)
+        {
+            if (input.WasPressed(GameControls.UiUp))
+            {
+                CycleSeed();
+                ContainerDepositSide = true;
+                return;
+            }
+            if (input.WasPressed(GameControls.UiDown))
+            {
+                ContainerSelection = 0;
+            }
+            else if (input.WasPressed(GameControls.UiLeft))
+            {
+                if (ContainerDepositSide && HasCatalogue)
+                {
+                    DispatchMenu(TinyFarmUiActions.Catalogue);
+                    return;
+                }
+                ContainerDepositSide = true;
+            }
+            else if (input.WasPressed(GameControls.UiRight) && CanSelectRepair)
+            {
+                ContainerDepositSide = false;
+            }
+            else if (input.WasPressed(GameControls.UiConfirm))
+            {
+                DispatchMenu(ContainerDepositSide ? TinyFarmUiActions.OrderSeed : TinyFarmUiActions.RepairSpring);
+            }
+            return;
+        }
         if (input.WasPressed(GameControls.UiLeft) || input.WasPressed(GameControls.UiRight))
         {
             ContainerDepositSide = input.WasPressed(GameControls.UiLeft);
             ContainerSelection = 0;
         }
         int offset = ContainerDepositSide ? ContainerPlayerOffset : ContainerChestOffset;
-        TinyFarmInventoryRow[] rows = ContainerRows(ContainerDepositSide).Skip(offset).Take(ContainerPageSize).ToArray();
+        TinyFarmContainerSide side = ContainerDepositSide ? TinyFarmContainerSide.Bag : TinyFarmContainerSide.Chest;
+        IReadOnlyList<TinyFarmInventoryRow> allRows = ContainerRows(ContainerDepositSide);
+        TinyFarmInventoryRow[] rows = allRows.Skip(offset).Take(ContainerPageSize).ToArray();
         if (input.WasPressed(GameControls.UiUp))
         {
+            if (ContainerSelection == 0 && offset > 0)
+            {
+                DispatchMenu(TinyFarmUiActions.ContainerPage(side, -1));
+                ContainerSelection = ContainerPageSize - 1;
+                return;
+            }
+            if (ContainerSelection == 0 && HasFarmOrders)
+            {
+                ContainerSelection = -1;
+                ContainerDepositSide = ContainerDepositSide || !CanSelectRepair;
+                return;
+            }
             ContainerSelection = Math.Max(0, ContainerSelection - 1);
         }
         if (input.WasPressed(GameControls.UiDown))
         {
+            if (ContainerSelection == ContainerPageSize - 1 && offset + ContainerPageSize < allRows.Count)
+            {
+                DispatchMenu(TinyFarmUiActions.ContainerPage(side, 1));
+                return;
+            }
             ContainerSelection = Math.Min(Math.Max(0, rows.Length - 1), ContainerSelection + 1);
         }
         if (input.WasPressed(GameControls.UiConfirm) && ContainerSelection < rows.Length)
         {
-            TinyFarmContainerSide side = ContainerDepositSide ? TinyFarmContainerSide.Bag : TinyFarmContainerSide.Chest;
             DispatchMenu(TinyFarmUiActions.Transfer(side, rows[ContainerSelection].Key));
         }
     }
@@ -139,23 +253,48 @@ public sealed partial class TinyFarmGame
 
     private void ApplyContainerFeedback(IntentResult result)
     {
+        if (result.Envelope.Intent is OrderSeedIntent or RepairSpringIntent)
+        {
+            Status = result.Reason switch
+            {
+                IntentReason.InsufficientFunds => "Short on coins. Ship a harvest and collect the proceeds at 09:00.",
+                IntentReason.StockUnavailable => "Too few packets for that order. Sela restocks each morning.",
+                IntentReason.InventoryFull => "Make room in your pockets for a seed.",
+                _ when result.Status == IntentResultStatus.Rejected => "Order unavailable. " + result.Reason,
+                _ when result.Envelope.Intent is RepairSpringIntent => "The spring is flowing! It waters the two beds by the fence.",
+                _ when result.Events[0].Amount == 0 => "Sela tucked a spare seed into your pockets. Get growing!",
+                _ when result.Envelope.Intent is OrderSeedIntent { Quantity: 4 }
+                    => $"Four {Packet.Id.Value} seeds for {result.Events[0].Amount} coins. Enough for a full bed.",
+                _ => $"One {Packet.Id.Value} seed from Sela for {result.Events[0].Amount} coins."
+            };
+            return;
+        }
         GameEvent? opened = result.Events.FirstOrDefault(value => value.Kind == GameEventKind.ContainerOpened);
         if (opened?.Target is ActorId chest)
         {
             uiFlow.ReturnTo(TinyFarmScreen.Playing);
             uiFlow.Push(TinyFarmScreen.Container);
             OpenContainer = chest;
+            ContainerState.Catalogue = false;
             bool shipping = State.Actor(chest).Agent!.Container!.Shipping;
             Status = shipping
-                ? "Click a row to transfer. Key items stay with you. Shipping pickup: 09:00 daily."
-                : "Click a row to transfer. Key items stay with you. This is storage; nothing is sold.";
+                ? "Pick a row to move goods. Items worth zero coins stay in the chest."
+                : "Pick a row to move goods. Nothing in storage is sold.";
         }
         else if (result.Events.Any(value => value.Kind == GameEventKind.ContainerClosed))
         {
             uiFlow.ReturnTo(TinyFarmScreen.Playing);
-            Status = State.Actor(result.Events.First(value => value.Kind == GameEventKind.ContainerClosed).Target!.Value).Agent!.Container!.Shipping
-                ? "Chest closed. Shipping pickup is at 09:00; later deposits wait until tomorrow."
-                : "Chest closed. Your items remain in storage.";
+            if (TinyFarmSpring.IsRestored(State))
+            {
+                Status = SpringWaterHint();
+            }
+            else
+            {
+                ActorId closed = result.Events.First(value => value.Kind == GameEventKind.ContainerClosed).Target!.Value;
+                Status = State.Actor(closed).Agent!.Container!.Shipping
+                    ? "Pickup is at 09:00. Later deposits wait until tomorrow."
+                    : "Chest closed. Your items remain in storage.";
+            }
         }
         else if (result.Envelope.Intent is TransferContainerIntent transfer)
         {

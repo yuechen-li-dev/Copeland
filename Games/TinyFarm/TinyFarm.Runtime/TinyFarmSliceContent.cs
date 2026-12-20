@@ -65,6 +65,14 @@ public static class TinyFarmSliceContent
             var anchors = scene.Anchors.ToList();
             if (scene.Id == TinyFarmSceneIds.Farm)
             {
+                // The inherited residence exit uses farm.start, now occupied by Mara.
+                SceneLayoutRow door = layout.Single(row => row.ObjectId.Value == "residence-entrance");
+                int arrival = anchors.FindIndex(anchor => anchor.Id.Value == "farm.start");
+                anchors[arrival] = anchors[arrival] with
+                {
+                    Position = ScenePosition.FromGrid(new GridPosition(door.X, door.Y + door.Height)),
+                    Facing = ActorFacing.Down
+                };
                 anchors.Add(new SceneAnchorDefinition(new SceneAnchorId("opening.mara-garden"), scene.Id,
                     ScenePosition.FromGrid(new GridPosition(6, 5)), SceneAnchorKind.Social, TinyFarmIds.Farmhouse));
             }

@@ -69,12 +69,26 @@ public static class TinyFarmSpatialQueries
                     Actor: other.Actor));
         }
 
+        if (state.Slice is not null && scene.Id == TinyFarmSceneIds.Farm)
+        {
+            // Use the same snapped tile as the hoe. Standing on a walkable bed
+            // must not hide the one directly ahead in a row of adjacent beds.
+            GridPosition tile = TinyFarmCultivation.FacingTile(actor);
+            FarmPlotState? bed = state.FarmPlots.FirstOrDefault(plot => plot.Position(scene) == tile);
+            if (bed is not null)
+            {
+                candidates.Add(new InteractionTarget(InteractionTargetKind.Plot, $"object:{bed.Id.Value}",
+                    SceneObject: new SceneObjectId(bed.Id.Value), Plot: bed.Id,
+                    SquaredDistance: actor.WorldPosition.SquaredDistance(ScenePosition.FromGrid(tile))));
+            }
+        }
+
         foreach (SceneLayoutRow row in scene.Layout)
         {
             SceneObjectDefinition definition = scene.Object(row.ObjectId);
             InteractionTargetKind? kind = definition.Kind switch
             {
-                SceneObjectKind.Plot => InteractionTargetKind.Plot,
+                SceneObjectKind.Plot when state.Slice is null => InteractionTargetKind.Plot,
                 SceneObjectKind.Shop => InteractionTargetKind.Shop,
                 SceneObjectKind.Portal => InteractionTargetKind.Portal,
                 SceneObjectKind.Forage when IsAvailable(state, definition.Id) => InteractionTargetKind.ForageNode,
@@ -189,6 +203,12 @@ public static class TinyFarmSpatialQueries
 
         ActorSceneState actor = state.ActorScene(actorId);
         SceneDefinition scene = scenes.Get(actor.Scene);
+        if (state.Slice is not null && scene.Id == TinyFarmSceneIds.Farm
+            && state.FarmPlots.Any(plot => plot.Id.Value == objectId.Value))
+        {
+            InteractionTarget? target = SelectInteractionTarget(state, actorId, scenes);
+            return target?.SceneObject == objectId ? target : null;
+        }
         SceneLayoutRow? row = scene.Layout.SingleOrDefault(candidate => candidate.ObjectId == objectId);
         if (row is null)
         {
@@ -197,7 +217,7 @@ public static class TinyFarmSpatialQueries
         SceneObjectDefinition definition = scene.Object(objectId);
         InteractionTargetKind? kind = definition.Kind switch
         {
-            SceneObjectKind.Plot => InteractionTargetKind.Plot,
+            SceneObjectKind.Plot when state.Slice is null => InteractionTargetKind.Plot,
             SceneObjectKind.Shop => InteractionTargetKind.Shop,
             SceneObjectKind.Portal => InteractionTargetKind.Portal,
             SceneObjectKind.Forage when IsAvailable(state, definition.Id) => InteractionTargetKind.ForageNode,

@@ -105,7 +105,7 @@ public sealed partial class TinyFarmResolver
             }
         }
         ReplaceActor(state, actor with { Rpg = profile });
-        if (actor.IsPlayer && state.Slice is not null)
+        if (actor.IsPlayer && state.Slice is not null && quote.Recipe.OutputProduct == TinyFarmIds.TurnipSoup)
         {
             state.Slice = state.Slice with { CookedBroth = true };
         }
@@ -176,9 +176,14 @@ public sealed partial class TinyFarmResolver
         ProductId? product = intent.Product;
         if (product is null)
         {
+            // The quick meal button should not consume expensive orders just because
+            // their names sort first. Explicit pocket and stove choices always win.
             product = state.InventoryStacks.Where(stack => stack.Actor == actor.Id && stack.Count > 0)
-                .OrderBy(stack => stack.Product.Value, StringComparer.Ordinal)
-                .FirstOrDefault(stack => definitions!.Item(stack.Product).Food is not null)?.Product;
+                .Select(stack => definitions!.Item(stack.Product))
+                .Where(candidate => candidate.Food is not null)
+                .OrderBy(candidate => state.Version >= TinyFarmState.EconomySaveVersion ? candidate.SellPrice : 0)
+                .ThenBy(candidate => candidate.Id.Value, StringComparer.Ordinal)
+                .FirstOrDefault()?.Id;
         }
         ItemDefinition? item = definitions?.Items.SingleOrDefault(candidate => candidate.Id == product);
         if (product is null || item?.Food is not TinyFarmFoodEffect food || state.ProductCount(actor.Id, product.Value) <= 0)

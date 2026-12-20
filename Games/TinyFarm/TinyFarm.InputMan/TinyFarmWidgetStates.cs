@@ -40,10 +40,13 @@ internal sealed class TinyFarmCraftingViewState
     public Dictionary<ProductId, int> Inputs { get; } = new();
     public SceneObjectId? Station { get; set; }
     public CookingRecipeId? SelectedRecipe { get; set; }
+    public int IngredientRow { get; set; } = -1;
 }
 
 internal sealed class TinyFarmContainerViewState
 {
+    public bool Catalogue { get; set; }
+    public bool BuyBed { get; set; }
     public ActorId? Container { get; set; }
     public bool MoveStack { get; set; }
     public bool DepositSide { get; set; } = true;

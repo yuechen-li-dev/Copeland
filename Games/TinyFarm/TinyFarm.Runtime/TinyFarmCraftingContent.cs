@@ -5,8 +5,8 @@ public static class TinyFarmCraftingContent
 {
     public static readonly ProductId Water = new("water");
     public static readonly ProductId Salt = new("rock-salt");
-    public static readonly ProductId Soup = new("turnip-broth");
-    public static readonly ProductId SaltedSoup = new("salted-turnip-soup");
+    public static readonly ProductId Soup = TinyFarmIds.TurnipSoup;
+    public static readonly ProductId SaltedSoup = TinyFarmIds.SaltedTurnipSoup;
     public static readonly CookingRecipeId Recipe = new("turnip-broth");
     public static readonly ItemId RecipeCard = new("turnip-soup-recipe-card");
     public static readonly ForageNodeId SaltOutcrop = new("farm-rock-salt");

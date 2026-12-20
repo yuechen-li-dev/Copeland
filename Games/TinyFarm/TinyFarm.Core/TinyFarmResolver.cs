@@ -92,6 +92,10 @@ public sealed partial class TinyFarmResolver
             OpenContainerIntent open => ResolveOpenContainer(state, actor, envelope, open.Container),
             CloseContainerIntent close => ResolveCloseContainer(state, actor, envelope, close.Container),
             TransferContainerIntent transfer => ResolveContainerTransfer(state, actor, envelope, transfer),
+            OrderSeedIntent or RepairSpringIntent => ResolveFarmOrder(state, actor, envelope),
+            FieldIntent field => ResolveField(state, actor, envelope, field),
+            ChargeIntent charge => ResolveCharge(state, actor, envelope, charge),
+            SelectSeedIntent seed => ResolveSelectSeed(state, actor, envelope, seed),
             SetEquipmentIntent equip => ResolveEquipment(state, actor, envelope, equip),
             SliceTickIntent => ResolveSliceTick(state, envelope),
             SwordIntent => ResolveSliceSword(state, envelope),
@@ -160,6 +164,10 @@ public sealed partial class TinyFarmResolver
             return Rejected(envelope, IntentReason.NoSelectedBinding);
         }
 
+        if (state.Slice is not null && state.SelectedHotbarSlot == TinyFarmCultivation.HoeSlot)
+        {
+            return ResolveHoe(state, actor, envelope);
+        }
         HotbarSlot slot = TinyFarmHotbar.DefaultSlots.Single(candidate =>
             candidate.Id.Value == state.SelectedHotbarSlot);
         if (slot.Binding is null)
@@ -207,7 +215,10 @@ public sealed partial class TinyFarmResolver
             return Rejected(envelope, IntentReason.UnsupportedSelectedUse);
         }
 
-        if (state.ProductCount(actor.Id, product.Product) <= 0)
+        ProductId binding = state.Version >= TinyFarmState.CalendarSaveVersion && slot.Id.Value == 1
+            ? definitions!.Crop(state.SelectedCrop).SeedItemId
+            : product.Product;
+        if (state.ProductCount(actor.Id, binding) <= 0)
         {
             return Rejected(envelope, IntentReason.SelectedBindingUnavailable);
         }
@@ -239,7 +250,7 @@ public sealed partial class TinyFarmResolver
             state,
             actor,
             envelope,
-            new PlantIntent(plot, TinyFarmIds.TurnipCrop));
+            new PlantIntent(plot, state.SelectedCrop));
     }
 
     private IntentResult ResolveMove(
@@ -595,7 +606,7 @@ public sealed partial class TinyFarmResolver
             if (selected.Plot is FarmPlotId plot)
             {
                 FarmPlotState plotState = state.FarmPlots.Single(candidate => candidate.Id == plot);
-                if (plotState.Crop is null)
+                if (plotState.Count == 0)
                 {
                     if (state.Version >= TinyFarmState.ItemActionSaveVersion)
                     {
@@ -607,10 +618,10 @@ public sealed partial class TinyFarmResolver
                         envelope,
                         new PlantIntent(plot, TinyFarmIds.TurnipCrop));
                 }
-                CropDefinition crop = definitions!.Crop(plotState.Crop.Value);
-                if (plotState.GrowthStage >= crop.GrowthDays)
+                int ripe = plotState.FirstRipe(definitions!);
+                if (ripe >= 0)
                 {
-                    return ResolveHarvest(state, actor, envelope, new HarvestIntent(plot));
+                    return ResolveHarvest(state, actor, envelope, new HarvestIntent(plot, ripe));
                 }
                 if (!plotState.WateredToday)
                 {
@@ -980,6 +991,10 @@ public sealed partial class TinyFarmResolver
             return Rejected(envelope, IntentReason.ForageOutOfRange);
         }
 
+        if (state.Version >= TinyFarmState.ContainerSaveVersion && !CanAddProduct(state, actor.Id, definition.Product, definition.YieldCount))
+        {
+            return Rejected(envelope, IntentReason.InventoryFull);
+        }
         int nodeIndex = state.MutableForageNodes.FindIndex(candidate => candidate.Id == node.Id);
         int newCount = checked(state.ProductCount(actor.Id, definition.Product) + definition.YieldCount);
         SetProductCount(state, actor.Id, definition.Product, newCount);
@@ -1332,7 +1347,6 @@ public sealed partial class TinyFarmResolver
         {
             new(GameEventKind.TimeAdvanced, actor.Id, Amount: intent.Minutes)
         };
-        int previousDay = state.Day;
         if (state.Version >= TinyFarmState.EnergySaveVersion)
         {
             for (int index = 0; index < state.MutableActorEnergy.Count; index++)
@@ -1354,12 +1368,7 @@ public sealed partial class TinyFarmResolver
             ReturnSlicePlayerForRest(state, events);
             return Accepted(envelope, events);
         }
-        state.Minute += intent.Minutes;
-        CollectShipments(state, events);
-        for (int day = previousDay + 1; day <= state.Day; day++)
-        {
-            AdvanceDay(state, actor.Id, day, events);
-        }
+        AdvanceClock(state, actor.Id, state.Minute + intent.Minutes, events);
 
         return Accepted(envelope, events);
     }
@@ -1377,28 +1386,46 @@ public sealed partial class TinyFarmResolver
             return Rejected(envelope, IntentReason.TargetAbsent);
         }
 
-        ItemDefinition? item = definitions?.Items.SingleOrDefault(candidate => candidate.Id == intent.Product);
+        return PurchaseProduct(state, actor, envelope, shopkeeper, intent.Product);
+    }
+
+    private IntentResult PurchaseProduct(TinyFarmState state, ActorState actor, IntentEnvelope envelope,
+        ActorState shopkeeper, ProductId product, int quantity = 1)
+    {
+        ItemDefinition? item = definitions?.Items.SingleOrDefault(candidate => candidate.Id == product);
         if (item is null)
         {
             return Rejected(envelope, IntentReason.UnknownItem);
         }
 
-        ShopStock? stock = state.ShopStock.SingleOrDefault(candidate => candidate.Product == intent.Product);
-        if (stock is null || stock.Count <= 0)
+        ShopStock? stock = state.ShopStock.SingleOrDefault(candidate => candidate.Product == product);
+        if (stock is null || stock.Count < quantity)
         {
             return Rejected(envelope, IntentReason.StockUnavailable);
         }
 
-        if (actor.Money < item.BuyPrice)
+        int price = checked(item.BuyPrice * quantity);
+        if (envelope.Intent is OrderSeedIntent { Quantity: 1 } && product == TinyFarmIds.TurnipSeed && TinyFarmSpring.NeedsStarterSeed(state, price))
+        {
+            price = 0;
+        }
+        if (actor.Money < price)
         {
             return Rejected(envelope, IntentReason.InsufficientFunds);
         }
-
-        ReplaceActor(state, actor with { Money = actor.Money - item.BuyPrice });
-        ReplaceActor(state, shopkeeper with { Money = shopkeeper.Money + item.BuyPrice });
-        SetProductCount(state, actor.Id, item.Id, state.ProductCount(actor.Id, item.Id) + 1);
-        ReplaceStock(state, stock with { Count = stock.Count - 1 });
-        return Accepted(envelope, new GameEvent(GameEventKind.ItemBought, actor.Id, shopkeeper.Id, Amount: item.BuyPrice, Product: item.Id));
+        if (state.Version >= TinyFarmState.ContainerSaveVersion && !CanAddProduct(state, actor.Id, product, quantity))
+        {
+            return Rejected(envelope, IntentReason.InventoryFull);
+        }
+        if (shopkeeper.Money > int.MaxValue - price)
+        {
+            return Rejected(envelope, IntentReason.StockUnavailable);
+        }
+        ReplaceActor(state, actor with { Money = actor.Money - price });
+        ReplaceActor(state, shopkeeper with { Money = shopkeeper.Money + price });
+        SetProductCount(state, actor.Id, item.Id, state.ProductCount(actor.Id, item.Id) + quantity);
+        ReplaceStock(state, stock with { Count = stock.Count - quantity });
+        return Accepted(envelope, new GameEvent(GameEventKind.ItemBought, actor.Id, shopkeeper.Id, Amount: price, Product: item.Id));
     }
 
     private IntentResult ResolveSellProduct(TinyFarmState state, ActorState actor, IntentEnvelope envelope, SellProductIntent intent)
@@ -1460,11 +1487,21 @@ public sealed partial class TinyFarmResolver
             return Rejected(envelope, IntentReason.NotAdjacent);
         }
 
-        if (plot.Crop is not null)
+        int capacity = state.Slice is null ? 1 : FarmPlotState.Capacity;
+        int cell = intent.Cell ?? plot.FirstEmpty();
+        if (intent.Cell.HasValue && (cell < 0 || cell >= capacity))
+        {
+            return Rejected(envelope, IntentReason.InvalidCell);
+        }
+        if (cell < 0 || cell >= capacity || plot.PlantAt(cell) is not null)
         {
             return Rejected(envelope, IntentReason.PlotOccupied);
         }
 
+        if (TinyFarmFields.Covered(state, plot.Id))
+        {
+            return Rejected(envelope, IntentReason.SoilResting);
+        }
         int seedCount = state.ProductCount(actor.Id, crop.SeedItemId);
         if (seedCount <= 0)
         {
@@ -1472,19 +1509,20 @@ public sealed partial class TinyFarmResolver
         }
 
         SetProductCount(state, actor.Id, crop.SeedItemId, seedCount - 1);
-        ReplacePlot(state, plot with
+        Sow(state, plot.Id, cell, crop.Id);
+        Practice(state, actor.Id, 1);
+        var plant = new FarmPlant(crop.Id, GrowthDay(state), 0, state.Slice is not null && actor.IsPlayer,
+            SeedLevel: TinyFarmFields.Level(state, crop.Id));
+        ReplacePlot(state, plot.WithPlant(cell, plant) with
         {
-            Crop = crop.Id,
-            PlantedDay = state.Day,
-            GrowthStage = 0,
-            WateredToday = false,
-            PlantedByPlayer = state.Slice is not null && actor.IsPlayer
+            WateredToday = plot.WateredToday || TinyFarmCalendar.AutoWater(state, plot, GrowthDay(state))
         });
         if (actor.IsPlayer && state.Facts.Contains(WorldFact.SupperRequested))
         {
             AddFact(state, WorldFact.SupperSeedPlanted);
         }
-        return Accepted(envelope, new GameEvent(GameEventKind.CropPlanted, actor.Id, Crop: crop.Id, Plot: plot.Id));
+        return Accepted(envelope, new GameEvent(GameEventKind.CropPlanted, actor.Id,
+            Crop: crop.Id, Plot: plot.Id, Cell: state.Slice is null ? null : cell));
     }
 
     private IntentResult ResolveWater(TinyFarmState state, ActorState actor, IntentEnvelope envelope, WaterIntent intent)
@@ -1505,7 +1543,7 @@ public sealed partial class TinyFarmResolver
             return Rejected(envelope, IntentReason.NotAdjacent);
         }
 
-        if (plot.Crop is null)
+        if (plot.Count == 0)
         {
             return Rejected(envelope, IntentReason.PlotEmpty);
         }
@@ -1516,7 +1554,9 @@ public sealed partial class TinyFarmResolver
         }
 
         ReplacePlot(state, plot with { WateredToday = true });
-        return Accepted(envelope, new GameEvent(GameEventKind.PlotWatered, actor.Id, Crop: plot.Crop, Plot: plot.Id));
+        Practice(state, actor.Id, 2);
+        return Accepted(envelope, new GameEvent(GameEventKind.PlotWatered, actor.Id,
+            Crop: plot.Plants().First().Crop, Plot: plot.Id));
     }
 
     private IntentResult ResolveHarvest(TinyFarmState state, ActorState actor, IntentEnvelope envelope, HarvestIntent intent)
@@ -1537,57 +1577,99 @@ public sealed partial class TinyFarmResolver
             return Rejected(envelope, IntentReason.NotAdjacent);
         }
 
-        if (plot.Crop is not CropId cropId)
+        if (intent.Cell is int requested && (requested < 0 || requested >= FarmPlotState.Capacity
+            || state.Slice is null && requested != 0))
+        {
+            return Rejected(envelope, IntentReason.InvalidCell);
+        }
+        int cell = intent.Cell ?? plot.FirstRipe(definitions!);
+        if (cell < 0)
+        {
+            return Rejected(envelope, plot.Count == 0 ? IntentReason.PlotEmpty : IntentReason.CropImmature);
+        }
+        if (plot.PlantAt(cell) is not FarmPlant plant)
         {
             return Rejected(envelope, IntentReason.PlotEmpty);
         }
 
-        CropDefinition crop = definitions!.Crop(cropId);
-        if (plot.GrowthStage < crop.GrowthDays)
+        CropDefinition crop = definitions!.Crop(plant.Crop);
+        if (plant.GrowthStage < crop.RequiredGrowth)
         {
             return Rejected(envelope, IntentReason.CropImmature);
         }
 
-        SetProductCount(state, actor.Id, crop.HarvestItemId, state.ProductCount(actor.Id, crop.HarvestItemId) + crop.Yield);
-        if (state.Slice is TinyFarmSliceState slice && plot.PlantedByPlayer && actor.IsPlayer)
+        int yieldCount = TinyFarmFields.Yield(crop, plant.SeedLevel);
+        if (state.Version >= TinyFarmState.ContainerSaveVersion && !CanAddProduct(state, actor.Id, crop.HarvestItemId, yieldCount))
+        {
+            return Rejected(envelope, IntentReason.InventoryFull);
+        }
+        SetProductCount(state, actor.Id, crop.HarvestItemId, state.ProductCount(actor.Id, crop.HarvestItemId) + yieldCount);
+        if (state.Slice is TinyFarmSliceState slice && plant.PlantedByPlayer && actor.IsPlayer)
         {
             state.Slice = slice with { OwnHarvest = true };
         }
-        ReplacePlot(state, plot with { Crop = null, PlantedDay = null, GrowthStage = 0, WateredToday = false, PlantedByPlayer = false });
+        FarmPlant? regrowing = null;
+        if (plant.Harvests + 1 < crop.Picks)
+        {
+            regrowing = plant with { Harvests = plant.Harvests + 1, GrowthStage = crop.RegrowthStart };
+        }
+        ReplacePlot(state, plot.WithPlant(cell, regrowing) with { WateredToday = state.Slice is not null && plot.WateredToday });
         AddFact(state, WorldFact.FirstCropHarvested);
-        return Accepted(
-            envelope,
-            new GameEvent(
+        var harvested = new GameEvent(
                 GameEventKind.CropHarvested,
                 actor.Id,
-                Amount: crop.Yield,
+                Amount: yieldCount,
                 Dialogue: DialogueTopic.HarvestComment,
                 Product: crop.HarvestItemId,
                 Crop: crop.Id,
-                Plot: plot.Id));
+                Plot: plot.Id,
+                Cell: state.Slice is null ? null : cell);
+        if (actor.IsPlayer && crop.HarvestRecipe is CookingRecipeId recipe
+            && actor.Rpg?.Crafting?.Knows(recipe) == false)
+        {
+            ReplaceActor(state, actor with { Rpg = LearnRecipe(actor.Rpg, recipe, "Garden harvest") });
+            Pick(state, actor, plot.Id, plant);
+            return Accepted(envelope, harvested, new GameEvent(GameEventKind.RecipeLearned, actor.Id, Recipe: recipe));
+        }
+        Pick(state, actor, plot.Id, plant);
+        return Accepted(envelope, harvested);
     }
 
     private void AdvanceDay(TinyFarmState state, ActorId actor, int day, List<GameEvent> events)
     {
         events.Add(new GameEvent(GameEventKind.DayStarted, actor, Day: day));
+        FinishCover(state, day);
+        if (state.Slice is not null && TinyFarmSupper.IsRequested(state))
+        {
+            RefreshRiverbank(state);
+        }
         if (day == 7)
         {
             events.Add(new GameEvent(GameEventKind.Conversation, TinyFarmIds.Mara, Dialogue: DialogueTopic.WeekComment, Day: day));
         }
         foreach (FarmPlotState plot in state.FarmPlots.OrderBy(candidate => candidate.Id.Value, StringComparer.Ordinal).ToArray())
         {
-            if (plot.Crop is null)
+            bool watered = state.Version >= TinyFarmState.CalendarSaveVersion
+                && TinyFarmCalendar.AutoWater(state, plot, day);
+            FarmPlotState next = plot with { WateredToday = watered };
+            for (int cell = 0; plot.WateredToday && cell < FarmPlotState.Capacity; cell++)
             {
-                continue;
+                if (plot.PlantAt(cell) is not FarmPlant plant)
+                {
+                    continue;
+                }
+                CropDefinition crop = definitions!.Crop(plant.Crop);
+                int bonus = TinyFarmFields.Bonus(state, plot.Id, plant.SeedLevel);
+                int stage = TinyFarmCalendar.NextGrowth(crop, plant.GrowthStage, day, bonus);
+                if (stage == plant.GrowthStage)
+                {
+                    continue;
+                }
+                next = next.WithPlant(cell, plant with { GrowthStage = stage });
+                events.Add(new GameEvent(GameEventKind.CropAdvanced, actor, Crop: plant.Crop,
+                    Plot: plot.Id, Amount: stage, Day: day, Cell: state.Slice is null ? null : cell));
             }
-
-            CropDefinition crop = definitions!.Crop(plot.Crop.Value);
-            int stage = plot.WateredToday ? Math.Min(crop.GrowthDays, plot.GrowthStage + 1) : plot.GrowthStage;
-            ReplacePlot(state, plot with { GrowthStage = stage, WateredToday = false });
-            if (stage != plot.GrowthStage)
-            {
-                events.Add(new GameEvent(GameEventKind.CropAdvanced, actor, Crop: crop.Id, Plot: plot.Id, Amount: stage, Day: day));
-            }
+            ReplacePlot(state, next);
         }
 
         foreach (ShopStock stock in state.ShopStock.ToArray())
@@ -1706,17 +1788,15 @@ public sealed partial class TinyFarmResolver
             return false;
         }
 
+        if (state.Version >= TinyFarmState.ContinuousSceneSaveVersion)
+        {
+            return TinyFarmSpatialQueries.SelectInteractionTarget(state, actor, Scenes)?.Plot == plot;
+        }
         SceneDefinition scene = Scenes.Get(TinyFarmSceneIds.Farm);
         SceneLayoutRow row = scene.Layout.Single(item =>
             scene.Object(item.ObjectId).Kind == SceneObjectKind.Plot
             && scene.Object(item.ObjectId).SemanticReference == plot.Value);
-        if (state.Version < TinyFarmState.ContinuousSceneSaveVersion)
-        {
-            return placement.Position.ManhattanDistance(new GridPosition(row.X, row.Y)) == 1;
-        }
-
-        InteractionTarget? target = TinyFarmSpatialQueries.SelectInteractionTarget(state, actor, Scenes);
-        return target?.Plot == plot;
+        return placement.Position.ManhattanDistance(new GridPosition(row.X, row.Y)) == 1;
     }
 
     private void MoveActorToScheduledScene(TinyFarmState state, ActorId actor, LocationId destination)

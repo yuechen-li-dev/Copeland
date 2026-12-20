@@ -52,7 +52,7 @@ public sealed class TinyFarmApp : IGame
         this.terrain = terrain;
         this.assetDirectory = assetDirectory ?? Path.Combine(AppContext.BaseDirectory, "Assets");
         // The full game: the opening, the stove, the shipping chest and supper with Mara.
-        game = new TinyFarmGame(new TinyFarmMemorySaveStore(), TinyFarmChapter.Supper)
+        game = new TinyFarmGame(new TinyFarmMemorySaveStore(), TinyFarmChapter.Fields)
         {
             CheckpointHost = RequestCheckpoint,
         };
@@ -70,6 +70,13 @@ public sealed class TinyFarmApp : IGame
             game.Persistence.Validate,
             Restore)
         {
+            Version = 4,
+            Migrations =
+            [
+                new GameSaveMigration(1, node => TinyFarmChapterUpgrade.AddCalendar(node, TinyFarmCalendarContent.Load())),
+                new GameSaveMigration(2, node => TinyFarmChapterUpgrade.AddEconomy(node, TinyFarmEconomyContent.Load())),
+                new GameSaveMigration(3, node => TinyFarmChapterUpgrade.AddFields(node, game.Definitions))
+            ],
             Legacy = () => TinyFarmLegacySaves.Import(legacy, game.Definitions),
         };
     }
@@ -142,7 +149,8 @@ public sealed class TinyFarmApp : IGame
             || tick.Input.LeftStick != Vector2.Zero;
         (int X, int Y)? steer = autopilot.Steer(moving);
         Vector2? walk = steer is { } direction ? new Vector2(direction.X, direction.Y) : null;
-        var input = TinyFarmShellInput.Frame(tick.Input, tick.Index, tick.Seconds, WheelHotbar(tick.Input.Pointer), walk);
+        bool pickedSeed = TryPickSeed(tick.Input.Pointer);
+        var input = TinyFarmShellInput.Frame(tick.Input, tick.Index, tick.Seconds, WheelHotbar(tick.Input.Pointer), walk, pickedSeed);
         string? dialogueBefore = game.Dialogue.Presentation?.OperationId;
         TinyFarmScreen screenBefore = game.Screen;
         int feedbackEpoch = game.FeedbackEpoch;
@@ -172,9 +180,8 @@ public sealed class TinyFarmApp : IGame
     }
 
     /// <summary>
-    /// "walk STAGE" plays one stage of the supper chapter through ordinary resolver intents (the qualification
-    /// walkthrough), so playtests can reach later scenes: burrow, request, riverside, gather, cook, mara (leaves Mara's
-    /// conversation open) and finish.
+    /// "walk STAGE" walks through the chapter or approaches a target for a scripted key press.
+    /// Movement and interactions use the ordinary resolver.
     /// </summary>
     public bool Command(string command)
     {
@@ -211,6 +218,38 @@ public sealed class TinyFarmApp : IGame
                 break;
             case "finish":
                 walkthrough.FinishDialogue();
+                break;
+            case "chest":
+                walkthrough.Approach(game.State.ActorScene(TinyFarmIds.ShippingChest).WorldPosition);
+                break;
+            case "plot-1":
+            case "plot-2":
+                walkthrough.ApproachObject(SceneObjectKind.Plot, words[1]);
+                break;
+            case "meadow":
+                walkthrough.Approach(ScenePosition.FromGrid(new GridPosition(8, 8)), fromSide: true);
+                break;
+            case "bed":
+            case "stove":
+                if (game.State.CurrentScene == TinyFarmSceneIds.Farm)
+                {
+                    walkthrough.Portal("residence-entrance");
+                }
+                if (words[1] == "bed")
+                {
+                    walkthrough.ApproachObject(SceneObjectKind.Bed, "player-bed");
+                }
+                else
+                {
+                    walkthrough.ApproachObject(SceneObjectKind.CookingStation);
+                }
+                break;
+            case "outside":
+                walkthrough.Portal("residence-exit");
+                break;
+            case "mushrooms":
+                walkthrough.GoToRiverside();
+                walkthrough.GatherMushroomsAndReturnHome();
                 break;
             default:
                 return false;
@@ -253,6 +292,46 @@ public sealed class TinyFarmApp : IGame
         facts.Set("tinyfarm.stats-agent", game.Menus.StatsAgent.Value);
         facts.Set("tinyfarm.portrait-actor", TinyFarmPortrait.SelectedActor(game)?.Value ?? "none");
         facts.Set("tinyfarm.hotbar", state.SelectedHotbarSlot);
+        facts.Set("tinyfarm.day", state.Day);
+        int farmDay = TinyFarmCalendar.FarmDay(state.Minute);
+        FarmDate date = TinyFarmCalendar.Date(farmDay);
+        facts.Set("tinyfarm.year", date.Year);
+        facts.Set("tinyfarm.season", date.Season.ToString());
+        facts.Set("tinyfarm.season-day", date.Day);
+        facts.Set("tinyfarm.rain", TinyFarmCalendar.Rains(farmDay));
+        facts.Set("tinyfarm.farming", TinyFarmFields.Skill(state).Rank);
+        facts.Set("tinyfarm.irrigation", state.Slice?.Fields?.Irrigation ?? 0);
+        facts.Set("tinyfarm.clover", state.FarmPlots.Count(plot => TinyFarmFields.Covered(state, plot.Id)));
+        facts.Set("tinyfarm.packet", state.SelectedCrop.Value);
+        foreach (CropDefinition crop in game.Definitions.Crops)
+        {
+            string key = "tinyfarm." + crop.Id.Value;
+            facts.Set(key + ".level", TinyFarmFields.Level(state, crop.Id));
+            facts.Set(key + ".stock", state.ProductCount(TinyFarmIds.Player, crop.SeedItemId));
+            facts.Set(key + ".picked", state.ProductCount(TinyFarmIds.Player, crop.HarvestItemId));
+            facts.Set(key + ".regrowing", state.FarmPlots.SelectMany(bed => bed.Plants())
+                .Count(plant => plant.Crop == crop.Id && plant.Harvests > 0));
+            facts.Set(key + ".growth", state.FarmPlots.SelectMany(bed => bed.Plants())
+                .Where(plant => plant.Crop == crop.Id && plant.PlantedByPlayer)
+                .Select(plant => plant.GrowthStage).DefaultIfEmpty().Max());
+        }
+        foreach (ItemDefinition dish in game.Definitions.Items.Where(item => item.Food is not null))
+        {
+            facts.Set($"tinyfarm.dish.{dish.Id.Value}", state.ProductCount(TinyFarmIds.Player, dish.Id));
+        }
+        facts.Set("tinyfarm.sp", state.Actor(TinyFarmIds.Player).Rpg!.SpiritCurrent);
+        facts.Set("tinyfarm.pickup", state.Actor(TinyFarmIds.ShippingChest).Agent!.Container!.LastCollectionCoins);
+        facts.Set("tinyfarm.catalogue", game.Screen == TinyFarmScreen.Container && game.CatalogueOpen);
+        facts.Set("tinyfarm.coins", state.Actor(TinyFarmIds.Player).Money);
+        facts.Set("tinyfarm.seeds", state.ProductCount(TinyFarmIds.Player, TinyFarmIds.TurnipSeed));
+        facts.Set("tinyfarm.turnips", state.ProductCount(TinyFarmIds.Player, TinyFarmIds.Turnip));
+        facts.Set("tinyfarm.watered", state.FarmPlots.Count(plot => plot.WateredToday));
+        facts.Set("tinyfarm.beds", state.FarmPlots.Count);
+        facts.Set("tinyfarm.plants", state.FarmPlots.Sum(plot => plot.Count));
+        facts.Set("tinyfarm.ripe", state.FarmPlots.SelectMany(plot => plot.Plants())
+            .Count(plant => plant.GrowthStage >= game.Definitions.Crop(plant.Crop).RequiredGrowth));
+        facts.Set("tinyfarm.deliveries", TinyFarmSpring.Deliveries.Count(delivery => state.Facts.Contains(delivery.Fact)));
+        facts.Set("tinyfarm.spring", TinyFarmSpring.IsRestored(state));
         if (state.Slice is TinyFarmSliceState slice)
         {
             facts.Set("tinyfarm.broth-cooked", slice.CookedBroth);
@@ -282,7 +361,8 @@ public sealed class TinyFarmApp : IGame
         ui.SetTextMeasurer(font);
         overlay = new TinyFarmNativeOverlay(new LayerId("tinyfarm-hud"), graphics.Plant,
             assets.Shader("AnalyticShape2D.v.ts"), assets.Shader("MsdfText.v.ts"),
-            font, () => ui.Resources(frame), ui.InspectorResource, game, () => layout, () => world.LastCamera);
+            font, () => ui.Resources(frame), ui.InspectorResource, game, () => layout, () => world.LastCamera,
+            world.PresentMenuArt);
         portrait = new TinyFarmPortrait(new LayerId("tinyfarm-portrait"), graphics.Plant,
             TinyFarmShaders.Compile(Path.Combine(assetDirectory, "Shaders", "ForwardTextured.v.ts")), game,
             new TinyFarmCharacterPortraits(assetDirectory), () => layout);
@@ -325,6 +405,25 @@ public sealed class TinyFarmApp : IGame
         {
             layout = layout with { Width = width, Height = height };
         }
+    }
+
+    private bool TryPickSeed(GamePointer pointer)
+    {
+        if (!game.ShowPackets || !pointer.Present || !pointer.WasPressed(GamePointerButton.Primary))
+        {
+            return false;
+        }
+        foreach (CropDefinition crop in game.Definitions.Crops)
+        {
+            var rect = layout.PacketRect(crop.Seasons!.ArtRow);
+            if (pointer.Position.X >= rect.X && pointer.Position.X < rect.X + rect.Width
+                && pointer.Position.Y >= rect.Y && pointer.Position.Y < rect.Y + rect.Height)
+            {
+                game.Execute(new SelectSeedIntent(crop.Id));
+                return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>Hand the cursor to TinyFarm's menu hit-testing, in its 1280x720 menu space.</summary>

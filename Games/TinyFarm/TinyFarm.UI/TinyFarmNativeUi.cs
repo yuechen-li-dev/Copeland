@@ -183,11 +183,23 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
 
     private MachinaPresentationFrame ClockResource(TinyFarmFrame frame)
     {
-        var nodes = new List<UiNode>();
-        nodes.Add(StandardUI.Label($"{frame.CurrentLocationName}  /  {frame.Time}", 0, 0, 400,
-            id: TinyFarmUiIds.Nodes[TinyFarmUiNode.Clock], color: TinyFarmUiTheme.Text));
+        string time = $"Day {game.State.Day}  /  {frame.Time}  /  {frame.CurrentLocationName}";
+        if (game.State.Version >= TinyFarmState.CalendarSaveVersion)
+        {
+            int day = TinyFarmCalendar.FarmDay(game.State.Minute);
+            FarmDate date = TinyFarmCalendar.Date(day);
+            string sky = TinyFarmCalendar.Rains(day) ? "Rain" : "Clear";
+            time = $"Y{date.Year}  {date}  /  {frame.Time}  /  {sky}";
+        }
+        double width = Math.Min(400, time.Length * 10 + 28);
+        UiNode clock = StandardUI.Panel(400 - width, 0, width, 36,
+            id: TinyFarmUiIds.Nodes[TinyFarmUiNode.Clock], style: TinyFarmUiTheme.Panel(), children:
+        [
+            StandardUI.Label(time, 14, 9, width - 24,
+                id: TinyFarmUiIds.Nodes[TinyFarmUiNode.Clock].Child("time"), color: TinyFarmUiTheme.Text)
+        ]);
         return Cache(ViewLayer.Clock).Prepare(
-            UI.Surface(id: TinyFarmUiIds.Nodes[TinyFarmUiNode.ClockSurface], width: 400, height: 34, children: nodes), 400, 34).PresentationFrame;
+            UI.Surface(id: TinyFarmUiIds.Nodes[TinyFarmUiNode.ClockSurface], width: 400, height: 36, children: [clock]), 400, 36).PresentationFrame;
     }
 
     private MachinaPresentationFrame? PromptResource(TinyFarmFrame frame)
@@ -212,6 +224,22 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
                 InteractionTargetKind.Portal => PortalPrompt(frame, target),
                 _ => "E  Interact",
             };
+        if (!game.CapturesGameplay && game.State.CurrentScene == TinyFarmSceneIds.Farm
+            && game.State.SelectedHotbarSlot == TinyFarmCultivation.HoeSlot)
+        {
+            HoePreview preview = TinyFarmCultivation.Preview(game.State, game.Definitions.Scenes);
+            prompt = preview.Action switch
+            {
+                HoeAction.Till => "K  Till a 2 x 2 bed",
+                HoeAction.Lift => "K  Lift empty bed   /   1  Seeds",
+                HoeAction.Occupied => PlotPrompt(target) + "  /  In use",
+                _ => "Hoe the grass south or west of home"
+            };
+        }
+        if (game.ChargeSeconds > 0)
+        {
+            return null;
+        }
         if (prompt is null)
         {
             return null;
@@ -225,18 +253,55 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
             UI.Surface(id: TinyFarmUiIds.Nodes[TinyFarmUiNode.PromptSurface], width: 710, height: 38, children: nodes), 710, 38).PresentationFrame;
     }
 
-    private string PlotPrompt(InteractionTarget target)
+    private string PlotPrompt(InteractionTarget? target)
     {
+        if (target?.Plot is null)
+        {
+            return "Harvest before lifting";
+        }
         FarmPlotState plot = game.State.FarmPlots.Single(candidate => candidate.Id == target.Plot);
-        if (plot.Crop is null)
+        if (TinyFarmFields.Covered(game.State, plot.Id))
         {
-            return "1 + K  Plant turnip";
+            return "Resting under clover  /  F  Details";
         }
-        if (plot.GrowthStage >= game.Definitions.Crop(plot.Crop.Value).GrowthDays)
+        if (game.SelectedCell(plot.Id) is int cell)
         {
-            return "E  Harvest turnip";
+            FarmPlant? plant = plot.PlantAt(cell);
+            string action;
+            if (plant is null)
+            {
+                action = "K  Plant";
+            }
+            else if (plant.GrowthStage >= game.Definitions.Crop(plant.Crop).RequiredGrowth)
+            {
+                action = "E  Harvest";
+            }
+            else
+            {
+                action = plot.WateredToday ? "Watered" : "E  Water bed";
+            }
+            return $"Spot {cell + 1}   {action}   /   Q  Next";
         }
-        return plot.WateredToday ? "Watered / grows after sleep" : "E  Water turnip";
+        string count = $"{plot.Count}/4";
+        if (plot.FirstRipe(game.Definitions) >= 0)
+        {
+            return $"{count}   E  Harvest   /   Q  Spot";
+        }
+        if (plot.Count == 0)
+        {
+            if (game.State.ProductCount(TinyFarmIds.Player, game.Packet.SeedItemId) == 0)
+            {
+                return "Get seeds at the shipping chest";
+            }
+            return $"0/4   1 + K  {game.Packet.Id.Value}   /   Q  Spot";
+        }
+        string water = plot.WateredToday ? "Watered" : "E  Water bed";
+        if (plot.Count < FarmPlotState.Capacity && game.State.SelectedHotbarSlot == 1
+            && game.State.ProductCount(TinyFarmIds.Player, game.Packet.SeedItemId) > 0)
+        {
+            return $"{count}   K  Plant   /   {water}";
+        }
+        return $"{count}   {water}";
     }
 
     private string PortalPrompt(TinyFarmFrame frame, InteractionTarget target)
@@ -253,7 +318,7 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
 
     private UiNode Build(TinyFarmFrame frame)
     {
-        if (game.Screen is TinyFarmScreen.Inventory or TinyFarmScreen.Stats or TinyFarmScreen.Crafting or TinyFarmScreen.Container or TinyFarmScreen.Paused or TinyFarmScreen.Title)
+        if (game.Screen is TinyFarmScreen.Fields or TinyFarmScreen.Inventory or TinyFarmScreen.Stats or TinyFarmScreen.Crafting or TinyFarmScreen.Container or TinyFarmScreen.Paused or TinyFarmScreen.Title)
         {
             return TinyFarmMenuPresentation.Build(game, textMeasurer);
         }
@@ -266,20 +331,40 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
         var nodes = new List<UiNode>();
         int health = game.State.Slice?.Health ?? 0;
         ActorState player = game.State.Actor(TinyFarmIds.Player);
-        nodes.Add(StandardUI.Panel(24, 72, 225, 40, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.Health], style: TinyFarmUiTheme.Panel(), children:
-        [
-            StandardUI.Label($"HP {health}/12  SP {player.Rpg?.SpiritCurrent ?? 0}/{player.Rpg?.SpiritMaximum ?? 0}",
-                12, 10, 210, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.HealthText], color: TinyFarmUiTheme.Accent),
-        ]));
+        int seeds = game.State.ProductCount(TinyFarmIds.Player, game.Packet.SeedItemId);
         string tool = game.State.SelectedHotbarSlot switch
         {
-            1 => "TOOL: SEEDS / 1 + K",
-            3 => "TOOL: AXE / 3 + K",
-            4 => "SWORD / J",
-            _ => "TOOL: TURNIP / 2 + K"
+            1 when game.ShowPackets => "T Seed / K Sow / 2 Hoe",
+            1 when seeds == 0 => "Seeds at the chest",
+            1 => "K Plant  /  2 Hoe",
+            2 => "K Hoe  /  1 Seeds",
+            3 => "Chop wood / 3 + K",
+            4 => "Swing sword / J",
+            _ => "Turnip / 2"
         };
-        nodes.Add(StandardUI.Label(tool, 36, 122, 210, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.SelectedTool],
-            color: TinyFarmUiTheme.Accent));
+        var vitals = new List<UiNode>();
+        Meter(vitals, "HP", 14, health, 12, 0xF18F71FF);
+        Meter(vitals, "SP", 132, player.Rpg?.SpiritCurrent ?? 0, player.Rpg?.SpiritMaximum ?? 0, 0x87D8BBFF);
+        string seedLabel = seeds == 1 ? "seed" : "seeds";
+        string supplies = $"{player.Money} coins  /  {seeds} {seedLabel}";
+        if (game.ShowPackets)
+        {
+            supplies = $"{player.Money}c  /  {game.CropName(game.Packet.Id)} x{seeds}";
+        }
+        vitals.Add(StandardUI.Label(supplies, 14, 53, 225,
+            id: TinyFarmUiIds.Nodes[TinyFarmUiNode.Supplies], color: TinyFarmUiTheme.Accent));
+        vitals.Add(StandardUI.Label(tool, 14, 80, 225,
+            id: TinyFarmUiIds.Nodes[TinyFarmUiNode.SelectedTool], color: TinyFarmUiTheme.Text));
+        nodes.Add(StandardUI.Panel(24, 24, 248, 110, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.Health],
+            style: TinyFarmUiTheme.Panel(0x172F27EE), children: vitals));
+        if (game.ShowPackets)
+        {
+            GardenForecast(nodes);
+        }
+        if (game.State.Slice?.Fields is not null && game.State.CurrentScene == TinyFarmSceneIds.Farm && !game.CapturesGameplay)
+        {
+            FieldHud(nodes);
+        }
         Journal(nodes);
         nodes.Add(StandardUI.Panel(24, 662, 910, 36, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.SliceStatus], style: TinyFarmUiTheme.Panel(), children:
         [
@@ -316,34 +401,166 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
         return UI.Surface(id: TinyFarmUiIds.Nodes[TinyFarmUiNode.OpeningSlice], width: 1280, height: 720, children: nodes);
     }
 
-    /// <summary>The prototype's supper journal, now the journal for whichever chapter is under way.</summary>
+    private void FieldHud(List<UiNode> nodes)
+    {
+        var key = TinyFarmUiIds.Nodes[TinyFarmUiNode.Health].Child("fields");
+        int rank = TinyFarmFields.Skill(game.State).Rank;
+        string title = $"F  Fields   /   Farm {rank}";
+        string info = rank == 0 ? "Rank 1 unlocks G" : "Hold G  /  1 Wet  2 Hoe";
+        if (game.FieldBed is FarmPlotState bed)
+        {
+            SoilSite soil = game.State.Slice!.Fields!.Soil(bed.Id);
+            title = $"F  Soil {soil.Level}   /   Farm {rank}";
+            info = $"Fert {soil.Fertility}   HP {soil.Health}";
+            if (soil.CloverUntil > 0)
+            {
+                info = $"Rest to {TinyFarmCalendar.Date(soil.CloverUntil)}";
+            }
+            else if (soil.Tired)
+            {
+                info += "  Slow";
+            }
+        }
+        if (game.ChargeSeconds > 0)
+        {
+            int tier = game.ChargeTier;
+            int count = TinyFarmFields.Targets(game.State, game.Definitions.Scenes, tier).Count();
+            string tool = game.State.SelectedHotbarSlot == 2 ? "Till" : "Water";
+            title = $"{tool} {count}  /  {TinyFarmFields.ChargeCost(tier, rank)} SP";
+            info = game.ChargeSeconds >= .45 ? "Release G to use" : "Charging...";
+        }
+        int y = game.ShowPackets ? 286 : 144;
+        nodes.Add(StandardUI.Panel(24, y, 248, 64, id: key, style: TinyFarmUiTheme.Panel(0x172F27E8), children:
+        [
+            StandardUI.Label(title, 12, 10, 226, id: key.Child("title"), color: TinyFarmUiTheme.Accent),
+            StandardUI.Label(info, 12, 36, 226, id: key.Child("info"), color: TinyFarmUiTheme.Text)
+        ]));
+    }
+
+    private void GardenForecast(List<UiNode> nodes)
+    {
+        int day = TinyFarmCalendar.FarmDay(game.State.Minute);
+        string sky = TinyFarmCalendar.Rains(day + 1) ? "Rain" : "Clear";
+        string title = $"Sow now  /  {game.CropName(game.Packet.Id)}";
+        if (game.State.Slice?.Fields is not null)
+        {
+            title = $"{game.CropName(game.Packet.Id)} Lv{TinyFarmFields.Level(game.State, game.Packet.Id)}  / Sow";
+        }
+        string forecast = game.PacketForecast();
+        string hint = $"Tomorrow  /  {sky}";
+        InteractionTarget? target = TinyFarmSpatialQueries.SelectInteractionTarget(game.State, TinyFarmIds.Player,
+            game.Definitions.Scenes);
+        if (target?.Plot is FarmPlotId id)
+        {
+            FarmPlotState bed = game.State.FarmPlots.Single(plot => plot.Id == id);
+            int? selected = game.SelectedCell(id);
+            int ripe = bed.FirstRipe(game.Definitions);
+            if (selected is null && ripe >= 0)
+            {
+                selected = ripe;
+            }
+            FarmPlant? plant = selected.HasValue ? bed.PlantAt(selected.Value) : bed.Plants().FirstOrDefault();
+            if (TinyFarmFields.Covered(game.State, bed.Id))
+            {
+                title = "Clover cover";
+                forecast = "Resting two dawns";
+                hint = "F  Soil details";
+            }
+            else if (plant is not null)
+            {
+                CropDefinition crop = game.Definitions.Crop(plant.Crop);
+                int start = plant.Harvests == 0 ? 0 : crop.RegrowthStart;
+                int percent = (plant.GrowthStage - start) * 100 / (crop.RequiredGrowth - start);
+                title = $"{game.CropName(crop.Id)}  /  {percent}%";
+                if (crop.Picks > 1)
+                {
+                    title = $"{game.CropName(crop.Id)} {plant.Harvests + 1}/{crop.Picks}   {percent}%";
+                }
+                if (plant.SeedLevel > 1)
+                {
+                    title += $" L{plant.SeedLevel}";
+                }
+                int harvest = TinyFarmCalendar.HarvestDay(crop, plant.GrowthStage, day,
+                    TinyFarmFields.Bonus(game.State, bed.Id, plant.SeedLevel));
+                forecast = percent == 100 ? "Ready to pick" : $"Pick {TinyFarmCalendar.Date(harvest)} if wet";
+                hint = $"Q Spot  /  {sky} next";
+            }
+        }
+        var key = TinyFarmUiIds.Nodes[TinyFarmUiNode.Health].Child("garden");
+        nodes.Add(StandardUI.Panel(24, 188, 248, 90, id: key, style: TinyFarmUiTheme.Panel(0x172F27E8), children:
+        [
+            StandardUI.Label(title, 12, 10, 226, id: key.Child("crop"), color: TinyFarmUiTheme.Accent),
+            StandardUI.Label(forecast, 12, 36, 226, id: key.Child("harvest"), size: TextSize.Md, color: TinyFarmUiTheme.Text),
+            StandardUI.Label(hint, 12, 62, 226, id: key.Child("sky"), size: TextSize.Sm, color: TinyFarmUiTheme.Text)
+        ]));
+    }
+
+    private static void Meter(List<UiNode> nodes, string name, int x, int value, int maximum, uint color)
+    {
+        var id = TinyFarmUiIds.Nodes[TinyFarmUiNode.HealthText].Child(name);
+        nodes.Add(StandardUI.Label($"{name} {value}/{maximum}", x, 11, 108, id: id, color: TinyFarmUiTheme.Text));
+        nodes.Add(StandardUI.Panel(x, 35, 102, 6, id: id.Child("track"),
+            style: TinyFarmUiTheme.Panel(0x0D201DFF) with { CornerRadius = 3, BorderThickness = 0 }));
+        if (value > 0 && maximum > 0)
+        {
+            nodes.Add(StandardUI.Panel(x, 35, 102.0 * value / maximum, 6, id: id.Child("fill"),
+                style: TinyFarmUiTheme.Panel(color) with { CornerRadius = 3, BorderThickness = 0 }));
+        }
+    }
+
     private void Journal(List<UiNode> nodes)
     {
-        string[] objectives = game.Objectives();
-        if (objectives.Length == 0 || TinyFarmSupper.IsComplete(game.State))
+        JournalEntry[] objectives = game.JournalEntries();
+        if (objectives.Length == 0 || game.Dialogue.IsActive)
         {
             return;
         }
-        bool openingDone = game.State.Slice is { LoopComplete: true };
-        if (openingDone && !TinyFarmSupper.IsRequested(game.State))
-        {
-            return;
-        }
+        int total = objectives.Count(entry => entry.Progress != JournalProgress.Note);
+        int completed = objectives.Count(entry => entry.Progress == JournalProgress.Done);
+        var title = TinyFarmUiIds.Nodes[TinyFarmUiNode.JournalTitle];
         var children = new List<UiNode>
         {
-            StandardUI.Label(game.JournalTitle, 18, 10, 310, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.JournalTitle],
+            StandardUI.Label(game.JournalTitle, 16, 13, 254, id: title,
                 color: TinyFarmUiTheme.Accent),
+            StandardUI.Panel(16, 40, 312, 1, id: title.Child("divider"),
+                style: TinyFarmUiTheme.Panel(0xEFD1A45A) with { BorderThickness = 0, CornerRadius = 0 }),
         };
-        double nextY = 44;
+        if (total > 0)
+        {
+            children.Add(StandardUI.Label($"{completed}/{total}", 296, 13, 38,
+                id: title.Child("progress"), color: TinyFarmUiTheme.Accent));
+        }
+        double nextY = 53;
         for (int index = 0; index < objectives.Length; index++)
         {
-            RectNode paragraph = StandardUI.Paragraph(objectives[index], 316, id: TinyFarmUiIds.Objectives[index],
-                variant: MachinaTextVariant.Caption, foreground: TinyFarmUiTheme.Text, measurer: textMeasurer);
-            children.Add(StandardUI.Place(paragraph, 18, nextY));
-            nextY += paragraph.Height!.Value + 6;
+            JournalEntry entry = objectives[index];
+            var id = TinyFarmUiIds.Objectives[index];
+            bool task = entry.Progress != JournalProgress.Note;
+            if (task)
+            {
+                uint fill = entry.Progress switch
+                {
+                    JournalProgress.Done => 0x8DE4B2FF,
+                    JournalProgress.Packed => 0xF1C274FF,
+                    _ => 0x0D201DFF
+                };
+                children.Add(StandardUI.Panel(16, nextY + 3, 10, 10, id: id.Child("mark"),
+                    style: TinyFarmUiTheme.Panel(fill) with { CornerRadius = 5 }));
+            }
+            string text = entry.Progress == JournalProgress.Packed ? entry.Text + " (packed)" : entry.Text;
+            ColorToken color = entry.Progress switch
+            {
+                JournalProgress.Done => ColorToken.Hex(0xA4D7B7FF),
+                JournalProgress.Packed => TinyFarmUiTheme.Accent,
+                _ => TinyFarmUiTheme.Text
+            };
+            RectNode paragraph = StandardUI.Paragraph(text, task ? 292 : 312, id: id,
+                variant: MachinaTextVariant.Caption, foreground: color, measurer: textMeasurer);
+            children.Add(StandardUI.Place(paragraph, task ? 36 : 16, nextY));
+            nextY += paragraph.Height!.Value + 10;
         }
-        nodes.Add(StandardUI.Panel(912, 96, 344, nextY + 8,
-            id: TinyFarmUiIds.Nodes[TinyFarmUiNode.Journal], children: children, style: TinyFarmUiTheme.Panel()));
+        nodes.Add(StandardUI.Panel(912, 72, 344, nextY + 6,
+            id: TinyFarmUiIds.Nodes[TinyFarmUiNode.Journal], children: children, style: TinyFarmUiTheme.Panel(0x172F27EE)));
     }
 
 }

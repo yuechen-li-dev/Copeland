@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Deliverance.Core.Storage;
 using TinyFarm.Core;
 using TinyFarm.InputMan;
@@ -35,7 +36,10 @@ internal static class TinyFarmLegacySaves
             Console.Error.WriteLine("TinyFarm: the pre-shell save could not be read: " + old.Status);
             return null;
         }
-        return TinyFarmChapterUpgrade.Upgrade(old.Persistence.CaptureSnapshot(), old.Definitions.Identity, current.Identity);
+        TinyFarmSemanticSaveSnapshot snapshot = TinyFarmChapterUpgrade.Upgrade(
+            old.Persistence.CaptureSnapshot(), old.Definitions.Identity, current.Identity);
+        return TinyFarmFieldContent.Migrate(TinyFarmEconomyContent.Migrate(
+            TinyFarmCalendarContent.Migrate(snapshot, current)));
     }
 }
 
@@ -46,6 +50,48 @@ internal static class TinyFarmLegacySaves
 /// </summary>
 public static class TinyFarmChapterUpgrade
 {
+    public static JsonNode AddFields(JsonNode node, TinyFarmDefinitions current)
+    {
+        var type = TinyFarmDeliverancePersistence.SnapshotJson;
+        TinyFarmSemanticSaveSnapshot snapshot = node.Deserialize(type)
+            ?? throw new InvalidDataException("The economy campaign was empty.");
+        if (current.Identity != TinyFarmFieldContent.Prefix + snapshot.DefinitionHash
+            || snapshot.World.DefinitionSetId != snapshot.DefinitionHash)
+        {
+            throw new InvalidDataException("Unrecognized economy campaign.");
+        }
+        TinyFarmSemanticSaveSnapshot renamed = Upgrade(snapshot, snapshot.DefinitionHash, current.Identity);
+        return JsonSerializer.SerializeToNode(TinyFarmFieldContent.Migrate(renamed), type)!;
+    }
+
+    public static JsonNode AddEconomy(JsonNode node, TinyFarmDefinitions current)
+    {
+        var type = TinyFarmDeliverancePersistence.SnapshotJson;
+        TinyFarmSemanticSaveSnapshot snapshot = node.Deserialize(type)
+            ?? throw new InvalidDataException("The calendar campaign was empty.");
+        if (current.Identity != TinyFarmEconomyContent.Prefix + snapshot.DefinitionHash
+            || snapshot.World.DefinitionSetId != snapshot.DefinitionHash)
+        {
+            throw new InvalidDataException("Unrecognized calendar campaign.");
+        }
+        TinyFarmSemanticSaveSnapshot renamed = Upgrade(snapshot, snapshot.DefinitionHash, current.Identity);
+        return JsonSerializer.SerializeToNode(TinyFarmEconomyContent.Migrate(renamed), type)!;
+    }
+
+    public static JsonNode AddCalendar(JsonNode node, TinyFarmDefinitions current)
+    {
+        var type = TinyFarmDeliverancePersistence.SnapshotJson;
+        TinyFarmSemanticSaveSnapshot snapshot = node.Deserialize(type)
+            ?? throw new InvalidDataException("The pre-calendar campaign was empty.");
+        if (current.Identity != TinyFarmCalendarContent.Prefix + snapshot.DefinitionHash
+            || snapshot.World.DefinitionSetId != snapshot.DefinitionHash)
+        {
+            throw new InvalidDataException("Unrecognized pre-calendar campaign.");
+        }
+        TinyFarmSemanticSaveSnapshot renamed = Upgrade(snapshot, snapshot.DefinitionHash, current.Identity);
+        return JsonSerializer.SerializeToNode(TinyFarmCalendarContent.Migrate(renamed, current), type)!;
+    }
+
     public static TinyFarmSemanticSaveSnapshot Upgrade(TinyFarmSemanticSaveSnapshot snapshot, string fromIdentity, string toIdentity)
     {
         if (fromIdentity == toIdentity)

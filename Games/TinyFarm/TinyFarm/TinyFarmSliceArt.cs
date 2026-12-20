@@ -17,7 +17,15 @@ internal sealed class TinyFarmSliceArt
 
     public TinyFarmSliceArt()
     {
-        ChestPoses = GridSpriteSheet.Import(Chest, 2, 1, 64);
+        Garden = TinyFarmM24Assets.LoadResource("tinyfarm-garden",
+            Path.Combine(AppContext.BaseDirectory, "Assets/art/spring/garden.png"),
+            "25cf89ddda2052d3c6b2ca901f91dbcfb1144674861e3f08528d83e8eab15352",
+            SpriteSampling.Linear);
+        GardenPoses = GridSpriteSheet.Import(Garden, 2, 2, 58);
+        HearthHouse = TinyFarmM24Assets.LoadResource("tinyfarm-hearth-house",
+            Path.Combine(AppContext.BaseDirectory, "Assets/art/spring/hearth-house.png"),
+            "9c2597f63925d839436849bee0e645cf30c79799a7f0ac0cc0b99adf528e2b8f",
+            SpriteSampling.Linear);
         Title = TinyFarmM24Assets.LoadResource("tinyfarm-title-sleeping-spring",
             Path.Combine(AppContext.BaseDirectory, "Assets/GateA/title-sleeping-spring.png"),
             "78b1ae5809dd2873d96eb0e34fa7dccd01b5ec7c9b1a88e8abb6d44c8a63bf34",
@@ -37,11 +45,22 @@ internal sealed class TinyFarmSliceArt
             "5c73b1bd16fb25464d70360db42ea8bcbc5eef7df45e60109523d6f2cd8b7f8b",
             SpriteSampling.Linear);
         MaraPoses = GridSpriteSheet.Import(Mara, 4, 4, 64);
-        Turnip = TinyFarmM24Assets.LoadResource("tinyfarm-turnip-gate-a",
-            Path.Combine(AppContext.BaseDirectory, "Assets/GateA/turnip.png"),
-            "93cd63902d684125c3b77979b2d35b8a29482a0687263c94ecb713915c775b2e",
-            SpriteSampling.Linear);
-        TurnipPose = GridSpriteSheet.Import(Turnip, 1, 1, 32)[0];
+        CropSheets =
+        [
+            TinyFarmM24Assets.LoadResource("tinyfarm-roots",
+                Path.Combine(AppContext.BaseDirectory, "Assets/art/calendar/roots.png"),
+                "53d33f250da01c978fb10a27dc827db6bd233ab7feef07a2ceec7df3cf7680fd", SpriteSampling.Linear),
+            TinyFarmM24Assets.LoadResource("tinyfarm-leaves",
+                Path.Combine(AppContext.BaseDirectory, "Assets/art/calendar/leaves.png"),
+                "6660c04d7f4b283d1e8d7db6be8b31322497f84c69d81c6207aebdd6c2ac29c4", SpriteSampling.Linear)
+        ];
+        CropPoses = CropSheets.SelectMany(sheet => GridSpriteSheet.Import(sheet, 4, 3, 23)).ToArray();
+        FieldTools = TinyFarmM24Assets.LoadResource("tinyfarm-fields",
+            Path.Combine(AppContext.BaseDirectory, "Assets/art/fields/tools.png"),
+            "6c30ed0f466f04f7d686c042ce45489d120698a87af82baca97f98b76036edac", SpriteSampling.Linear);
+        Dishes = TinyFarmM24Assets.LoadResource("tinyfarm-dishes",
+            Path.Combine(AppContext.BaseDirectory, "Assets/art/kitchen/dishes.png"),
+            "b8d9fdfd7fb6a42653b141b7c49761ab67f9b6a2e2b3431acdeecc57e7e758e8", SpriteSampling.Linear);
         Floors = TinyFarmM24Assets.LoadResource("tinyfarm-floors-gate-a",
             Path.Combine(AppContext.BaseDirectory, "Assets/GateA/floors.png"),
             "2b03eeb10682918c1cd67f1560b9290881c1f178adae40f2f2ca1ad5cafbbd0c",
@@ -63,12 +82,15 @@ internal sealed class TinyFarmSliceArt
             [new GroundBrushStroke([new(2.5, 7.5), new(6, 8), new(13, 8), new(16.5, 8), new(18, 6), new(19.5, 2.5)], .62)], 0xB9A67BC8);
     }
 
-    public SpriteAtlasResource Chest { get; } = TinyFarmChestArt.Create();
-    public IReadOnlyList<SpriteFrameMetadata> ChestPoses { get; }
+    public SpriteAtlasResource Garden { get; }
+    public IReadOnlyList<SpriteFrameMetadata> GardenPoses { get; }
+    public SpriteAtlasResource HearthHouse { get; }
     public SpriteAtlasResource Title { get; }
     public SpriteAtlasResource Floors { get; }
-    public SpriteAtlasResource Turnip { get; }
-    public SpriteFrameMetadata TurnipPose { get; }
+    public SpriteAtlasResource FieldTools { get; }
+    public SpriteAtlasResource Dishes { get; }
+    public IReadOnlyList<SpriteAtlasResource> CropSheets { get; }
+    public IReadOnlyList<SpriteFrameMetadata> CropPoses { get; }
     public SpriteAtlasResource Props { get; }
     public IReadOnlyList<SpriteFrameMetadata> PropPoses { get; }
     public SpriteAtlasResource Bank { get; }

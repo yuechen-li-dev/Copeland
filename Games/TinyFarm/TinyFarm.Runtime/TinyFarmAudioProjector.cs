@@ -58,7 +58,7 @@ public sealed class TinyFarmAudioProjector
         GameEventKind.EnemyDefeated => TinyFarmAudioAssets.SwordSwing,
         GameEventKind.ItemTaken => TinyFarmAudioAssets.Pickup,
         GameEventKind.CropHarvested or GameEventKind.ForageGathered => TinyFarmAudioAssets.Harvest,
-        GameEventKind.ActorMoved => TinyFarmAudioAssets.Footstep,
+        GameEventKind.ActorMoved or GameEventKind.BedTilled or GameEventKind.BedLifted => TinyFarmAudioAssets.Footstep,
         _ => null
     };
 

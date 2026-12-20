@@ -81,14 +81,10 @@ public sealed class TinyFarmWalkthrough(TinyFarmGame game)
     public void PlantForTomorrow()
     {
         SceneDefinition farm = game.Definitions.Scenes.Get(TinyFarmSceneIds.Farm);
-        SceneLayoutRow plot = farm.Layout.First(row =>
-        {
-            SceneObjectDefinition definition = farm.Object(row.ObjectId);
-            return definition.Kind == SceneObjectKind.Plot
-                && game.State.FarmPlots.Any(state => state.Id.Value == definition.SemanticReference && state.Crop is null);
-        });
+        FarmPlotState plot = game.State.FarmPlots.Where(bed => bed.FirstEmpty() >= 0)
+            .OrderBy(bed => bed.Count).First();
         Act(new SelectHotbarSlotIntent(new HotbarSlotId(1)));
-        Approach(Center(plot));
+        Approach(ScenePosition.FromGrid(plot.Position(farm)));
         Act(new UseSelectedIntent());
     }
 
@@ -110,6 +106,11 @@ public sealed class TinyFarmWalkthrough(TinyFarmGame game)
         ItemState mint = game.State.Item(TinyFarmIds.WildMint);
         Approach(mint.GroundPosition ?? throw new InvalidOperationException("The wild mint is not on the riverbank."));
         Act(new InteractIntent());
+        GatherMushroomsAndReturnHome();
+    }
+
+    public void GatherMushroomsAndReturnHome()
+    {
         Approach(game.Definitions.ForageNode(TinyFarmIds.RiversideHenOfTheWoods).Position);
         Act(new InteractIntent());
         Portal("riverside-exit");
@@ -120,14 +121,21 @@ public sealed class TinyFarmWalkthrough(TinyFarmGame game)
     public void CookAtHome()
     {
         Portal("residence-entrance");
-        SceneDefinition house = game.Definitions.Scenes.Get(TinyFarmSceneIds.Residence);
-        SceneLayoutRow stove = house.Layout.First(row => house.Object(row.ObjectId).Kind == SceneObjectKind.CookingStation);
-        Approach(Center(stove));
+        SceneLayoutRow stove = ApproachObject(SceneObjectKind.CookingStation);
         Act(new InteractIntent());
         Act(new CraftIntent(stove.ObjectId, [new CookingRecipeInput(TinyFarmIds.HenOfTheWoods, 1)],
             TinyFarmIds.SauteedHenOfTheWoodsRecipe));
         game.DispatchMenu(TinyFarmUiActions.Close);
         Portal("residence-exit");
+    }
+
+    public SceneLayoutRow ApproachObject(SceneObjectKind kind, string? id = null)
+    {
+        SceneDefinition scene = game.Definitions.Scenes.Get(game.State.ActorScene(TinyFarmIds.Player).Scene);
+        SceneLayoutRow target = scene.Layout.First(row => scene.Object(row.ObjectId).Kind == kind
+            && (id is null || row.ObjectId.Value == id));
+        Approach(Center(target));
+        return target;
     }
 
     public void FinishWithMara()
@@ -192,10 +200,12 @@ public sealed class TinyFarmWalkthrough(TinyFarmGame game)
         }
     }
 
-    public void Approach(ScenePosition target)
+    public void Approach(ScenePosition target, bool fromSide = false)
     {
         SceneDefinition scene = game.Definitions.Scenes.Get(game.State.ActorScene(TinyFarmIds.Player).Scene);
-        (int X, int Y)[] sides = [(0, 1), (1, 0), (-1, 0), (0, -1)];
+        (int X, int Y)[] sides = fromSide
+            ? [(1, 0), (-1, 0), (0, 1), (0, -1)]
+            : [(0, 1), (1, 0), (-1, 0), (0, -1)];
         foreach ((int x, int y) in sides)
         {
             var position = new ScenePosition(target.XUnits + x * 1024, target.YUnits + y * 1024);

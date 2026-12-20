@@ -169,7 +169,8 @@ internal sealed partial class TinyFarmWorldPresenter(
         {
             sliceArt = new TinyFarmSliceArt();
             linearTextures.Add(painterlyResources.Resolve(sliceArt.Title));
-            linearTextures.Add(painterlyResources.Resolve(sliceArt.Chest));
+            linearTextures.Add(painterlyResources.Resolve(sliceArt.Garden));
+            linearTextures.Add(painterlyResources.Resolve(sliceArt.HearthHouse));
             linearTextures.Add(painterlyResources.Resolve(sliceArt.Gardener));
             linearTextures.Add(painterlyResources.Resolve(sliceArt.Slime));
             linearTextures.Add(painterlyResources.Resolve(sliceArt.Mara));
@@ -179,7 +180,12 @@ internal sealed partial class TinyFarmWorldPresenter(
             linearTextures.Add(painterlyResources.Resolve(sliceArt.River));
             linearTextures.Add(painterlyResources.Resolve(sliceArt.Props));
             linearTextures.Add(painterlyResources.Resolve(sliceArt.Floors));
-            linearTextures.Add(painterlyResources.Resolve(sliceArt.Turnip));
+            linearTextures.Add(painterlyResources.Resolve(sliceArt.FieldTools));
+            linearTextures.Add(painterlyResources.Resolve(sliceArt.Dishes));
+            foreach (SpriteAtlasResource sheet in sliceArt.CropSheets)
+            {
+                linearTextures.Add(painterlyResources.Resolve(sheet));
+            }
         }
         if (terrainMode != TinyFarmTerrainMode.Legacy)
         {
@@ -259,8 +265,13 @@ internal sealed partial class TinyFarmWorldPresenter(
         PresentSliceCrops(context, frame);
         PresentSliceTelegraph(context, frame);
         PresentOrdered(context, ordered, ground: false);
+        if (frame.ActiveScene == TinyFarmSceneIds.Farm && TinyFarmSpring.IsRestored(game.State))
+        {
+            PresentSpringWater(context);
+        }
         PresentSliceSword(context, frame);
         PresentOccludedPlayer(context, snapshot, camera.Snapshot());
+        PresentBedMarkers(context, frame);
         var effectCamera = new EffectCameraTransform(Vector2.Zero, new Vector2(left, top), scale / 1024, 1);
         game.Effects.CopyParticleDrawData(particleSnapshots);
         if (particleSnapshots.Count > 0)
@@ -285,6 +296,14 @@ internal sealed partial class TinyFarmWorldPresenter(
                     pass.SubmitSoftShockwave(wave);
                 }
             });
+        }
+        if (!cave && !house)
+        {
+            PresentWeather(context);
+        }
+        if (game.ShowPackets)
+        {
+            PresentPackets(context);
         }
         nativeSubmissionAllocatedBytes += GC.GetAllocatedBytesForCurrentThread() - nativeSubmissionAllocationStart;
         AllocatedBytes += GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
@@ -335,7 +354,7 @@ internal sealed partial class TinyFarmWorldPresenter(
     private Native2DTextureHandle ResolveTexture(SpriteAssetId id)
     {
         if (id == sliceArt.Gardener.Id || id == sliceArt.Slime.Id || id == sliceArt.Mara.Id || id == sliceArt.Props.Id
-            || id == sliceArt.Chest.Id || artSlots.Owns(id))
+            || id == sliceArt.Garden.Id || artSlots.Owns(id))
         {
             return painterlyResources.Get(id);
         }
@@ -465,11 +484,21 @@ internal sealed partial class TinyFarmWorldPresenter(
             TinyFarmAgentSprite appearance = actor.Appearance?.OverworldSprite
                 ?? (actor.Id == TinyFarmIds.Mara ? TinyFarmAgentSprite.Mara : TinyFarmAgentSprite.Gardener);
             double visualScale = (actor.Appearance?.ScalePercent ?? 100) / 100.0;
+            if (actor.IsPlayer && actor.Facing == ActorFacing.Up && frame.ActiveScene == TinyFarmSceneIds.Farm
+                && !game.CapturesGameplay)
+            {
+                // Keep the front two planting spots visible through the broad straw hat.
+                HoePreview ahead = TinyFarmCultivation.Preview(game.State, game.Definitions.Scenes);
+                if (ahead.Bed is not null && (ahead.Action != HoeAction.Till || ShowingHoe(frame)))
+                {
+                    tint = new Native2DTint(1, 1, 1, .36f);
+                }
+            }
             if (appearance == TinyFarmAgentSprite.Chest)
             {
                 int pose = game.State.Actor(actor.Id).Agent?.ObjectPose == TinyFarmObjectPose.Open ? 1 : 0;
                 worldSpriteScratch.Add(new WorldSprite(new WorldPresentationId("actor-" + actor.Id.Value),
-                    new WorldPoint2(x, y), sliceArt.Chest.Id, pose.ToString(), null, elapsed, false, visualScale,
+                    new WorldPoint2(x, y), sliceArt.Garden.Id, pose.ToString(), null, elapsed, false, visualScale,
                     Native2DTint.White, WorldSpriteLayer.Actors, y, false));
                 continue;
             }
@@ -484,7 +513,7 @@ internal sealed partial class TinyFarmWorldPresenter(
             {
                 worldSpriteScratch.Add(new WorldSprite(new WorldPresentationId("actor-" + actor.Id.Value),
                     new WorldPoint2(x, y), sheet.Id, WalkFrame(actor).ToString(), null,
-                    elapsed, false, visualScale, Native2DTint.White, WorldSpriteLayer.Actors, y, false));
+                    elapsed, false, visualScale, actor.IsPlayer ? tint : Native2DTint.White, WorldSpriteLayer.Actors, y, false));
                 continue;
             }
             if (appearance == TinyFarmAgentSprite.Gardener)
@@ -551,13 +580,24 @@ internal sealed partial class TinyFarmWorldPresenter(
 
     private void AddTree(string stableId, double x, double y, TimeSpan elapsed, double spriteScale)
     {
-        worldSpriteScratch.Add(M24Sprite(
+        WorldSprite tree = M24Sprite(
             stableId,
             m24Assets.Tree.Id,
             new WorldPoint2(x, y),
             elapsed,
             y,
-            spriteScale * TreeScale));
+            spriteScale * TreeScale);
+        if (game.State.Version >= TinyFarmState.CalendarSaveVersion)
+        {
+            FarmDate date = TinyFarmCalendar.Date(TinyFarmCalendar.FarmDay(game.State.Minute));
+            tree = date.Season switch
+            {
+                FarmSeason.Autumn => tree with { Tint = new Native2DTint(1f, .63f, .41f, 1f) },
+                FarmSeason.Winter => tree with { Tint = new Native2DTint(.73f, .87f, 1f, 1f) },
+                _ => tree
+            };
+        }
+        worldSpriteScratch.Add(tree);
     }
 
     private WorldSprite M24Sprite(
@@ -600,9 +640,9 @@ internal sealed partial class TinyFarmWorldPresenter(
         {
             return sliceArt.MaraPoses[int.Parse(sprite.SpriteId, System.Globalization.CultureInfo.InvariantCulture)];
         }
-        if (sprite.AssetId == sliceArt.Chest.Id)
+        if (sprite.AssetId == sliceArt.Garden.Id)
         {
-            return sliceArt.ChestPoses[int.Parse(sprite.SpriteId, System.Globalization.CultureInfo.InvariantCulture)];
+            return sliceArt.GardenPoses[int.Parse(sprite.SpriteId, System.Globalization.CultureInfo.InvariantCulture)];
         }
         if (sprite.AssetId == sliceArt.Props.Id)
         {
@@ -772,7 +812,8 @@ internal sealed class TinyFarmNativeOverlay(
     Func<TinyFarmPresentationLayout, MachinaPresentationFrame> inspectorPresentation,
     TinyFarmGame game,
     Func<TinyFarmPresentationLayout> getLayout,
-    Func<Camera2DSnapshot?> getCamera) : INativeLayerPresenter
+    Func<Camera2DSnapshot?> getCamera,
+    Action<NativeLayerFrameContext> presentMenuArt) : INativeLayerPresenter
 {
     private VulkanOrderedQuadRenderer shapes = null!;
     private VulkanOrderedQuadRenderer text = null!;
@@ -842,22 +883,23 @@ internal sealed class TinyFarmNativeOverlay(
                 NativeAnalyticShapeKind.RoundedRect, new Native2DTint(.04f, .10f, .08f, game.Screen == TinyFarmScreen.Title ? .08f : .6f),
                 0, default, 0)));
         }
-        if (game.Presentation.HudVisible || game.Screen is TinyFarmScreen.Inventory or TinyFarmScreen.Stats or TinyFarmScreen.Crafting or TinyFarmScreen.Container or TinyFarmScreen.Paused or TinyFarmScreen.Title)
+        if (game.Presentation.HudVisible || game.Screen is TinyFarmScreen.Fields or TinyFarmScreen.Inventory or TinyFarmScreen.Stats or TinyFarmScreen.Crafting or TinyFarmScreen.Container or TinyFarmScreen.Paused or TinyFarmScreen.Title)
         {
             PresentSegment(context, baseSegments.Base);
         }
-        if (game.Presentation.HudVisible && game.Screen != TinyFarmScreen.Title)
+        if (game.Presentation.HudVisible && game.Screen == TinyFarmScreen.Playing)
         {
             PresentSegment(context, clockSegments.Base);
         }
         PresentSegment(context, baseSegments.Overlay);
+        presentMenuArt(context);
         if (getCamera() is { } camera)
         {
             ScenePosition player = game.State.ActorScene(TinyFarmIds.Player).WorldPosition;
             TinyFarmPresentationLayout layout = getLayout();
             float x = ((float)camera.Viewport.X + (player.XUnits / 1024f - (float)camera.Position.X) * layout.WorldScale - layout.UiLeft) / layout.UiScale;
             float y = ((float)camera.Viewport.Y + (player.YUnits / 1024f - (float)camera.Position.Y) * layout.WorldScale - layout.UiTop) / layout.UiScale;
-            PresentSegment(context, promptSegments.Base, offsetX: Math.Clamp(x + 16, 8, 800), offsetY: Math.Clamp(y + 12, 8, 675));
+            PresentSegment(context, promptSegments.Base, offsetX: Math.Clamp(x + 16, 8, 800), offsetY: Math.Clamp(y + 12, 8, 620));
         }
         if (game.Presentation.InspectorVisible)
         {
@@ -892,7 +934,7 @@ internal sealed class TinyFarmNativeOverlay(
         if (!ReferenceEquals(clockSource, current.Clock))
         {
             clockSource = current.Clock;
-            clockSegments = Realize(current.Clock, 835, 44, splitOverlay: false);
+            clockSegments = Realize(current.Clock, 856, 24, splitOverlay: false);
         }
         if (!ReferenceEquals(promptSource, current.Prompt))
         {

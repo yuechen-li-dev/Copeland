@@ -400,7 +400,9 @@ public static class TinyFarmSimulationSnapshotProjector
         IReadOnlyList<string>? plots = hasItemActions
             ? state.FarmPlots
                 .OrderBy(plot => plot.Id.Value, StringComparer.Ordinal)
-                .Select(plot => $"{plot.Id.Value}:{plot.Crop?.Value ?? string.Empty}:{plot.GrowthStage}")
+                .Select(plot => state.Slice is null
+                    ? $"{plot.Id.Value}:{plot.Crop?.Value ?? string.Empty}:{plot.GrowthStage}"
+                    : TinyFarmTextProjection.DescribeBed(plot))
                 .ToArray()
             : null;
         IReadOnlyList<string>? forageNodes = state.Version >= TinyFarmState.ForageSaveVersion

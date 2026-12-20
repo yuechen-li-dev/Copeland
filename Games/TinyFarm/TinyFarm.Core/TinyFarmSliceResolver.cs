@@ -66,20 +66,16 @@ public sealed partial class TinyFarmResolver
 
     private IntentResult ResolveSliceSleep(TinyFarmState state, IntentEnvelope envelope)
     {
-        if (state.Slice is not TinyFarmSliceState slice || envelope.Actor != TinyFarmIds.Player || state.CurrentScene != TinyFarmSceneIds.Residence
+        if (state.Slice is null || envelope.Actor != TinyFarmIds.Player || state.CurrentScene != TinyFarmSceneIds.Residence
             || TinyFarmSpatialQueries.SelectObjectTarget(state, TinyFarmIds.Player,
                 new SceneObjectId("player-bed"), Scenes) is null)
         {
             return Rejected(envelope, IntentReason.WrongLocation);
         }
-        int minutes = 1440 - state.Minute % 1440 + 360;
         var events = new List<GameEvent>();
-        int tomorrow = state.Day + 1;
-        state.Minute += minutes;
-        CollectShipments(state, events);
-        AdvanceDay(state, envelope.Actor, tomorrow, events);
+        AdvanceClock(state, envelope.Actor, GrowthDay(state) * 1440 + TinyFarmCalendar.Dawn, events);
         RestoreCraftingSpiritForRest(state, envelope.Actor);
-        state.Slice = slice with { Health = 12, HurtTicks = 0, SwordTicks = 0, SwordBuffered = false, DodgeTicks = 0, Slept = true };
+        state.Slice = state.Slice with { Health = 12, HurtTicks = 0, SwordTicks = 0, SwordBuffered = false, DodgeTicks = 0, Slept = true };
         return new IntentResult(envelope, IntentResultStatus.Accepted, IntentReason.None, events);
     }
 
@@ -95,10 +91,7 @@ public sealed partial class TinyFarmResolver
             Facing = ActorFacing.Up
         });
         ReplaceActor(state, state.Actor(TinyFarmIds.Player) with { Location = TinyFarmIds.Farmhouse });
-        int tomorrow = state.Day + 1;
-        state.Minute = (tomorrow - 1) * 1440 + 360;
-        CollectShipments(state, events);
-        AdvanceDay(state, TinyFarmIds.Player, tomorrow, events);
+        AdvanceClock(state, TinyFarmIds.Player, GrowthDay(state) * 1440 + TinyFarmCalendar.Dawn, events);
         RestoreCraftingSpiritForRest(state, TinyFarmIds.Player);
         state.Slice = state.Slice! with
         {

@@ -198,7 +198,7 @@ public sealed class TinyFarmShellTests
             await session.LoadAsync(GameSession.QuickSlot);
             var app = (TinyFarmApp)session.Game;
             Assert.Equal(oldPosition, app.Game.State.ActorScene(TinyFarmIds.Player).WorldPosition);
-            Assert.Equal(TinyFarmChapter.Supper, app.Game.Chapter);
+            Assert.Equal(TinyFarmChapter.Fields, app.Game.Chapter);
         }
         // Once the slot exists, the old save is left alone.
         using var again = new GameSession(new TinyFarmApp(Path.Combine(AppContext.BaseDirectory, "Assets"), legacy), shell);
@@ -217,6 +217,187 @@ public sealed class TinyFarmShellTests
     }
 
     private static string NoLegacySaves => Path.Combine(Path.GetTempPath(), "tinyfarm-no-legacy", Guid.NewGuid().ToString("N"));
+
+    [Fact]
+    public void ManualSpotChoiceCanWaterBesideARipeTurnipAndResetsAfterUse()
+    {
+        using GameSession session = Start(out TinyFarmApp app);
+        session.Input.Adapter.ConnectGamepad(0);
+        Assert.True(app.Command("walk plot-1"));
+        Tap(session, KeyboardKey.Q);
+        Tap(session, KeyboardKey.Q);
+        Pad(session, GamepadButton.RightStick);
+        Assert.Equal(2, app.Game.SelectedCell(TinyFarmIds.PlotOne));
+        Pad(session, GamepadButton.North);
+        Assert.Null(app.Game.SelectedCell(TinyFarmIds.PlotOne));
+        Assert.NotNull(app.Game.State.FarmPlots[0].SouthWest);
+        for (int i = 0; i < 3; i++)
+        {
+            Tap(session, KeyboardKey.Q);
+        }
+        Tap(session, KeyboardKey.E);
+        Assert.True(app.Game.State.FarmPlots[0].WateredToday);
+        Assert.Equal(2, app.Game.State.FarmPlots[0].Count);
+        Tap(session, KeyboardKey.E);
+        Assert.Null(app.Game.State.FarmPlots[0].Crop);
+        Assert.True(app.Game.State.FarmPlots[0].WateredToday);
+        Assert.False(app.Game.State.Slice!.OwnHarvest);
+    }
+
+    [Fact]
+    public void GamepadTillsAndClickToGoPicksTheExactSpotInTheNewBed()
+    {
+        using GameSession session = Start(out TinyFarmApp app);
+        session.Input.Adapter.ConnectGamepad(0);
+        Assert.True(app.Command("walk meadow"));
+        Pad(session, GamepadButton.DpadRight);
+        Pad(session, GamepadButton.North);
+        Assert.Equal(3, app.Game.State.FarmPlots.Count);
+        Pad(session, GamepadButton.DpadUp);
+
+        void ClickSouthEast()
+        {
+            Assert.True(app.WalkTo(new ScenePosition(8 * 1024 + 768, 8 * 1024 + 768)));
+            for (int tick = 0; tick < 600 && app.Walking; tick++)
+            {
+                session.Advance(Tick);
+            }
+            Assert.False(app.Walking);
+        }
+
+        ClickSouthEast();
+        Assert.NotNull(app.Game.State.FarmPlots.Last().SouthEast);
+        Assert.Null(app.Game.State.FarmPlots.Last().Crop);
+        Pad(session, GamepadButton.North);
+        Pad(session, GamepadButton.South);
+        Assert.True(app.Game.State.FarmPlots.Last().WateredToday);
+        Assert.True(app.Command("walk bed"));
+        Tap(session, KeyboardKey.B);
+        Assert.Equal(9, app.Game.State.FarmPlots.Last().GrowthStage);
+        Assert.True(app.Game.State.FarmPlots.Last().WateredToday);
+        Tap(session, KeyboardKey.B);
+        Assert.True(app.Command("walk outside"));
+        ClickSouthEast();
+        FarmPlotState bed = app.Game.State.FarmPlots.Last();
+        Assert.Null(bed.SouthEast);
+        Assert.Equal(18, bed.GrowthStage);
+        Assert.Equal(2, app.Game.State.ProductCount(TinyFarmIds.Player, TinyFarmIds.Turnip));
+    }
+
+    [Fact]
+    public void PacketClickSelectsWithoutPlantingAndStickCyclesBackToTurnip()
+    {
+        using GameSession session = Start(out TinyFarmApp app);
+        session.Input.Adapter.ConnectGamepad(0);
+        Assert.True(app.Command("walk plot-2"));
+        Assert.True(app.Game.ShowPackets);
+        // The headless 960 x 600 surface centres a 960 x 540 HUD, leaving 30 px above it.
+        session.Input.Adapter.RecordPointerPosition(new System.Numerics.Vector2(190, 151));
+        MouseClick(session, MouseButton.Primary);
+        Assert.Equal("eggplant", app.Game.State.SelectedCrop.Value);
+        Assert.Equal(0, app.Game.State.FarmPlots[1].Count);
+        Pad(session, GamepadButton.LeftStick);
+        Assert.Equal(TinyFarmIds.TurnipCrop, app.Game.State.SelectedCrop);
+        Pad(session, GamepadButton.North);
+        Assert.Equal(1, app.Game.State.FarmPlots[1].Count);
+    }
+
+    [Fact]
+    public void CollectingAllSeedsKeepsOrdersAndSoupWithinReach()
+    {
+        using GameSession session = Start(out TinyFarmApp app);
+        var target = new GamePlaytestTarget(session);
+        TinyFarmGame game = app.Game;
+        Assert.True(app.Command("walk plot-1"));
+        Tap(session, KeyboardKey.E);
+        Assert.True(app.Command("walk chest"));
+        Tap(session, KeyboardKey.E);
+        foreach (CropDefinition crop in game.Definitions.Crops.Where(crop => crop.Id != TinyFarmIds.TurnipCrop))
+        {
+            Click(session, target, "withdraw:product:" + crop.SeedItemId.Value);
+        }
+        Assert.True(game.ContainerRows(true).Count > TinyFarmGame.ContainerPageSize);
+        for (int row = 0; row < TinyFarmGame.ContainerPageSize; row++)
+        {
+            Tap(session, KeyboardKey.ArrowDown);
+        }
+        Assert.Equal(TinyFarmGame.ContainerPageSize, game.ContainerPlayerOffset);
+        for (int row = 0; row <= TinyFarmGame.ContainerPageSize; row++)
+        {
+            Tap(session, KeyboardKey.ArrowUp);
+        }
+        Assert.Equal(0, game.ContainerPlayerOffset);
+        Assert.Equal(-1, game.ContainerSelection);
+        Tap(session, KeyboardKey.ArrowUp);
+        Assert.Equal("radish", game.State.SelectedCrop.Value);
+        ItemDefinition[] ingredients = game.StoveIngredients();
+        Assert.Contains(ingredients, item => item.Id == TinyFarmIds.Turnip);
+        Assert.Contains(ingredients, item => item.Id == TinyFarmCraftingContent.Water);
+        Assert.DoesNotContain(ingredients, item => game.Definitions.Crops.Any(crop => crop.SeedItemId == item.Id));
+    }
+
+    [Fact]
+    public void TheCatalogueBuysOneBedAndReturnsToShippingWithTheGamepad()
+    {
+        using GameSession session = Start(out TinyFarmApp app);
+        session.Input.Adapter.ConnectGamepad(0);
+        Assert.True(app.Command("walk chest"));
+        Pad(session, GamepadButton.South);
+        Pad(session, GamepadButton.DpadUp);
+        Pad(session, GamepadButton.DpadLeft);
+        Assert.True(app.Game.CatalogueOpen);
+        Pad(session, GamepadButton.DpadDown);
+        Pad(session, GamepadButton.DpadRight);
+        Pad(session, GamepadButton.South);
+        Assert.Equal(4, app.Game.State.ProductCount(TinyFarmIds.Player, new ProductId("radish-seed")));
+        Assert.Equal(4, app.Game.State.Actor(TinyFarmIds.Player).Money);
+        Pad(session, GamepadButton.East);
+        Assert.False(app.Game.CatalogueOpen);
+        Assert.Equal(TinyFarmScreen.Container, app.Game.Screen);
+        Pad(session, GamepadButton.East);
+        Assert.Equal(TinyFarmScreen.Playing, app.Game.Screen);
+    }
+
+    [Fact]
+    public void GamepadCanMakeSoupAndOrderSeedsWithoutPointerInput()
+    {
+        using GameSession session = Start(out TinyFarmApp app);
+        session.Input.Adapter.ConnectGamepad(0);
+        TinyFarmGame game = app.Game;
+        Assert.True(app.Command("walk plot-1"));
+        Pad(session, GamepadButton.South);
+        Assert.Equal(2, game.State.ProductCount(TinyFarmIds.Player, TinyFarmIds.Turnip));
+        Assert.True(app.Command("walk stove"));
+        Pad(session, GamepadButton.South);
+        Assert.Equal(TinyFarmScreen.Crafting, game.Screen);
+        foreach (ItemDefinition item in game.StoveIngredients())
+        {
+            Pad(session, GamepadButton.DpadDown);
+            if (item.Id == TinyFarmCraftingContent.Water || item.Id == TinyFarmIds.Turnip)
+            {
+                Pad(session, GamepadButton.DpadRight);
+            }
+        }
+        Pad(session, GamepadButton.South);
+        Assert.True(game.State.Slice!.CookedBroth);
+        Assert.Equal(1, game.State.ProductCount(TinyFarmIds.Player, TinyFarmIds.TurnipSoup));
+        Assert.Equal(1, game.State.Day);
+        Assert.True(game.State.Minute < TinyFarmContainers.CollectionMinute);
+        Pad(session, GamepadButton.East);
+        Assert.True(app.Command("walk outside"));
+        ActorSceneState arrival = game.State.ActorScene(TinyFarmIds.Player);
+        Assert.Equal(new GridPosition(4, 5), arrival.Position);
+        Assert.Equal(ActorFacing.Down, arrival.Facing);
+        Assert.NotEqual(game.State.ActorScene(TinyFarmIds.Mara).WorldPosition, arrival.WorldPosition);
+        Assert.True(app.Command("walk chest"));
+        Pad(session, GamepadButton.South);
+        Assert.Equal(TinyFarmScreen.Container, game.Screen);
+        Pad(session, GamepadButton.DpadUp);
+        Pad(session, GamepadButton.South);
+        Assert.Equal(7, game.State.ProductCount(TinyFarmIds.Player, TinyFarmIds.TurnipSeed));
+        Assert.Equal(10, game.State.Actor(TinyFarmIds.Player).Money);
+        Assert.Equal(1, game.State.SelectedHotbarSlot);
+    }
 
     private static void Pad(GameSession session, GamepadButton button)
     {

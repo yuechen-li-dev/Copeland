@@ -1,3 +1,4 @@
+using InputMan.Core;
 using TinyFarm.Core;
 using static TinyFarm.InputMan.TinyFarmMenuMessage;
 using Kind = TinyFarm.InputMan.TinyFarmMenuCommand;
@@ -23,11 +24,86 @@ public sealed partial class TinyFarmGame
         .Select(pair => new CookingRecipeInput(pair.Key, pair.Value)).ToArray();
     public TinyFarmCraftQuote CraftQuote => TinyFarmCrafting.Quote(State, Definitions, TinyFarmIds.Player, CraftInputs);
 
+    public int IngredientRow => CraftingState.IngredientRow;
+
+    // Sprite index in the kitchen atlas. Salted soup shares the broth illustration.
+    private static readonly CookingRecipeId[] DishSprites =
+    [
+        TinyFarmCraftingContent.Recipe, TinyFarmIds.SauteedHenOfTheWoodsRecipe, TinyFarmEconomyContent.Pickles,
+        TinyFarmEconomyContent.Rolls, TinyFarmEconomyContent.Stew, TinyFarmEconomyContent.Roast
+    ];
+
+    public static int DishArt(CookingRecipeId id) => Array.IndexOf(DishSprites, id);
+
+    public IEnumerable<CookingRecipeDefinition> StoveRecipes => Definitions.CookingRecipes
+        .Where(recipe => recipe.Crafting is not null)
+        .OrderBy(recipe => recipe.Id == TinyFarmIds.SauteedHenOfTheWoodsRecipe ? -1 : DishArt(recipe.Id));
+
+    public ItemDefinition[] StoveIngredients()
+    {
+        bool calendar = State.Version >= TinyFarmState.CalendarSaveVersion;
+        return Definitions.Items.Where(item => item.Food is null &&
+                (!calendar || IsRecipeIngredient(item.Id)) &&
+                (State.ProductCount(TinyFarmIds.Player, item.Id) > 0 || CraftInputCounts.ContainsKey(item.Id)
+                    || TinyFarmCrafting.IsSupplied(Definitions, item.Id)))
+            .OrderBy(item => item.Name, StringComparer.Ordinal)
+            .Take(9)
+            .ToArray();
+    }
+
+    private bool IsRecipeIngredient(ProductId product)
+    {
+        return Definitions.CookingRecipes.Any(recipe =>
+            recipe.Inputs.Any(input => input.Product == product) ||
+            recipe.Crafting?.Modifiers.Any(modifier => modifier.Ingredient == product) == true);
+    }
+
+    private void HandleCraftInput(InputFrame input)
+    {
+        if (input.WasPressed(GameControls.UiConfirm))
+        {
+            if (CraftInputCounts.Count > 0 && CraftQuote.IngredientsAvailable)
+            {
+                DispatchMenu(TinyFarmUiActions.Craft);
+            }
+            return;
+        }
+        int vertical = (input.WasPressed(GameControls.UiDown) ? 1 : 0) - (input.WasPressed(GameControls.UiUp) ? 1 : 0);
+        int horizontal = (input.WasPressed(GameControls.UiRight) ? 1 : 0) - (input.WasPressed(GameControls.UiLeft) ? 1 : 0);
+        if (vertical == 0 && horizontal == 0)
+        {
+            return;
+        }
+        ItemDefinition[] ingredients = StoveIngredients();
+        CraftingState.IngredientRow = Math.Clamp(IngredientRow + vertical, -1, ingredients.Length - 1);
+        if (horizontal == 0)
+        {
+            return;
+        }
+        if (IngredientRow >= 0)
+        {
+            ProductId product = ingredients[IngredientRow].Id;
+            DispatchMenu(horizontal > 0 ? TinyFarmUiActions.AddIngredients[product] : TinyFarmUiActions.RemoveIngredients[product]);
+            return;
+        }
+        // One stop per known recipe, plus the empty experiment at the end.
+        TinyFarmCraftingProgress progress = State.Actor(TinyFarmIds.Player).Rpg!.Crafting!;
+        CookingRecipeId?[] recipes = StoveRecipes
+            .Where(recipe => progress.Knows(recipe.Id))
+            .Select(recipe => (CookingRecipeId?)recipe.Id)
+            .Append(null)
+            .ToArray();
+        int current = Array.IndexOf(recipes, SelectedCraftRecipe);
+        int next = (current + horizontal + recipes.Length) % recipes.Length;
+        DispatchMenu(recipes[next] is CookingRecipeId id ? TinyFarmUiActions.Recipes[id] : TinyFarmUiActions.Experiment);
+    }
+
     private void HandleCraftAction(TinyFarmMenuMessage action)
     {
         switch (action)
         {
             case Command(Kind.Experiment):
+                CraftingState.IngredientRow = -1;
                 SelectedCraftRecipe = null;
                 CraftInputCounts.Clear();
                 break;
@@ -38,7 +114,8 @@ public sealed partial class TinyFarmGame
                 StageCraftRecipe(recipe);
                 break;
             case Ingredient(var product, var delta) when delta is -1 or 1:
-                if (!Definitions.Items.Any(item => item.Id == product))
+                if (!Definitions.Items.Any(item => item.Id == product)
+                    || State.Version >= TinyFarmState.EconomySaveVersion && !IsRecipeIngredient(product))
                 {
                     return;
                 }
@@ -52,12 +129,16 @@ public sealed partial class TinyFarmGame
                 {
                     CraftInputCounts[product] = count;
                 }
+                if (SelectedCraftRecipe is not null && CraftQuote.Recipe?.Id != SelectedCraftRecipe)
+                {
+                    SelectedCraftRecipe = null;
+                }
                 break;
             case Command(Kind.Craft) when CraftStation is SceneObjectId station:
                 Execute(new CraftIntent(station, CraftInputs, SelectedCraftRecipe));
                 break;
-            case Command(Kind.Eat):
-                Execute(new EatIntent(Product: CraftQuote.Output));
+            case Command(Kind.Eat) when CraftQuote.Output is ProductId output:
+                Execute(new EatIntent(output));
                 break;
         }
     }
@@ -71,6 +152,7 @@ public sealed partial class TinyFarmGame
         {
             return;
         }
+        CraftingState.IngredientRow = -1;
         SelectedCraftRecipe = recipe.Id;
         CraftInputCounts.Clear();
         foreach (CookingRecipeInput input in recipe.Inputs)
@@ -91,7 +173,7 @@ public sealed partial class TinyFarmGame
             uiFlow.ReturnTo(TinyFarmScreen.Playing);
             uiFlow.Push(TinyFarmScreen.Crafting);
             CraftStation = station;
-            Status = "Choose a learned recipe or experiment with ingredients. Water is supplied by the stove.";
+            Status = "Select a recipe or try one turnip and one water. The stove supplies water.";
         }
         else if (result.Events.Any(item => item.Kind == GameEventKind.ItemTaken))
         {
@@ -109,7 +191,7 @@ public sealed partial class TinyFarmGame
         {
             bool mushrooms = result.Events.Any(item => item.Kind == GameEventKind.ForageGathered && item.Product == TinyFarmIds.HenOfTheWoods);
             Status = mushrooms
-                ? "Hen-of-the-woods gathered. Saute it at your stove for Mara's supper."
+                ? "Hen-of-the-woods gathered. Saute it at your stove."
                 : "Ingredients gathered. Bring them to the stove.";
         }
         else if (intent is CraftIntent)
@@ -121,8 +203,8 @@ public sealed partial class TinyFarmGame
                 IntentReason.MissingIngredient => "Missing ingredients. Nothing spent.",
                 _ when result.Status == IntentResultStatus.Rejected => "Craft rejected: " + result.Reason + ". Nothing spent.",
                 _ => "Cooked! " + (result.Events.Any(item => item.Kind == GameEventKind.RecipeLearned) ? "Recipe discovered. " : "")
-                    + "SP spent: " + result.Events.Where(item => item.Kind == GameEventKind.SpiritSpent).Sum(item => item.Amount)
-                    + "; Cooking XP: " + result.Events.Where(item => item.Kind == GameEventKind.SkillPracticed && item.Skill == TinyFarmSkill.Cooking).Sum(item => item.Amount) + "."
+                    + result.Events.Where(item => item.Kind == GameEventKind.SpiritSpent).Sum(item => item.Amount) + " SP spent   /   "
+                    + result.Events.Where(item => item.Kind == GameEventKind.SkillPracticed && item.Skill == TinyFarmSkill.Cooking).Sum(item => item.Amount) + " cooking XP."
             };
         }
         else if (intent is ReadRecipeIntent)
@@ -136,8 +218,10 @@ public sealed partial class TinyFarmGame
         }
         else if (intent is EatIntent)
         {
-            Status = result.Status == IntentResultStatus.Accepted
-                ? "Food restored " + result.Events.Where(item => item.Kind == GameEventKind.SpiritRecovered).Sum(item => item.Amount) + " SP."
+            GameEvent? meal = result.Events.FirstOrDefault(item => item.Kind == GameEventKind.PlayerHealed);
+            int spirit = result.Events.Where(item => item.Kind == GameEventKind.SpiritRecovered).Sum(item => item.Amount);
+            Status = meal?.Product is ProductId food
+                ? $"{Definitions.Item(food).Name} restored {meal.Amount} HP and {spirit} SP."
                 : "No food needed or available.";
         }
     }

@@ -42,7 +42,8 @@ public sealed record TinyFarmPlotView(
     int GrowthStage,
     int GrowthDays,
     bool WateredToday,
-    bool Harvestable);
+    bool Harvestable,
+    IReadOnlyList<FarmPlant?>? Cells = null);
 
 public sealed record TinyFarmInventoryView(string Id, string Name, int Count);
 
@@ -239,6 +240,10 @@ public static class TinyFarmFrameProjector
             .Where(row =>
             {
                 SceneObjectDefinition sceneObject = scene.Object(row.ObjectId);
+                if (sceneObject.Kind == SceneObjectKind.Plot && state.Slice is not null)
+                {
+                    return false;
+                }
                 if (sceneObject.Kind == SceneObjectKind.Enemy)
                 {
                     EnemyId enemyId = new(sceneObject.Id.Value);
@@ -275,7 +280,7 @@ public static class TinyFarmFrameProjector
         TinyFarmPlotView[] plots = state.FarmPlots
             .Where(_ => scene.Id == TinyFarmSceneIds.Farm)
             .OrderBy(plot => plot.Id.Value, StringComparer.Ordinal)
-            .Select(plot => ProjectScenePlot(plot, definitions, scene))
+            .Select(plot => ProjectScenePlot(plot, definitions, scene, state.Slice is not null))
             .ToArray();
         TinyFarmItemView[] groundItems = state.Items
             .Where(item => item.Owner is null
@@ -382,20 +387,22 @@ public static class TinyFarmFrameProjector
     private static TinyFarmPlotView ProjectScenePlot(
         FarmPlotState plot,
         TinyFarmDefinitions definitions,
-        SceneDefinition scene)
+        SceneDefinition scene,
+        bool cultivation)
     {
-        SceneLayoutRow layout = scene.Layout.Single(row =>
-            scene.Object(row.ObjectId).SemanticReference == plot.Id.Value);
-        int growthDays = plot.Crop is CropId crop ? definitions.Crop(crop).GrowthDays : 0;
+        GridPosition tile = plot.Position(scene);
+        FarmPlant? first = plot.Plants().FirstOrDefault();
+        int growthDays = first is null ? 0 : definitions.Crop(first.Crop).GrowthDays;
         return new TinyFarmPlotView(
             plot.Id,
             plot.Location,
-            new TinyFarmPoint(layout.X, layout.Y),
-            plot.Crop,
-            plot.GrowthStage,
+            new TinyFarmPoint(tile.X, tile.Y),
+            first?.Crop,
+            first?.GrowthStage ?? 0,
             growthDays,
             plot.WateredToday,
-            plot.Crop is not null && plot.GrowthStage >= growthDays);
+            plot.FirstRipe(definitions) >= 0,
+            cultivation ? Enumerable.Range(0, FarmPlotState.Capacity).Select(plot.PlantAt).ToArray() : null);
     }
 
     private static TinyFarmInventoryView[] ProjectInventory(
@@ -459,11 +466,18 @@ public static class TinyFarmFrameProjector
                 }
                 else if (state.Version >= TinyFarmState.ItemActionSaveVersion
                     && target.Plot is FarmPlotId plotId
-                    && state.FarmPlots.Single(plot => plot.Id == plotId).Crop is null
+                    && state.FarmPlots.Single(plot => plot.Id == plotId).Count < (state.Slice is null ? 1 : FarmPlotState.Capacity)
                     && state.SelectedHotbarSlot == 1
-                    && state.ProductCount(player.Actor, TinyFarmIds.TurnipSeed) > 0)
+                    && state.ProductCount(player.Actor, definitions.Crop(state.SelectedCrop).SeedItemId) > 0)
                 {
-                    hints.Add("Plant Turnip Seed [Use]");
+                    hints.Add(state.Version >= TinyFarmState.CalendarSaveVersion
+                        ? $"Plant {state.SelectedCrop.Value} [Use]"
+                        : "Plant Turnip Seed [Use]");
+                }
+                else if (state.Slice is not null && target.Plot is FarmPlotId bedId)
+                {
+                    FarmPlotState bed = state.FarmPlots.Single(plot => plot.Id == bedId);
+                    hints.Add($"Garden bed {bed.Count}/4 [Interact]");
                 }
                 else
                 {
