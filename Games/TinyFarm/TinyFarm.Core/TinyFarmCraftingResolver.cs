@@ -37,12 +37,17 @@ public sealed partial class TinyFarmResolver
         {
             return Rejected(envelope, IntentReason.InvalidCraftInputs);
         }
+        if (!Enum.IsDefined(intent.Technique) || intent.Technique != KitchenTechnique.Home
+            && (!actor.IsPlayer || !TinyFarmKitchen.Open(state)))
+        {
+            return Rejected(envelope, IntentReason.InvalidCraftInputs);
+        }
         TinyFarmRpgProfile profile = actor.Rpg;
         if (intent.Recipe is CookingRecipeId selected && !profile.Crafting.Knows(selected))
         {
             return Rejected(envelope, IntentReason.RecipeNotKnown);
         }
-        TinyFarmCraftQuote quote = TinyFarmCrafting.Quote(state, definitions, actor.Id, intent.Inputs);
+        TinyFarmCraftQuote quote = TinyFarmCrafting.Quote(state, definitions, actor.Id, intent.Inputs, intent.Technique);
         if (intent.Recipe is not null && quote.Recipe?.Id != intent.Recipe)
         {
             return Rejected(envelope, IntentReason.InvalidCraftInputs);
@@ -90,7 +95,9 @@ public sealed partial class TinyFarmResolver
         SetProductCount(state, actor.Id, quote.Output.Value, state.ProductCount(actor.Id, quote.Output.Value) + quote.Recipe.OutputCount);
         if (!quote.Known)
         {
-            profile = LearnRecipe(profile, quote.Recipe.Id, "Experiment at " + intent.Station.Value);
+            string source = quote.Recipe.Note is null ? "Experiment at " + intent.Station.Value
+                : $"{intent.Technique} experiment, day {TinyFarmCommerce.Today(state)}";
+            profile = LearnRecipe(profile, quote.Recipe.Id, source);
             events.Add(new GameEvent(GameEventKind.RecipeLearned, actor.Id, Recipe: quote.Recipe.Id, SceneObject: intent.Station));
         }
         foreach ((TinyFarmSkill skill, int experience) in new[]
@@ -131,7 +138,7 @@ public sealed partial class TinyFarmResolver
             return false;
         }
         stacks[output] = (int)quantity;
-        return stacks.Count(pair => pair.Value > 0) <= TinyFarmCrafting.BagSlots;
+        return stacks.Count(pair => pair.Value > 0) <= TinyFarmCrafting.Slots(state);
     }
 
     private static TinyFarmRpgProfile LearnRecipe(TinyFarmRpgProfile profile, CookingRecipeId recipe, string source)

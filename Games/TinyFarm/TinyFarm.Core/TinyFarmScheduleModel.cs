@@ -131,8 +131,10 @@ public sealed class TinyFarmScheduleCatalog
 
     internal TinyFarmScheduleCatalog(
         IEnumerable<TinyFarmScheduleWindow> windows,
-        IEnumerable<TinyFarmUtilityCandidate>? candidates = null)
+        IEnumerable<TinyFarmUtilityCandidate>? candidates = null,
+        bool continuousTravel = false)
     {
+        ContinuousTravel = continuousTravel;
         this.windows = windows
             .OrderBy(window => window.Actor.Value, StringComparer.Ordinal)
             .ThenBy(window => window.Day.IsEveryDay ? 0 : 1)
@@ -157,6 +159,7 @@ public sealed class TinyFarmScheduleCatalog
             BuildRanges(this.candidates, static candidate => candidate.WindowId, StringComparer.Ordinal));
     }
 
+    public bool ContinuousTravel { get; }
     public IReadOnlyList<TinyFarmScheduleWindow> Windows => windows;
 
     public IReadOnlyList<TinyFarmUtilityCandidate> Candidates => candidates;
@@ -288,7 +291,8 @@ public sealed class TinyFarmScheduleCatalog
                 throw new InvalidDataException($"Utility candidate references unknown or non-Open window '{candidate.WindowId}'.");
             }
             RequireKnownAnchor(scenes, candidate.Anchor, $"Utility candidate for '{candidate.WindowId}'");
-            if (candidate.Anchor != TinyFarmAnchorIds.FarmHome
+            bool weather = candidate.ConsiderationKind is "outdoors" or "shelter";
+            if (!weather && candidate.Anchor != TinyFarmAnchorIds.FarmHome
                 && candidate.Anchor != TinyFarmAnchorIds.FarmWorkArea
                 && candidate.Anchor != TinyFarmAnchorIds.TownSquare
                 && candidate.Anchor != TinyFarmAnchorIds.StoreCounter
@@ -299,7 +303,7 @@ public sealed class TinyFarmScheduleCatalog
                 throw new InvalidDataException(
                     $"Utility candidate anchor '{candidate.Anchor}' has no Dominatus schedule option.");
             }
-            if (candidate.ConsiderationKind != "current-location-stickiness"
+            if (!weather && candidate.ConsiderationKind != "current-location-stickiness"
                 && candidate.ConsiderationKind != "energy-rest"
                 && candidate.ConsiderationKind != "local-wander")
             {
@@ -327,6 +331,13 @@ public sealed class TinyFarmScheduleCatalog
         foreach (TinyFarmScheduleWindow open in windows.Where(window => window.Regime == TinyFarmScheduleRegime.Open))
         {
             TinyFarmUtilityCandidate[] openCandidates = candidates.Where(candidate => candidate.WindowId == open.Id).ToArray();
+            if (openCandidates.Any(item => item.ConsiderationKind is "outdoors" or "shelter")
+                && (openCandidates.Length != 2
+                    || openCandidates.Count(item => item.ConsiderationKind == "outdoors") != 1
+                    || openCandidates.Count(item => item.ConsiderationKind == "shelter") != 1))
+            {
+                throw new InvalidDataException($"Weather window '{open.Id}' needs one outdoor and one sheltered stop.");
+            }
             if (openCandidates.Length == 0)
             {
                 throw new InvalidDataException($"Open schedule window '{open.Id}' requires at least one utility candidate.");

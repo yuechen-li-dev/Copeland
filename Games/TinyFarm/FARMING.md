@@ -312,8 +312,9 @@ Spring 11 during cabbage week. The campaign ends this check with 183 coins.
 
 ## F6 village life
 
-This festival proof of concept uses one recurring farm fair. The player can grow, sell
-and cook normally on judging day. **H** opens the board from the farm. A HUD reminder
+F6 introduced the recurring farm fair. [V5](VILLAGE.md#v5--the-fair-in-the-square) now
+holds judging and community activities in Willowmere Square. **H** opens the board
+from the farm or the square. A HUD reminder
 gives the next date from the first morning. The board accepts one ordinary delivery
 each season, independent of the fair or the supper storyline.
 
@@ -343,8 +344,8 @@ the morning and gives a tip about tomorrow's market.
 * Bronze adds 10 coins to base specimen value. Silver starts at 100 points and adds 20.
   Gold starts at 110 and adds 30. Compare the next shipping quote before committing.
 * The existing Dominatus NPC controller uses recurring seasonal schedule windows, normal
-  scene travel and local walking. At 18:00 Sela weighs staying near the scales against
-  her need to rest. The board accepts entries until closing even if she heads home.
+  scene travel and local walking. In V5 Sela hands out ribbons from 18:00.
+  The square accepts entries until closing.
   Mara's Dominatus conversation reads the displayed crop and result before returning
   to her regular supper dialogue. Awards and ownership stay in the resolver.
 * Shell schema 6 upgrades F5 campaigns to world version 21 with empty fair records.

@@ -90,6 +90,10 @@ public sealed partial class TinyFarmGame
     {
         if (HasCatalogue && action is Command(TinyFarmMenuCommand.Catalogue))
         {
+            if (TinyFarmExchange.Imported(Packet.Id))
+            {
+                Execute(new SelectSeedIntent(TinyFarmIds.TurnipCrop));
+            }
             ContainerState.Catalogue = true;
             ContainerState.BuyBed = false;
             ContainerSelection = -1;
@@ -97,7 +101,7 @@ public sealed partial class TinyFarmGame
             Status = "Prices include the weekly market bonus. Each morning Sela restocks four of each seed.";
             return;
         }
-        if (CatalogueOpen && action is TinyFarmMenuMessage.Packet(var id))
+        if (CatalogueOpen && action is TinyFarmMenuMessage.Packet(var id) && !TinyFarmExchange.Imported(id))
         {
             Execute(new SelectSeedIntent(id));
             return;
@@ -114,6 +118,11 @@ public sealed partial class TinyFarmGame
         }
         if (HasFarmOrders && action is Command(TinyFarmMenuCommand.OrderSeed))
         {
+            if (TinyFarmExchange.Imported(Packet.Id))
+            {
+                Status = "Sela has no stock of this line. Leave the chest and press U to save seed.";
+                return;
+            }
             Execute(new OrderSeedIntent());
             return;
         }

@@ -29,6 +29,7 @@ public sealed class TinyFarmSession
     private long nextSequence;
     private IReadOnlyList<GameEvent> recentEvents;
     private readonly INavigationPlanner navigationPlanner;
+    private readonly bool continuousTravel;
     private readonly TinyFarmNpcSchedule.Runtime scheduleRuntime;
     private readonly TinyFarmIdleAgentRuntime idleAgentRuntime = new();
     private readonly SceneCatalog simulationScenes;
@@ -75,12 +76,28 @@ public sealed class TinyFarmSession
         this.nextSequence = nextSequence;
         this.recentEvents = recentEvents.ToArray();
         resolver = new TinyFarmResolver(definitions);
-        this.navigationPlanner = navigationPlanner ?? new DotRecastNavigationPlanner();
+        continuousTravel = definitions!.Schedules.ContinuousTravel;
+        this.navigationPlanner = navigationPlanner ?? new DotRecastNavigationPlanner(continuousTravel);
         scheduleRuntime = TinyFarmNpcSchedule.CreateRuntime(definitions!.Schedules);
         simulationScenes = TinyFarmAurelianSimulationBridge.Project(definitions.Scenes);
         Field = fieldSnapshot is null
             ? TinyFarmFieldRuntime.CreateDefault()
             : TinyFarmFieldRuntime.Restore(fieldSnapshot);
+        if (continuousTravel)
+        {
+            // Save files keep positions. Rebuild any interrupted trip from the current shift.
+            foreach (var actor in State.Actors.Where(TinyFarmAgentPolicy.IsScheduled))
+            {
+                var decision = TinyFarmNpcSchedule.Decide(scheduleRuntime, actor.Id, State.Minute,
+                    TinyFarmNpcController.CurrentAnchor(State, actor, Scenes, definitions.Schedules),
+                    energy: State.EnergyFor(actor.Id).Energy);
+                var stop = Scenes.GetAnchor(decision.SelectedAnchor);
+                if (!TinyFarmNpcController.HasReachedAnchor(State, actor.Id, stop))
+                {
+                    npcNavigationTargets[actor.Id] = stop.Id;
+                }
+            }
+        }
     }
 
     public TinyFarmState State { get; private set; }
@@ -230,12 +247,22 @@ public sealed class TinyFarmSession
             .ToDictionary(
                 envelope => envelope.Actor,
                 envelope => ((NavigateToAnchorIntent)envelope.Intent).Anchor);
-        RememberActiveNavigationTargets(semanticTargets);
-        envelopes = envelopes
-            .Select(envelope => TranslateSemanticNavigationIntent(
-                envelope,
-                advancePath: !fixedNpcLocomotionEnabled))
-            .ToList();
+        // An overnight rest or explicit clock jump has no intermediate locomotion ticks.
+        // Only these skips resolve the semantic goals directly, including in replay.
+        if (continuousTravel && observationMinute > State.Minute + 1)
+        {
+            npcNavigationTargets.Clear();
+            npcPaths.Clear();
+        }
+        else
+        {
+            RememberActiveNavigationTargets(semanticTargets);
+            envelopes = envelopes
+                .Select(envelope => TranslateSemanticNavigationIntent(
+                    envelope,
+                    advancePath: !fixedNpcLocomotionEnabled))
+                .ToList();
+        }
 
         SceneId? activeSceneBefore = State.CurrentScene;
         ActorSceneState? playerBefore = State.Version >= TinyFarmState.SceneSaveVersion
@@ -255,7 +282,10 @@ public sealed class TinyFarmSession
         SceneId? activeSceneAfter = State.CurrentScene;
         if (activeSceneAfter != activeSceneBefore)
         {
-            npcPaths.Clear();
+            if (!continuousTravel)
+            {
+                npcPaths.Clear();
+            }
             deactivationCount++;
             activationCount++;
         }
@@ -573,7 +603,7 @@ public sealed class TinyFarmSession
         foreach ((ActorId actorId, SceneAnchorId target) in activeNpcMovementOrder)
         {
             ActorSceneState placement = State.ActorScene(actorId);
-            if (placement.Scene != activeScene)
+            if (!continuousTravel && placement.Scene != activeScene)
             {
                 npcNavigationTargets.Remove(actorId);
                 npcPaths.Remove(actorId);
@@ -619,6 +649,10 @@ public sealed class TinyFarmSession
             }
             if (movementResult.Reason == IntentReason.MovementBlocked)
             {
+                if (continuousTravel)
+                {
+                    npcNavigationTargets.Remove(actorId);
+                }
                 npcPaths.Remove(actorId);
             }
 
@@ -742,7 +776,7 @@ public sealed class TinyFarmSession
             {
                 continue;
             }
-            if (State.ActorScene(actor).Scene != activeScene)
+            if (!continuousTravel && State.ActorScene(actor).Scene != activeScene)
             {
                 npcNavigationTargets.Remove(actor);
                 npcPaths.Remove(actor);
@@ -811,7 +845,7 @@ public sealed class TinyFarmSession
 
         ActorSceneState player = State.ActorScene(TinyFarmIds.Player);
         ActorSceneState actor = State.ActorScene(envelope.Actor);
-        if (actor.Scene != player.Scene)
+        if (!continuousTravel && actor.Scene != player.Scene)
         {
             return envelope;
         }
@@ -842,8 +876,9 @@ public sealed class TinyFarmSession
             portal = route.TriggerObject;
             goal = Center(scene.Placement(route.TriggerObject));
             goalIdentity = TinyFarmAurelianSimulationBridge.RouteRequest(route.Id);
-            InteractionTarget? target = TinyFarmSpatialQueries.SelectInteractionTarget(State, actor.Actor, Scenes);
-            if (target?.SceneObject == portal)
+            // A bystander closer than the door must not steal a commuter's explicit exit.
+            if (scene.Placement(route.TriggerObject).Contains(actor.Position)
+                || !continuousTravel && TinyFarmSpatialQueries.SelectInteractionTarget(State, actor.Actor, Scenes)?.SceneObject == portal)
             {
                 npcPaths.Remove(actor.Actor);
                 return envelope with { Intent = new InteractIntent(portal) };
@@ -853,6 +888,12 @@ public sealed class TinyFarmSession
         NpcPathState pathState = GetOrPlan(actor, scene, goal, goalIdentity);
         if (!pathState.Path.Succeeded)
         {
+            if (continuousTravel)
+            {
+                // Report once, then retry at the next decision rather than every render tick.
+                npcPaths.Remove(actor.Actor);
+                npcNavigationTargets.Remove(actor.Actor);
+            }
             return envelope with
             {
                 Intent = new AnchorNavigationFailedIntent(
@@ -894,9 +935,11 @@ public sealed class TinyFarmSession
         {
             stepY = Math.Sign(deltaY);
         }
-        int maximumDistance = fixedNpcLocomotionEnabled
-            ? NpcDistancePerLocomotionStep
-            : ScenePosition.UnitsPerTile / 8;
+        int maximumDistance = ScenePosition.UnitsPerTile / 8;
+        if (fixedNpcLocomotionEnabled)
+        {
+            maximumDistance = continuousTravel ? ScenePosition.UnitsPerTile / 32 : NpcDistancePerLocomotionStep;
+        }
         int distance = Math.Min(maximumDistance, Math.Max(Math.Abs(deltaX), Math.Abs(deltaY)));
         return distance == 0
             ? envelope with { Intent = new LookIntent() }

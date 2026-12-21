@@ -36,7 +36,7 @@ public static class TinyFarmSliceContent
 
     private static TinyFarmSceneCatalog CreateScenes(TinyFarmSceneCatalog source)
     {
-        return new TinyFarmSceneCatalog(source.All.Select(scene =>
+        var opening = source.All.Select(scene =>
         {
             var objects = scene.Objects.ToList();
             var layout = scene.Layout.ToList();
@@ -79,7 +79,8 @@ public static class TinyFarmSliceContent
             string name = scene.Id == TinyFarmSceneIds.Overworld ? "Riverwood Approach" : scene.Name;
             return new SceneDefinition(scene.Id, name, scene.Width, scene.Height,
                 objects, layout, anchors, scene.Routes);
-        }));
+        });
+        return TinyFarmVillage.Connect(opening);
     }
 
     public static TinyFarmState Start(TinyFarmDefinitions definitions)

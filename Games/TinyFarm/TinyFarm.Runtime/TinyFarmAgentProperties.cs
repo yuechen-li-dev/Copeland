@@ -16,6 +16,16 @@ public static class TinyFarmAgentProperties
             rows.Add(new TinyFarmAgentProperty(group, name, value, source));
         }
 
+        if (definitions.Schedules.ContinuousTravel && TinyFarmAgentPolicy.IsScheduled(actor))
+        {
+            var decision = TinyFarmNpcSchedule.Decide(definitions.Schedules, id, state.Minute,
+                TinyFarmNpcController.CurrentAnchor(state, actor, definitions.Scenes, definitions.Schedules),
+                energy: state.EnergyFor(id).Energy);
+            var stop = definitions.Scenes.GetAnchor(decision.SelectedAnchor);
+            bool arrived = TinyFarmNpcController.HasReachedAnchor(state, id, stop);
+            Add("Identity", "Whereabouts", definitions.Scenes.Get(agent.Scene).Name, "Current location");
+            Add("Identity", arrived ? "At" : "Walking to", definitions.Scenes.Get(stop.Scene).Name, TinyFarmVillageLife.Activity(decision));
+        }
         Add("Identity", "Name", actor.Name, "Agent");
         Add("Identity", "Agent ID", id.Value, "Agent");
         Add("Identity", "Template", actor.Agent?.TemplateId ?? "Opening cast / legacy", "Authoring");

@@ -31,9 +31,44 @@ internal static partial class TinyFarmMenuPresentation
         {
             Title(nodes, game, measurer);
         }
+        else if (game.Screen == TinyFarmScreen.Feast)
+        {
+            Feast(nodes, game, measurer);
+        }
+        else if (game.Screen == TinyFarmScreen.Glass)
+        {
+            Glass(nodes, game, measurer);
+        }
+        else if (game.Screen == TinyFarmScreen.Almanac)
+        {
+            Almanac(nodes, game, measurer);
+        }
+        else if (game.Screen == TinyFarmScreen.Ferry)
+        {
+            Ferry(nodes, game, measurer);
+        }
+        else if (game.Screen == TinyFarmScreen.Lane)
+        {
+            Lane(nodes, game, measurer);
+        }
+        else if (game.Screen == TinyFarmScreen.Trade)
+        {
+            Trade(nodes, game, measurer);
+        }
+        else if (game.Screen == TinyFarmScreen.Friends)
+        {
+            Friends(nodes, game, measurer);
+        }
         else if (game.Screen == TinyFarmScreen.Fair)
         {
-            Fair(nodes, game);
+            if (game.ProgrammeOpen)
+            {
+                Programme(nodes, game, measurer);
+            }
+            else
+            {
+                Fair(nodes, game);
+            }
         }
         else if (game.Screen == TinyFarmScreen.Giants)
         {
@@ -55,6 +90,10 @@ internal static partial class TinyFarmMenuPresentation
         {
             Container(nodes, game, measurer);
         }
+        else if (game.Screen == TinyFarmScreen.Crafting && game.Experimenting)
+        {
+            ExperimentalKitchen(nodes, game, measurer);
+        }
         else if (game.Screen == TinyFarmScreen.Crafting)
         {
             Crafting(nodes, game);
@@ -73,9 +112,16 @@ internal static partial class TinyFarmMenuPresentation
         ActorState agent = game.State.Actor(menu.StatsAgent);
         nodes.Add(StandardUI.Panel(44, 56, 1192, 612, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.StatsPanel], style: TinyFarmUiTheme.Panel(TinyFarmUiTheme.MenuBackground)));
         // The native portrait occupies the square at (908, 60), before the Close button.
-        nodes.Add(StandardUI.Label("AGENT / " + agent.Name.ToUpperInvariant(), 66, 78, 820, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.StatsTitle],
+        string? profile = game.Chapter == TinyFarmChapter.Village ? TinyFarmVillageLife.Profile(agent.Id) : null;
+        string title = "AGENT / " + agent.Name.ToUpperInvariant();
+        if (profile is not null)
+        {
+            var scene = game.State.ActorScene(agent.Id).Scene;
+            title = agent.Name.ToUpperInvariant() + "   /   " + game.Definitions.Scenes.Get(scene).Name;
+        }
+        nodes.Add(StandardUI.Label(title, 66, 78, 820, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.StatsTitle],
             size: TextSize.H1, color: TinyFarmUiTheme.Accent));
-        nodes.Add(StandardUI.Label("Live properties + authored RPG foundation  /  world paused", 68, 120, 820, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.StatsSummary],
+        nodes.Add(StandardUI.Label(profile ?? "Live properties + authored RPG foundation  /  world paused", 68, 120, 820, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.StatsSummary],
             size: TextSize.Md, color: TinyFarmUiTheme.Text));
         nodes.Add(StandardUI.Button("Close / C or ESC", TinyFarmUiActions.Close, 1022, 80, 190,
             style: TinyFarmUiTheme.Button()));
@@ -126,9 +172,14 @@ internal static partial class TinyFarmMenuPresentation
             size: TextSize.Md, color: TinyFarmUiTheme.Text));
         nodes.Add(StandardUI.Label("Wheel / drag scroll  UP/DOWN scroll  LEFT/RIGHT agent  TAB filter  ENTER/ESC finish typing", 66, 642, 1140, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.StatsFooter],
             size: TextSize.Sm, color: TinyFarmUiTheme.Text));
-        nodes.Add(StandardUI.Label(game.State.Version >= TinyFarmState.CraftingSaveVersion
-            ? "A2: Cooking / Fire practice is live; general ability and trait modifiers remain pending."
-            : "A1: skill practice and trait/condition modifiers are pending; combat retains its existing rules.", 66, 686, 1140, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.StatsBoundary],
+        string note = game.State.Version >= TinyFarmState.CraftingSaveVersion
+            ? "Cooking and Fire improve with practice. General ability and trait modifiers are pending."
+            : "Skill practice and trait modifiers are pending.";
+        if (profile is not null)
+        {
+            note = "Choose Identity to see their destination and what they're doing today.";
+        }
+        nodes.Add(StandardUI.Label(note, 66, 686, 1140, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.StatsBoundary],
             size: TextSize.Sm, color: TinyFarmUiTheme.Accent));
     }
 

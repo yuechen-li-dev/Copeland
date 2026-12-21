@@ -67,7 +67,8 @@ internal static partial class TinyFarmMenuPresentation
         TinyFarmState state = game.State;
         ProductId packet = game.Packet.SeedItemId;
         int price = game.Definitions.Item(packet).BuyPrice;
-        int stock = state.ShopStock.Single(item => item.Product == packet).Count;
+        int stock = state.ShopStock.SingleOrDefault(item => item.Product == packet)?.Count ?? 0;
+        bool imported = TinyFarmExchange.Imported(game.Packet.Id);
         string seed = packet == TinyFarmIds.TurnipSeed && TinyFarmSpring.NeedsStarterSeed(state, price)
             ? "Free starter seed"
             : $"Buy {game.Packet.Id.Value} / {price}c";
@@ -84,9 +85,9 @@ internal static partial class TinyFarmMenuPresentation
                 style: TinyFarmUiTheme.Button()));
         }
         bool focused = game.ContainerSelection < 0;
-        nodes.Add(StandardUI.Button(seed, TinyFarmUiActions.OrderSeed, game.HasCatalogue ? 550 : 462, 80, 210,
-            style: TinyFarmUiTheme.Button(selected: focused && game.ContainerDepositSide)));
-        string summary = $"Sela has {stock} {game.Packet.Id.Value} seeds";
+        nodes.Add(StandardUI.Button(imported ? "Seed exchange / U" : seed, TinyFarmUiActions.OrderSeed, game.HasCatalogue ? 550 : 462, 80, 210,
+            disabled: imported, style: TinyFarmUiTheme.Button(selected: focused && game.ContainerDepositSide, disabled: imported)));
+        string summary = imported ? "Save seeds with U" : $"Sela has {stock} {game.Packet.Id.Value} seeds";
         if (game.Packet.Seasons is not null)
         {
             summary += $"   /   {game.PacketForecast()}";
@@ -134,7 +135,7 @@ internal static partial class TinyFarmMenuPresentation
         {
             nodes.Add(StandardUI.Label(headers[i], columns[i], 172, 144, id: key.Child("head" + i), color: TinyFarmUiTheme.Text));
         }
-        foreach (CropDefinition crop in game.Definitions.Crops)
+        foreach (CropDefinition crop in TinyFarmExchange.LocalCrops(game.Definitions))
         {
             int y = 206 + 49 * crop.Seasons!.ArtRow;
             bool active = crop.Id == game.Packet.Id;

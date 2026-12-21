@@ -198,7 +198,8 @@ public sealed class TinyFarmShellTests
             await session.LoadAsync(GameSession.QuickSlot);
             var app = (TinyFarmApp)session.Game;
             Assert.Equal(oldPosition, app.Game.State.ActorScene(TinyFarmIds.Player).WorldPosition);
-            Assert.Equal(TinyFarmChapter.Fair, app.Game.Chapter);
+            Assert.Equal(TinyFarmChapter.Village, app.Game.Chapter);
+            Assert.Equal("Ada", app.Game.State.Actor(TinyFarmVillageLife.Ada).Name);
         }
         // Once the slot exists, the old save is left alone.
         using var again = new GameSession(new TinyFarmApp(Path.Combine(AppContext.BaseDirectory, "Assets"), legacy), shell);
@@ -303,7 +304,7 @@ public sealed class TinyFarmShellTests
     }
 
     [Fact]
-    public void CollectingAllSeedsKeepsOrdersAndSoupWithinReach()
+    public void CollectingLocalSeedsKeepsOrdersAndSoupWithinReach()
     {
         using GameSession session = Start(out TinyFarmApp app);
         var target = new GamePlaytestTarget(session);
@@ -312,7 +313,13 @@ public sealed class TinyFarmShellTests
         Tap(session, KeyboardKey.E);
         Assert.True(app.Command("walk chest"));
         Tap(session, KeyboardKey.E);
-        foreach (CropDefinition crop in game.Definitions.Crops.Where(crop => crop.Id != TinyFarmIds.TurnipCrop))
+        Assert.Equal(6, game.KnownCropCount);
+        foreach (var crop in game.Definitions.Crops.Where(row => TinyFarmExchange.Imported(row.Id)))
+        {
+            Assert.Equal(0, game.State.ProductCount(TinyFarmIds.ShippingChest, crop.SeedItemId));
+            Assert.DoesNotContain(game.State.ShopStock, stock => stock.Product == crop.SeedItemId);
+        }
+        foreach (var crop in TinyFarmExchange.LocalCrops(game.Definitions).Where(row => row.Id != TinyFarmIds.TurnipCrop))
         {
             Click(session, target, "withdraw:product:" + crop.SeedItemId.Value);
         }

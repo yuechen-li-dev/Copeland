@@ -26,12 +26,13 @@ public sealed class TinyFarmArtSlotTests
     [Fact]
     public void SlotIdsNameRealObjectsItemsAndActors()
     {
-        TinyFarmDefinitions definitions = TinyFarmSupperContent.Load();
-        TinyFarmState state = TinyFarmSupperContent.Start(definitions);
+        TinyFarmDefinitions definitions = TinyFarmLaneContent.Load();
+        TinyFarmState state = TinyFarmVillageLife.Start(definitions);
         var objects = definitions.Scenes.All.SelectMany(scene => scene.Objects).Select(item => item.Id.Value).ToHashSet();
         var nodes = definitions.ForageNodes.Select(node => node.Id.Value).ToHashSet();
         var items = state.Items.Select(item => item.Id.Value).ToHashSet();
         var actors = state.Actors.Select(actor => actor.Id.Value).ToHashSet();
+        actors.UnionWith(TinyFarmLane.Houses.Select(house => house.Resident.Value));
         foreach (ArtSlotDefinition slot in ArtSlotCatalog.Load(Manifest).Slots)
         {
             string[] parts = slot.Id.Split('.', 2);

@@ -125,6 +125,48 @@ public static class TinyFarmInventory
                 category = InventoryCategory.Seeds;
                 description = "Press V facing an empty bed to sow. One giant occupies all four spots.";
             }
+            if (stack.Product == TinyFarmCommerce.Wheat)
+            {
+                description = "Take a sack to Willow Mill. M starts a batch of two flour for 2c.";
+            }
+            if (stack.Product == TinyFarmCommerce.Flour)
+            {
+                description = TinyFarmKitchen.Open(state)
+                    ? "Bring flour to Bram for mill pie or cook with potatoes at your stove."
+                    : "Bring flour and a turnip to the Copper Kettle. Bram bakes them into a mill pie.";
+            }
+            if (crop?.HarvestItemId == stack.Product && TinyFarmGold.Crops.FirstOrDefault(row => row.Id == crop.Id) is { } trial)
+            {
+                description = trial.Advice;
+            }
+            if (stack.Product == TinyFarmProcessing.Meal)
+            {
+                description = "Cook with beans and squash at the Copper Kettle. Press M at the tavern.";
+            }
+            if (stack.Product == TinyFarmProcessing.Oil)
+            {
+                description = "Pack with two sweet bell peppers in the farmhouse crock. Press M indoors.";
+            }
+            if (stack.Product == TinyFarmKitchen.Pepper && !TinyFarmExchange.Known(state, TinyFarmGold.Pepper))
+            {
+                description = "A sweet pepper from Zora. Try it in the pan with golden and purple vegetables.";
+            }
+            if (TinyFarmHarbour.Partners.FirstOrDefault(person => person.Import == stack.Product) is { } partner)
+            {
+                description = partner.Use;
+            }
+            if (TinyFarmGlass.Plants.Any(row => row.Raw == stack.Product))
+            {
+                description = "A harvest from the Glass Gardens. Press O at home to start a batch on the curing tray.";
+            }
+            if (TinyFarmGlass.Cures.Any(row => row.Output == stack.Product))
+            {
+                description = "Ready for confectionery. Press O at home to open Lale's recipes.";
+            }
+            if (stack.Product == TinyFarmKitchen.Sauce)
+            {
+                description = "A jar for the oven or hearth. Use it in a bake or a pot of stew.";
+            }
             if (definition.Food is TinyFarmFoodEffect food)
             {
                 description = $"Restores {food.HealthRestore} HP and {food.SpiritRestore} SP. Consumed only when either is needed.";
@@ -144,6 +186,10 @@ public static class TinyFarmInventory
         if (product == TinyFarmIds.Wood)
         {
             return InventoryCategory.Materials;
+        }
+        if (product == TinyFarmKitchen.Sauce)
+        {
+            return InventoryCategory.Ingredients;
         }
         if (definitions.Item(product).Food is not null || definitions.CookingRecipes.Any(recipe => recipe.OutputProduct == product))
         {

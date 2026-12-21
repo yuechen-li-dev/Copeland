@@ -29,9 +29,12 @@ public static class TinyFarmMarket
         return item.Id == Featured(pickupDay) ? item.SellPrice + item.SellPrice / 2 : item.SellPrice;
     }
 
+    public static int PickupPrice(TinyFarmState state, ItemDefinition item, int pickupDay) =>
+        Price(item, pickupDay) + TinyFarmHarbour.KitchenBonus(state, item.Id);
+
     public static int NextPrice(TinyFarmState state, ItemDefinition item)
     {
-        return state.Version >= TinyFarmState.EconomySaveVersion ? Price(item, NextPickup(state)) : item.SellPrice;
+        return state.Version >= TinyFarmState.EconomySaveVersion ? PickupPrice(state, item, NextPickup(state)) : item.SellPrice;
     }
 
     // Sow now, water daily, pick and ship before 09:00 on each harvest morning.

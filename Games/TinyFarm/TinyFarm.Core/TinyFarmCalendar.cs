@@ -101,7 +101,8 @@ public sealed partial class TinyFarmResolver
         IntentEnvelope envelope, SelectSeedIntent intent)
     {
         if (!actor.IsPlayer || state.Version < TinyFarmState.CalendarSaveVersion
-            || state.Slice is null || definitions?.Crops.Any(crop => crop.Id == intent.Crop) != true)
+            || state.Slice is null || !TinyFarmExchange.Known(state, intent.Crop)
+            || definitions?.Crops.Any(crop => crop.Id == intent.Crop) != true)
         {
             return Rejected(envelope, IntentReason.UnknownCrop);
         }

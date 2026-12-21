@@ -95,8 +95,20 @@ public sealed partial class TinyFarmResolver
             OrderSeedIntent or RepairSpringIntent => ResolveFarmOrder(state, actor, envelope),
             BreedGiantIntent breed => ResolveBreedGiant(state, actor, envelope, breed),
             SowGiantIntent giant => ResolveSowGiant(state, actor, envelope, giant),
+            TradeIntent trade => ResolveTrade(state, actor, envelope, trade),
+            OfferGiftIntent gift => ResolveGift(state, actor, envelope, gift),
+            ShareMemoryIntent memory => ResolveMemory(state, actor, envelope, memory),
             FillRequestIntent request => ResolveRequest(state, actor, envelope, request),
             DisplayGiantIntent display => ResolveDisplay(state, actor, envelope, display),
+            TableIntent table => ResolveTable(state, actor, envelope, table),
+            SeedExchangeIntent exchange => ResolveSeedExchange(state, actor, envelope, exchange),
+            FeastIntent feast => ResolveFeast(state, actor, envelope, feast),
+            GlassIntent glass => ResolveGlass(state, actor, envelope, glass),
+            HarbourIntent harbour => ResolveHarbour(state, actor, envelope, harbour),
+            FerryIntent ferry => ResolveFerry(state, actor, envelope, ferry),
+            RestoreCottageIntent restore => RestoreCottage(state, actor, envelope, restore),
+            CollectPacketIntent packet => CollectPacket(state, actor, envelope, packet),
+            FestivalIntent festival => ResolveFestival(state, actor, envelope, festival),
             EnterFairIntent entry => ResolveFair(state, actor, envelope, entry),
             MarkSpecimenIntent mark => ResolveMarkSpecimen(state, actor, envelope, mark),
             FieldIntent field => ResolveField(state, actor, envelope, field),
@@ -310,6 +322,19 @@ public sealed partial class TinyFarmResolver
             && !TinyFarmAnchorIds.IsHomeBed(intent.Anchor))
         {
             SetResting(state, actor.Id, false);
+        }
+        // In a continuous village, ordinary trips arrive as movement and portal
+        // intents. A semantic travel intent represents time skipped to a new shift.
+        if (definitions.Schedules.ContinuousTravel && envelope.Source == IntentSourceKind.Dominatus)
+        {
+            var placement = state.ActorScene(actor.Id);
+            ReplaceActorScene(state, placement with
+            {
+                Scene = anchor.Scene,
+                WorldPosition = anchor.Position,
+                Facing = anchor.Facing ?? placement.Facing
+            });
+            return ResolveAnchorReached(state, actor, envelope, new AnchorReachedIntent(anchor.Id));
         }
         if (actor.Location == resolvedDestination)
         {
@@ -758,6 +783,11 @@ public sealed partial class TinyFarmResolver
             return Rejected(envelope, IntentReason.TargetAbsent);
         }
 
+        if (actor.IsPlayer && TinyFarmFriendships.IsResident(state, target.Id))
+        {
+            TinyFarmFriendships.Greet(state, target.Id);
+            TinyFarmFerry.AskCrew(state, target.Id);
+        }
         if (state.Slice is not null && intent.Target == TinyFarmIds.Mara)
         {
             return ResolveOpeningMaraTalk(state, actor, envelope, target);
@@ -1035,7 +1065,8 @@ public sealed partial class TinyFarmResolver
         }
         if (recipe.Crafting is not null)
         {
-            return ResolveCraft(state, actor, envelope, new CraftIntent(intent.Station, recipe.Inputs, recipe.Id));
+            return ResolveCraft(state, actor, envelope, new CraftIntent(intent.Station, recipe.Inputs,
+                recipe.Id, recipe.Note?.Technique ?? KitchenTechnique.Home));
         }
         if (!actor.IsPlayer)
         {
@@ -1486,6 +1517,10 @@ public sealed partial class TinyFarmResolver
             return Rejected(envelope, IntentReason.UnknownCrop);
         }
 
+        if (!TinyFarmExchange.Known(state, crop.Id))
+        {
+            return Rejected(envelope, IntentReason.UnknownCrop);
+        }
         if (actor.Location != plot.Location)
         {
             return Rejected(envelope, IntentReason.WrongLocation);
@@ -1625,6 +1660,10 @@ public sealed partial class TinyFarmResolver
         {
             state.Slice = slice with { OwnHarvest = true };
         }
+        if (actor.IsPlayer)
+        {
+            TinyFarmExchange.RecordHarvest(state, crop.Id);
+        }
         FarmPlant? regrowing = null;
         if (plant.Harvests + 1 < crop.Picks)
         {
@@ -1655,6 +1694,7 @@ public sealed partial class TinyFarmResolver
     private void AdvanceDay(TinyFarmState state, ActorId actor, int day, List<GameEvent> events)
     {
         events.Add(new GameEvent(GameEventKind.DayStarted, actor, Day: day));
+        WelcomeNeighbours(state, day, events);
         FinishCover(state, day);
         if (state.Slice is not null && TinyFarmSupper.IsRequested(state))
         {
@@ -1683,6 +1723,7 @@ public sealed partial class TinyFarmResolver
                 }
                 CropDefinition crop = plot.GrowthCrop(definitions!, plant);
                 int bonus = TinyFarmFields.Bonus(state, plot.Id, plant.SeedLevel);
+                bonus += TinyFarmGold.CompanionBonus(plot, plant.Crop);
                 int stage = TinyFarmCalendar.NextGrowth(crop, plant.GrowthStage, day, bonus);
                 if (stage == plant.GrowthStage)
                 {

@@ -32,7 +32,7 @@ public interface INavigationPlanner
     NavigationPath FindPath(SceneDefinition scene, ScenePosition start, ScenePosition goal);
 }
 
-public sealed class DotRecastNavigationPlanner : INavigationPlanner
+public sealed class DotRecastNavigationPlanner(bool followTileCenters = false) : INavigationPlanner
 {
     private const int MaxPathPolygons = 256;
     private readonly Dictionary<string, CachedSceneNavigation> cache = new(StringComparer.Ordinal);
@@ -40,9 +40,11 @@ public sealed class DotRecastNavigationPlanner : INavigationPlanner
     public NavigationPath FindPath(SceneDefinition scene, ScenePosition start, ScenePosition goal)
     {
         ArgumentNullException.ThrowIfNull(scene);
-        if (scene.Id == TinyFarmSceneIds.Riverside)
+        // A straight segment grazing the fountain can cross its solid corner when
+        // reduced to axis-aligned steps. Follow the square's walkable cells instead.
+        if (scene.Id == TinyFarmSceneIds.Riverside || scene.Id == TinyFarmSceneIds.Town || followTileCenters)
         {
-            return FindSemanticRiversidePath(scene, start, goal);
+            return FindGridPath(scene, start, goal);
         }
 
         if (!TinyFarmScenes.IsInBounds(scene, start) || TinyFarmScenes.IsBlocked(scene, start))
@@ -122,17 +124,20 @@ public sealed class DotRecastNavigationPlanner : INavigationPlanner
             stopwatch.Elapsed.TotalMilliseconds);
     }
 
-    private static NavigationPath FindSemanticRiversidePath(
+    // The village uses axis-aligned steps between tile centres. They keep a walking
+    // character clear of solid corners, including the narrow lane around the mill.
+    private static NavigationPath FindGridPath(
         SceneDefinition scene,
         ScenePosition start,
         ScenePosition goal)
     {
-        const double cellSize = 0.5;
+        bool riverside = scene.Id == TinyFarmSceneIds.Riverside;
+        double cellSize = riverside ? .5 : 1;
         var buildStopwatch = Stopwatch.StartNew();
-        CompiledSemanticWorld compiled = TinyFarmSemanticSpatialScene.Compile();
+        CompiledSemanticWorld? compiled = riverside ? TinyFarmSemanticSpatialScene.Compile() : null;
         buildStopwatch.Stop();
-        int columns = (int)Math.Ceiling(16 / cellSize);
-        int rows = (int)Math.Ceiling(10 / cellSize);
+        int columns = (int)Math.Ceiling(scene.Width / cellSize);
+        int rows = (int)Math.Ceiling(scene.Height / cellSize);
         (int X, int Y) startCell = Cell(start);
         (int X, int Y) goalCell = Cell(goal);
         if (!IsWalkable(startCell))
@@ -188,6 +193,10 @@ public sealed class DotRecastNavigationPlanner : INavigationPlanner
                 (int)Math.Round((item.X + 0.5) * cellSize * ScenePosition.UnitsPerTile),
                 (int)Math.Round((item.Y + 0.5) * cellSize * ScenePosition.UnitsPerTile)))
             .ToArray();
+        if (waypoints.Length == 1 && start != goal)
+        {
+            waypoints = [start, goal];
+        }
         waypoints[0] = start;
         waypoints[^1] = goal;
         queryStopwatch.Stop();
@@ -210,6 +219,10 @@ public sealed class DotRecastNavigationPlanner : INavigationPlanner
             if (cell.X < 0 || cell.X >= columns || cell.Y < 0 || cell.Y >= rows)
             {
                 return false;
+            }
+            if (compiled is null)
+            {
+                return !TinyFarmScenes.IsBlocked(scene, new GridPosition(cell.X, cell.Y));
             }
             return compiled.Navigation[(cell.Y * columns) + cell.X].Walkable;
         }

@@ -3,7 +3,7 @@ using TinyFarm.Core;
 
 namespace TinyFarm.InputMan;
 
-public enum FairChoice { Deliver, Previous, Next, Display, Enter }
+public enum FairChoice { Deliver, Previous, Next, Display, Enter, Programme }
 
 public sealed partial class TinyFarmGame
 {
@@ -21,7 +21,9 @@ public sealed partial class TinyFarmGame
             FairChoice.Deliver => !TinyFarmFair.Delivered(State),
             FairChoice.Previous or FairChoice.Next => State.Items.Count(item => item.Specimen is not null) > 1,
             FairChoice.Display => FairItem is not null,
-            FairChoice.Enter => TinyFarmFair.Open(State) && !EnteredToday && fairSelection is not null
+            FairChoice.Programme => TinyFarmFestival.Playing(State),
+            FairChoice.Enter => TinyFarmFair.Open(State) && !EnteredToday
+                && (!TinyFarmFestival.Enabled(State) || TinyFarmFestival.InSquare(State)) && fairSelection is not null
                 && fairSelection == State.Slice!.Fair!.Display,
             _ => false
         };
@@ -35,6 +37,8 @@ public sealed partial class TinyFarmGame
 
     private void OpenFair()
     {
+        Remark = null;
+        ProgrammeOpen = false;
         fairSelection = State.Slice!.Fair!.Display ?? Collection().FirstOrDefault()?.Id;
         FairFocus = fairSelection is null ? FairChoice.Deliver : FairChoice.Display;
         if (FairChoiceAvailable(FairChoice.Enter))
@@ -43,6 +47,10 @@ public sealed partial class TinyFarmGame
         }
         ConfirmEntry = false;
         FairNotice = "";
+        if (TinyFarmFestival.Playing(State) && fairSelection is null && !EnteredToday)
+        {
+            ShowProgramme(CurrentActivity());
+        }
         uiFlow.Push(TinyFarmScreen.Fair);
     }
 
@@ -67,6 +75,11 @@ public sealed partial class TinyFarmGame
 
     private void HandleFairInput(InputFrame input)
     {
+        if (ProgrammeOpen)
+        {
+            HandleFestivalInput(input);
+            return;
+        }
         bool back = input.WasPressed(GameControls.UiLeft) || input.WasPressed(GameControls.UiUp);
         if (back || input.WasPressed(GameControls.UiRight) || input.WasPressed(GameControls.UiDown))
         {
@@ -99,6 +112,11 @@ public sealed partial class TinyFarmGame
         bool confirmed = ConfirmEntry;
         ConfirmEntry = false;
         FairNotice = "";
+        if (choice == FairChoice.Programme)
+        {
+            ShowProgramme(CurrentActivity());
+            return;
+        }
         if (choice == FairChoice.Deliver)
         {
             VillageRequest request = TinyFarmFair.Request(State);

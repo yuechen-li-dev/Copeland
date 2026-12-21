@@ -251,7 +251,8 @@ public static class TinyFarmChunkedSaveCodec
                 if (actor.Rpg.Crafting is not null || actor.Rpg.ActiveConditions is not null)
                 {
                     if (state.Version < TinyFarmState.CraftingSaveVersion
-                        || actor.Rpg.Crafting?.KnownRecipes.Any(known => !definitions.CookingRecipes.Any(recipe => recipe.Id == known.Recipe && recipe.Crafting is not null)) == true
+                        || actor.Rpg.Crafting?.KnownRecipes.Any(known => !definitions.CookingRecipes.Any(recipe => recipe.Id == known.Recipe && recipe.Crafting is not null
+                            && TinyFarmKitchen.Available(state, recipe))) == true
                         || actor.Rpg.ActiveConditions?.Any(condition => !definitions.Scenes.All.Any(scene => scene.Objects.Any(item => item.Id == condition.SourceStation && item.Kind == SceneObjectKind.CookingStation))) == true)
                     {
                         throw new InvalidDataException("Invalid crafting progression or condition provenance.");
@@ -397,7 +398,8 @@ public static class TinyFarmChunkedSaveCodec
         if (state.Version >= TinyFarmState.CalendarSaveVersion)
         {
             if (state.Slice?.SelectedCrop is not CropId selected || !definitions.Crops.Any(crop => crop.Id == selected)
-                || definitions.Crops.Any(crop => crop.Seasons is null || !state.ShopStock.Any(stock => stock.Product == crop.SeedItemId)))
+                || definitions.Crops.Any(crop => crop.Seasons is null || !TinyFarmExchange.Imported(crop.Id)
+                    && !state.ShopStock.Any(stock => stock.Product == crop.SeedItemId)))
             {
                 throw new InvalidDataException("The calendar has an unknown seed packet or missing crop stock.");
             }
@@ -636,6 +638,17 @@ public static class TinyFarmChunkedSaveCodec
             }
         }
 
+        TinyFarmFriendships.Validate(state, definitions);
+        TinyFarmCommerce.Validate(state, definitions);
+        TinyFarmFestival.Validate(state);
+        TinyFarmLane.Validate(state);
+        TinyFarmFerry.Validate(state);
+        TinyFarmExchange.Validate(state, definitions);
+        TinyFarmTable.Validate(state, definitions);
+        TinyFarmGold.Validate(state);
+        TinyFarmHarbour.Validate(state);
+        TinyFarmGlass.Validate(state);
+        TinyFarmFeast.Validate(state, definitions);
         FairProgress? fair = state.Slice?.Fair;
         if ((state.Version >= TinyFarmState.FairSaveVersion) != (fair is not null))
         {

@@ -40,7 +40,8 @@ internal static class TinyFarmLegacySaves
             old.Persistence.CaptureSnapshot(), old.Definitions.Identity, current.Identity);
         TinyFarmSemanticSaveSnapshot calendar = TinyFarmCalendarContent.Migrate(snapshot, current);
         var giants = TinyFarmGiantContent.Migrate(TinyFarmFieldContent.Migrate(TinyFarmEconomyContent.Migrate(calendar)));
-        return TinyFarmFairContent.Migrate(giants);
+        var fair = TinyFarmFairContent.Migrate(giants);
+        return fair with { World = TinyFarmVillageLife.Populate(fair.World, current) };
     }
 }
 
@@ -51,6 +52,66 @@ internal static class TinyFarmLegacySaves
 /// </summary>
 public static class TinyFarmChapterUpgrade
 {
+    public static JsonNode AddCommerce(JsonNode node, TinyFarmDefinitions current) =>
+        UpgradeVillage(node, current, TinyFarmCommerce.Prefix);
+
+    public static JsonNode AddFeast(JsonNode node, TinyFarmDefinitions current) =>
+        UpgradeVillage(node, current, TinyFarmFeast.Prefix);
+
+    public static JsonNode AddGlass(JsonNode node, TinyFarmDefinitions current) =>
+        UpgradeVillage(node, current, TinyFarmGlass.Prefix);
+
+    public static JsonNode AddHarbour(JsonNode node, TinyFarmDefinitions current) =>
+        UpgradeVillage(node, current, TinyFarmHarbour.Prefix);
+
+    public static JsonNode AddGold(JsonNode node, TinyFarmDefinitions current) =>
+        UpgradeVillage(node, current, TinyFarmGold.Prefix);
+
+    public static JsonNode AddTable(JsonNode node, TinyFarmDefinitions current) =>
+        UpgradeVillage(node, current, TinyFarmTable.Prefix);
+
+    public static JsonNode AddKitchen(JsonNode node, TinyFarmDefinitions current) =>
+        UpgradeVillage(node, current, TinyFarmKitchen.Prefix);
+
+    public static JsonNode AddExchange(JsonNode node, TinyFarmDefinitions current) =>
+        UpgradeVillage(node, current, TinyFarmExchange.Prefix);
+
+    public static JsonNode AddFerry(JsonNode node, TinyFarmDefinitions current) =>
+        UpgradeVillage(node, current, TinyFarmFerry.Prefix);
+
+    public static JsonNode AddLane(JsonNode node, TinyFarmDefinitions current) =>
+        UpgradeVillage(node, current, TinyFarmLane.Prefix);
+
+    public static JsonNode AddFestival(JsonNode node, TinyFarmDefinitions current) =>
+        UpgradeVillage(node, current, TinyFarmFestival.Prefix);
+
+    private static JsonNode UpgradeVillage(JsonNode node, TinyFarmDefinitions current, string prefix)
+    {
+        var type = TinyFarmDeliverancePersistence.SnapshotJson;
+        var snapshot = node.Deserialize(type) ?? throw new InvalidDataException("The village save was empty.");
+        if (current.Identity != prefix + snapshot.DefinitionHash
+            || snapshot.World.DefinitionSetId != snapshot.DefinitionHash)
+        {
+            throw new InvalidDataException("Unrecognized village campaign.");
+        }
+        var renamed = Upgrade(snapshot, snapshot.DefinitionHash, current.Identity);
+        return JsonSerializer.SerializeToNode(renamed, type)!;
+    }
+
+    public static JsonNode AddResidents(JsonNode node, TinyFarmDefinitions current)
+    {
+        var type = TinyFarmDeliverancePersistence.SnapshotJson;
+        var snapshot = node.Deserialize(type) ?? throw new InvalidDataException("The village save was empty.");
+        if (current.Identity != TinyFarmVillageLife.Prefix + snapshot.DefinitionHash
+            || snapshot.World.DefinitionSetId != snapshot.DefinitionHash)
+        {
+            throw new InvalidDataException("Unrecognized fair campaign.");
+        }
+        var renamed = Upgrade(snapshot, snapshot.DefinitionHash, current.Identity);
+        var populated = renamed with { World = TinyFarmVillageLife.Populate(renamed.World, current) };
+        return JsonSerializer.SerializeToNode(populated, type)!;
+    }
+
     public static JsonNode AddFair(JsonNode node, TinyFarmDefinitions current)
     {
         var type = TinyFarmDeliverancePersistence.SnapshotJson;

@@ -196,7 +196,10 @@ public static class TinyFarmFields
         return new(hint, Price: price);
     }
 
-    public static int ChargeCost(int tier, int rank) => tier * 3 - (rank >= 5 ? 1 : 0);
+    public static int ChargeCost(int tier, int rank, bool forged = false)
+    {
+        return tier * 3 - (rank >= 5 ? 1 : 0) - (forged ? 1 : 0);
+    }
 
     public static IEnumerable<FarmPlotState> Targets(TinyFarmState state, TinyFarmSceneCatalog scenes, int tier)
     {

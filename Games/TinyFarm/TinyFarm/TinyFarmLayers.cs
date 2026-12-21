@@ -37,6 +37,8 @@ internal sealed partial class TinyFarmWorldPresenter(
     CompiledGraphicsProgram shockwave,
     CompiledGraphicsProgram textured,
     CompiledGraphicsProgram fieldProgram,
+    CompiledGraphicsProgram meadowProgram,
+    CompiledGraphicsProgram atmosphereProgram,
     TinyFarmSpriteAtlas spriteAtlas,
     TinyFarmM24Assets m24Assets,
     TinyFarmArtSlots artSlots,
@@ -46,7 +48,13 @@ internal sealed partial class TinyFarmWorldPresenter(
     TinyFarmTerrainMode terrainMode = TinyFarmTerrainMode.Legacy) : INativeLayerPresenter
 {
     private VulkanOrderedQuadRenderer shapes = null!;
+    private VulkanOrderedQuadRenderer meadow = null!;
+    private NativeSpriteResourceScope meadowResources = null!;
+    private VulkanOrderedQuadRenderer atmosphere = null!;
+    private Native2DTextureHandle white;
+    private TinyFarmLight light;
     private TinyFarmSliceArt sliceArt = null!;
+    private TinyFarmVillageArt village = null!;
     private TinyFarmTerrainStudy? terrainStudy;
     private readonly Dictionary<ActorId, TinyFarmPoint> lastActorPositions = [];
     private VulkanOrderedQuadRenderer waves = null!;
@@ -116,7 +124,7 @@ internal sealed partial class TinyFarmWorldPresenter(
     };
     public uint TreeSourceHeight => m24Assets.Tree.Height;
     public uint FarmhouseSourceHeight => m24Assets.Farmhouse.Height;
-    public int SpriteTextureUploads => (spriteResources?.TextureUploads ?? 0) + (painterlyResources?.TextureUploads ?? 0);
+    public int SpriteTextureUploads => (spriteResources?.TextureUploads ?? 0) + (painterlyResources?.TextureUploads ?? 0) + (meadowResources?.TextureUploads ?? 0);
     public string SpriteAtlasHash => spriteAtlas.Resource.ContentHash;
     public SpriteAlphaCleanupFacts SpriteAlphaCleanup => spriteAtlas.AlphaCleanup;
     public IReadOnlyDictionary<string, string> M24AssetHashes { get; } = new Dictionary<string, string>
@@ -155,6 +163,10 @@ internal sealed partial class TinyFarmWorldPresenter(
                 EnableLinearFiltering: true,
                 InputsAreSrgb: false));
         painterly = new VulkanOrderedQuadRenderer(plant, textured, target, Native2DPipelineOptions.SpriteLinear);
+        meadow = new VulkanOrderedQuadRenderer(plant, meadowProgram, target, Native2DPipelineOptions.SpriteLinear);
+        meadowResources = new NativeSpriteResourceScope(meadow, SpriteSampling.Linear);
+        atmosphere = new VulkanOrderedQuadRenderer(plant, atmosphereProgram, target, Native2DPipelineOptions.SpriteLinear);
+        white = atmosphere.CreateTexture(1, 1, new byte[] { 255, 255, 255, 255 });
         painterlyResources = new NativeSpriteResourceScope(painterly, SpriteSampling.Linear);
         spriteResources = new NativeSpriteResourceScope(sprites, SpriteSampling.Nearest);
         spriteResources.Resolve(spriteAtlas.Resource);
@@ -168,6 +180,20 @@ internal sealed partial class TinyFarmWorldPresenter(
         }
         {
             sliceArt = new TinyFarmSliceArt();
+            village = new TinyFarmVillageArt();
+            linearTextures.Add(painterlyResources.Resolve(village.Cooking));
+            linearTextures.Add(painterlyResources.Resolve(village.Specials));
+            linearTextures.Add(painterlyResources.Resolve(village.Plates));
+            linearTextures.Add(painterlyResources.Resolve(village.River));
+            linearTextures.Add(painterlyResources.Resolve(village.AutumnRiver));
+            linearTextures.Add(painterlyResources.Resolve(village.WinterRiver));
+            linearTextures.Add(painterlyResources.Resolve(village.Cottages));
+            linearTextures.Add(painterlyResources.Resolve(village.Rooms));
+            linearTextures.Add(painterlyResources.Resolve(village.Lane));
+            foreach (var resource in village.Sprites)
+            {
+                linearTextures.Add(painterlyResources.Resolve(resource));
+            }
             linearTextures.Add(painterlyResources.Resolve(sliceArt.Title));
             linearTextures.Add(painterlyResources.Resolve(sliceArt.Garden));
             linearTextures.Add(painterlyResources.Resolve(sliceArt.HearthHouse));
@@ -180,9 +206,17 @@ internal sealed partial class TinyFarmWorldPresenter(
             linearTextures.Add(painterlyResources.Resolve(sliceArt.River));
             linearTextures.Add(painterlyResources.Resolve(sliceArt.Props));
             linearTextures.Add(painterlyResources.Resolve(sliceArt.Floors));
+            linearTextures.Add(painterlyResources.Resolve(sliceArt.Commerce));
+            linearTextures.Add(painterlyResources.Resolve(sliceArt.Larder));
             linearTextures.Add(painterlyResources.Resolve(sliceArt.FieldTools));
             linearTextures.Add(painterlyResources.Resolve(sliceArt.Fair));
+            linearTextures.Add(painterlyResources.Resolve(sliceArt.Woodland));
+            linearTextures.Add(painterlyResources.Resolve(sliceArt.Canopies));
+            linearTextures.Add(painterlyResources.Resolve(sliceArt.Tufts));
+            linearTextures.Add(painterlyResources.Resolve(sliceArt.SnowHouse));
             linearTextures.Add(painterlyResources.Resolve(sliceArt.Dishes));
+            linearTextures.Add(painterlyResources.Resolve(sliceArt.Techniques));
+            linearTextures.Add(painterlyResources.Resolve(sliceArt.Discoveries));
             foreach (SpriteAtlasResource sheet in sliceArt.CropSheets.Concat(sliceArt.GiantSheets))
             {
                 linearTextures.Add(painterlyResources.Resolve(sheet));
@@ -212,6 +246,8 @@ internal sealed partial class TinyFarmWorldPresenter(
         sprites.Retarget(target);
         painterly.Retarget(target);
         field.Retarget(target);
+        meadow.Retarget(target);
+        atmosphere.Retarget(target);
     }
 
     public void Present(NativeLayerFrameContext context)
@@ -228,8 +264,9 @@ internal sealed partial class TinyFarmWorldPresenter(
             AllocatedBytes += GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
             return;
         }
+        light = TinyFarmLight.At(frame.Minute);
         bool cave = frame.ActiveScene == TinyFarmSceneIds.DungeonEntrance;
-        bool house = frame.ActiveScene == TinyFarmSceneIds.Residence || frame.ActiveScene == TinyFarmSceneIds.GeneralStore;
+        bool house = frame.ActiveScene == TinyFarmSceneIds.Residence || TinyFarmSceneIds.IsVillageInterior(frame.ActiveScene);
         context.Present(shapes, pass =>
         {
             Rect(pass, 0, 0, context.TargetWidth, context.TargetHeight, cave ? 0x1C302FFFu : house ? 0x26382FFFu : 0x426B3FFFu, 0);
@@ -262,6 +299,7 @@ internal sealed partial class TinyFarmWorldPresenter(
             // Riverside's water is the simulated field (wading, ripples, charged water), painted by its own shader.
             PresentField(context, frame);
         }
+        PresentShadows(context, frame);
         PresentOrdered(context, ordered, ground: true);
         PresentSliceCrops(context, frame);
         PresentSliceTelegraph(context, frame);
@@ -298,10 +336,7 @@ internal sealed partial class TinyFarmWorldPresenter(
                 }
             });
         }
-        if (!cave && !house)
-        {
-            PresentWeather(context);
-        }
+        PresentAtmosphere(context, frame, cave, house);
         if (game.ShowPackets)
         {
             PresentPackets(context);
@@ -355,7 +390,8 @@ internal sealed partial class TinyFarmWorldPresenter(
     private Native2DTextureHandle ResolveTexture(SpriteAssetId id)
     {
         if (id == sliceArt.Gardener.Id || id == sliceArt.Slime.Id || id == sliceArt.Mara.Id || id == sliceArt.Props.Id
-            || id == sliceArt.Garden.Id || artSlots.Owns(id))
+            || id == sliceArt.Canopies.Id || id == sliceArt.Tufts.Id || id == sliceArt.SnowHouse.Id
+            || id == sliceArt.Garden.Id || artSlots.Owns(id) || village.Owns(id))
         {
             return painterlyResources.Get(id);
         }
@@ -413,7 +449,8 @@ internal sealed partial class TinyFarmWorldPresenter(
         double boundsX = Math.Min(0, (frame.SceneWidth - 16) / 2.0);
         double boundsY = Math.Min(0, (frame.SceneHeight - 11) / 2.0);
         double boundsHeight = Math.Max(11, frame.SceneHeight);
-        if (frame.ActiveScene == TinyFarmSceneIds.Farm)
+        bool followAbove = frame.ActiveScene == TinyFarmSceneIds.Farm || frame.ActiveScene == TinyFarmSceneIds.Town;
+        if (followAbove)
         {
             boundsY = -2;
             boundsHeight += 2;
@@ -423,7 +460,7 @@ internal sealed partial class TinyFarmWorldPresenter(
         if (player is not null)
         {
             camera.Follow(
-                new WorldPoint2(player.Position.X / 1024.0, player.Position.Y / 1024.0 - (frame.ActiveScene == TinyFarmSceneIds.Farm ? 2 : 0)),
+                new WorldPoint2(player.Position.X / 1024.0, player.Position.Y / 1024.0 - (followAbove ? 2 : 0)),
                 worldScale);
         }
         return camera;
@@ -490,7 +527,7 @@ internal sealed partial class TinyFarmWorldPresenter(
             {
                 // Keep the front two planting spots visible through the broad straw hat.
                 HoePreview ahead = TinyFarmCultivation.Preview(game.State, game.Definitions.Scenes);
-                if (ahead.Bed is not null && (ahead.Action != HoeAction.Till || ShowingHoe(frame)))
+                if (game.Presentation.HudVisible && ahead.Bed is not null && (ahead.Action != HoeAction.Till || ShowingHoe(frame)))
                 {
                     tint = new Native2DTint(1, 1, 1, .36f);
                 }
@@ -565,7 +602,22 @@ internal sealed partial class TinyFarmWorldPresenter(
     /// <summary>A cell of a 4 x 4 walk sheet: rows face down, up, left, right; columns step while the actor moves.</summary>
     private int WalkFrame(TinyFarmActorView actor)
     {
-        int row = actor.Facing switch
+        ActorFacing facing = actor.Facing;
+        if (game.Remark?.Speaker == actor.Id && game.Host.Session.NavigationTargetFor(actor.Id) is null)
+        {
+            var player = game.State.ActorScene(TinyFarmIds.Player).WorldPosition;
+            int dx = player.XUnits - actor.Position.X;
+            int dy = player.YUnits - actor.Position.Y;
+            if (Math.Abs(dx) > Math.Abs(dy))
+            {
+                facing = dx < 0 ? ActorFacing.Left : ActorFacing.Right;
+            }
+            else
+            {
+                facing = dy < 0 ? ActorFacing.Up : ActorFacing.Down;
+            }
+        }
+        int row = facing switch
         {
             ActorFacing.Up => 1,
             ActorFacing.Left => 2,
@@ -581,24 +633,16 @@ internal sealed partial class TinyFarmWorldPresenter(
 
     private void AddTree(string stableId, double x, double y, TimeSpan elapsed, double spriteScale)
     {
-        WorldSprite tree = M24Sprite(
-            stableId,
-            m24Assets.Tree.Id,
-            new WorldPoint2(x, y),
-            elapsed,
-            y,
-            spriteScale * TreeScale);
-        if (game.State.Version >= TinyFarmState.CalendarSaveVersion)
+        FarmSeason canopy = light.Season;
+        // Keep some green among the flowering and russet trees.
+        if (stableId.StartsWith("grove-", StringComparison.Ordinal)
+            && (canopy == FarmSeason.Spring && (int)x % 3 != 1 || canopy == FarmSeason.Autumn && (int)x % 4 == 0))
         {
-            FarmDate date = TinyFarmCalendar.Date(TinyFarmCalendar.FarmDay(game.State.Minute));
-            tree = date.Season switch
-            {
-                FarmSeason.Autumn => tree with { Tint = new Native2DTint(1f, .63f, .41f, 1f) },
-                FarmSeason.Winter => tree with { Tint = new Native2DTint(.73f, .87f, 1f, 1f) },
-                _ => tree
-            };
+            canopy = FarmSeason.Summer;
         }
-        worldSpriteScratch.Add(tree);
+        worldSpriteScratch.Add(new WorldSprite(new WorldPresentationId(stableId), new WorldPoint2(x, y),
+            sliceArt.Canopies.Id, ((int)canopy).ToString(), null, elapsed, false, spriteScale * TreeScale,
+            Native2DTint.White, WorldSpriteLayer.Actors, y, false));
     }
 
     private WorldSprite M24Sprite(
@@ -625,9 +669,22 @@ internal sealed partial class TinyFarmWorldPresenter(
 
     private SpriteFrameMetadata ResolveFrame(WorldSprite sprite)
     {
+        if (village.Owns(sprite.AssetId))
+        {
+            return village.Frame(sprite.SpriteId);
+        }
         if (artSlots.Owns(sprite.AssetId))
         {
             return artSlots.Frame(sprite.AssetId, sprite.SpriteId);
+        }
+        if (sprite.AssetId == sliceArt.SnowHouse.Id)
+        {
+            return sliceArt.SnowHousePose;
+        }
+        if (sprite.AssetId == sliceArt.Canopies.Id || sprite.AssetId == sliceArt.Tufts.Id)
+        {
+            var poses = sprite.AssetId == sliceArt.Canopies.Id ? sliceArt.CanopyPoses : sliceArt.TuftPoses;
+            return poses[int.Parse(sprite.SpriteId, System.Globalization.CultureInfo.InvariantCulture)];
         }
         if (sprite.AssetId == sliceArt.Gardener.Id)
         {
@@ -793,6 +850,9 @@ internal sealed partial class TinyFarmWorldPresenter(
 
     public void Detach()
     {
+        meadowResources?.Dispose();
+        meadow?.Dispose();
+        atmosphere?.Dispose();
         painterlyResources?.Dispose();
         painterly?.Dispose();
         spriteResources?.Dispose();
@@ -884,7 +944,7 @@ internal sealed class TinyFarmNativeOverlay(
                 NativeAnalyticShapeKind.RoundedRect, new Native2DTint(.04f, .10f, .08f, game.Screen == TinyFarmScreen.Title ? .08f : .6f),
                 0, default, 0)));
         }
-        if (game.Presentation.HudVisible || game.Screen is TinyFarmScreen.Fair or TinyFarmScreen.Giants or TinyFarmScreen.Fields or TinyFarmScreen.Inventory or TinyFarmScreen.Stats or TinyFarmScreen.Crafting or TinyFarmScreen.Container or TinyFarmScreen.Paused or TinyFarmScreen.Title)
+        if (game.Presentation.HudVisible || game.Screen is TinyFarmScreen.Feast or TinyFarmScreen.Glass or TinyFarmScreen.Almanac or TinyFarmScreen.Ferry or TinyFarmScreen.Lane or TinyFarmScreen.Trade or TinyFarmScreen.Friends or TinyFarmScreen.Fair or TinyFarmScreen.Giants or TinyFarmScreen.Fields or TinyFarmScreen.Inventory or TinyFarmScreen.Stats or TinyFarmScreen.Crafting or TinyFarmScreen.Container or TinyFarmScreen.Paused or TinyFarmScreen.Title)
         {
             PresentSegment(context, baseSegments.Base);
         }
@@ -894,7 +954,7 @@ internal sealed class TinyFarmNativeOverlay(
         }
         PresentSegment(context, baseSegments.Overlay);
         presentMenuArt(context);
-        if (getCamera() is { } camera)
+        if (game.Presentation.HudVisible && getCamera() is { } camera)
         {
             ScenePosition player = game.State.ActorScene(TinyFarmIds.Player).WorldPosition;
             TinyFarmPresentationLayout layout = getLayout();

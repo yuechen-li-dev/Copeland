@@ -19,6 +19,11 @@ internal static partial class TinyFarmMenuPresentation
             size: TextSize.H1, color: TinyFarmUiTheme.Accent));
         nodes.Add(StandardUI.Label($"SP {profile.SpiritCurrent}/{profile.SpiritMaximum}   Cooking {TinyFarmCrafting.Rank(profile, TinyFarmSkill.Cooking)}   /   world paused", 68, 120, 960, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.StoveSummary],
             size: TextSize.Md, color: TinyFarmUiTheme.Text));
+        if (TinyFarmKitchen.Open(game.State))
+        {
+            nodes.Add(StandardUI.Button("Experimental Kitchen / X", TinyFarmUiActions.Kitchen, 652, 80, 347,
+                style: TinyFarmUiTheme.Button()));
+        }
         nodes.Add(StandardUI.Button("Close / ESC", TinyFarmUiActions.Close, 1022, 80, 190,
             style: TinyFarmUiTheme.Button()));
         var key = TinyFarmUiIds.Nodes[TinyFarmUiNode.StovePanel];
@@ -49,7 +54,8 @@ internal static partial class TinyFarmMenuPresentation
             }
             row++;
         }
-        nodes.Add(StandardUI.Button("Experiment / clear", TinyFarmUiActions.Experiment, 72, 554, 312,
+        string clear = TinyFarmKitchen.Open(game.State) ? "Clear home recipe" : "Experiment / clear";
+        nodes.Add(StandardUI.Button(clear, TinyFarmUiActions.Experiment, 72, 554, 312,
             style: TinyFarmUiTheme.Button(selected: game.SelectedCraftRecipe is null)));
 
         ItemDefinition[] ingredients = game.StoveIngredients();

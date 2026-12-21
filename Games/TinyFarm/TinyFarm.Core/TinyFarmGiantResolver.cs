@@ -5,7 +5,7 @@ public sealed partial class TinyFarmResolver
     private IntentResult ResolveBreedGiant(TinyFarmState state, ActorState actor, IntentEnvelope envelope, BreedGiantIntent intent)
     {
         CropDefinition? crop = definitions?.Crops.SingleOrDefault(row => row.Id == intent.Crop);
-        if (!actor.IsPlayer || crop is null)
+        if (!actor.IsPlayer || crop is null || !TinyFarmExchange.Known(state, intent.Crop))
         {
             return Rejected(envelope, IntentReason.UnknownCrop);
         }
@@ -25,7 +25,8 @@ public sealed partial class TinyFarmResolver
 
     private IntentResult ResolveSowGiant(TinyFarmState state, ActorState actor, IntentEnvelope envelope, SowGiantIntent intent)
     {
-        if (!actor.IsPlayer || definitions?.Crops.Any(row => row.Id == intent.Crop) != true)
+        if (!actor.IsPlayer || !TinyFarmExchange.Known(state, intent.Crop)
+            || definitions?.Crops.Any(row => row.Id == intent.Crop) != true)
         {
             return Rejected(envelope, IntentReason.UnknownCrop);
         }
@@ -81,6 +82,7 @@ public sealed partial class TinyFarmResolver
         FarmProgress fields = state.Slice!.Fields!;
         SoilSite soil = fields.Soil(bed.Id).Adjust(-16, 0, 4);
         state.Slice = state.Slice with { OwnHarvest = true, Fields = fields.Update(soil) };
+        TinyFarmExchange.RecordHarvest(state, crop.Id);
         Practice(state, actor.Id, 20);
         AddFact(state, WorldFact.FirstCropHarvested);
         return Accepted(envelope, new GameEvent(GameEventKind.GiantHarvested, actor.Id,

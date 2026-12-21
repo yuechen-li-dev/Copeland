@@ -45,7 +45,7 @@ public static class TinyFarmContainers
             }
             if (state.Version >= TinyFarmState.EconomySaveVersion)
             {
-                return TinyFarmMarket.Price(definition, pickupDay ?? TinyFarmMarket.NextPickup(state));
+                return TinyFarmMarket.PickupPrice(state, definition, pickupDay ?? TinyFarmMarket.NextPickup(state));
             }
         }
         return Math.Max(0, row.Value);
@@ -191,7 +191,7 @@ public sealed partial class TinyFarmResolver
     {
         int current = state.ProductCount(actor, product);
         return (long)current + count <= TinyFarmCrafting.StackLimit
-            && (current > 0 || state.InventoryStacks.Count(stack => stack.Actor == actor) < TinyFarmCrafting.BagSlots);
+            && (current > 0 || state.InventoryStacks.Count(stack => stack.Actor == actor) < TinyFarmCrafting.Slots(state));
     }
 
     /// <summary>Clock owner calls this after every accepted time jump, including rest.</summary>

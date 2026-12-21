@@ -49,6 +49,10 @@ public static class TinyFarmCrafting
     public const int CraftExperiencePerRank = 100;
     public const int ExperimentCost = 2;
     public const int BagSlots = 16;
+
+    public const int TrialSlots = 4;
+    public static int Slots(TinyFarmState state) => BagSlots + TrialSlots * TinyFarmGold.Wave(state)
+        + (TinyFarmGlass.Open(state) ? TinyFarmGlass.Pockets : 0);
     public const int StackLimit = 99;
 
     public static bool IsCraftSkill(TinyFarmSkill skill) => skill is TinyFarmSkill.Cooking or TinyFarmSkill.Forging
@@ -61,13 +65,18 @@ public static class TinyFarmCrafting
         definitions.CookingRecipes.Any(recipe => recipe.Crafting?.StationSupplies.Contains(product) == true);
 
     public static TinyFarmCraftQuote Quote(TinyFarmState state, TinyFarmDefinitions definitions, ActorId actor,
-        IReadOnlyList<CookingRecipeInput> inputs)
+        IReadOnlyList<CookingRecipeInput> inputs, KitchenTechnique technique = KitchenTechnique.Home)
     {
         TinyFarmRpgProfile? profile = state.Actor(actor).Rpg;
         bool available = inputs.All(input => IsSupplied(definitions, input.Product)
             || state.ProductCount(actor, input.Product) >= input.Count);
         foreach (CookingRecipeDefinition recipe in definitions.CookingRecipes.Where(recipe => recipe.Crafting is not null))
         {
+            if ((recipe.Note?.Technique ?? KitchenTechnique.Home) != technique
+                || !TinyFarmKitchen.Available(state, recipe))
+            {
+                continue;
+            }
             TinyFarmCraftingRules rules = recipe.Crafting!;
             foreach (TinyFarmRecipeModifier? modifier in new TinyFarmRecipeModifier?[] { null }.Concat(rules.Modifiers))
             {

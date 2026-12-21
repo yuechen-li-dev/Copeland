@@ -26,19 +26,30 @@ internal static partial class TinyFarmMenuPresentation
             size: TextSize.H1, color: TinyFarmUiTheme.Accent));
         Label("resources", $"Farming {rank}    /    {state.Actor(TinyFarmIds.Player).Rpg!.SpiritCurrent} SP    /    {TinyFarmCalendar.Date(today)}", 454, 71, 540);
         nodes.Add(StandardUI.Button("Close / ESC", TinyFarmUiActions.Close, 1030, 61, 178, style: TinyFarmUiTheme.Button()));
-        Label("packets", "CROP       /    POCKETS", 75, 111, 340, true);
-        foreach (CropDefinition variety in game.Definitions.Crops)
+        bool compact = game.KnownCropCount > 6;
+        string columns = compact ? "CROP      REGULAR / GIANT" : "CROP       /    POCKETS";
+        Label("packets", columns, 75, 111, 340, true);
+        int spacing = compact ? 57 : 76;
+        foreach (CropDefinition variety in game.GiantRows)
         {
             int row = variety.Seasons!.ArtRow;
-            int y = 141 + row * 76;
+            int y = 141 + (row - game.GiantOffset) * spacing;
             bool selected = variety.Id == crop.Id;
             int packets = state.ProductCount(TinyFarmIds.Player, variety.SeedItemId);
             int seeds = state.ProductCount(TinyFarmIds.Player, TinyFarmGiants.Seed(variety.Id));
             uint background = selected ? 0x3D604FFFu : 0x203C32FF;
-            nodes.Add(StandardUI.Panel(65, y, 348, 71, id: key.Child("row" + row), style: TinyFarmUiTheme.Panel(background)));
-            nodes.Add(StandardUI.Button($"{game.CropName(variety.Id)}   Lv{TinyFarmFields.Level(state, variety.Id)}",
-                TinyFarmUiActions.GiantCrops[variety.Id], 152, y + 5, 247, style: TinyFarmUiTheme.Button(selected: selected)));
-            Label("count" + row, $"{packets} regular   {seeds} giant", 157, y + 44, 246);
+            nodes.Add(StandardUI.Panel(65, y, 348, spacing - 3, id: key.Child("row" + row), style: TinyFarmUiTheme.Panel(background)));
+            string label = $"{game.CropName(variety.Id)}   Lv{TinyFarmFields.Level(state, variety.Id)}";
+            if (compact)
+            {
+                label += $"   {packets} / {seeds}";
+            }
+            nodes.Add(StandardUI.Button(label,
+                TinyFarmUiActions.GiantCrops[variety.Id], compact ? 124 : 152, y + 5, compact ? 284 : 247, style: TinyFarmUiTheme.Button(selected: selected)));
+            if (!compact)
+            {
+                Label("count" + row, $"{packets} regular   {seeds} giant", 157, y + 44, 246);
+            }
         }
 
         nodes.Add(StandardUI.Panel(435, 107, 777, 354, id: key.Child("grow"), style: TinyFarmUiTheme.Panel(0x203D34FF)));

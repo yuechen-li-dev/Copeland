@@ -73,6 +73,41 @@ public sealed partial class TinyFarmGame
             }
             return;
         }
+        if (Screen == TinyFarmScreen.Feast)
+        {
+            HandleFeastInput(input);
+            return;
+        }
+        if (Screen == TinyFarmScreen.Glass)
+        {
+            HandleGlassInput(input);
+            return;
+        }
+        if (Screen == TinyFarmScreen.Almanac)
+        {
+            HandleAlmanacInput(input);
+            return;
+        }
+        if (Screen == TinyFarmScreen.Ferry)
+        {
+            HandleFerryInput(input);
+            return;
+        }
+        if (Screen == TinyFarmScreen.Lane)
+        {
+            HandleLaneInput(input);
+            return;
+        }
+        if (Screen == TinyFarmScreen.Trade)
+        {
+            HandleTradeInput(input);
+            return;
+        }
+        if (Screen == TinyFarmScreen.Friends)
+        {
+            HandleFriendInput(input);
+            return;
+        }
         if (Screen == TinyFarmScreen.Fair)
         {
             HandleFairInput(input);
@@ -185,7 +220,15 @@ public sealed partial class TinyFarmGame
         {
             Execute(new CloseContainerIntent(chest));
         }
-        else if (Screen is TinyFarmScreen.Stats or TinyFarmScreen.Inventory or TinyFarmScreen.Fields or TinyFarmScreen.Giants or TinyFarmScreen.Fair)
+        else if (Screen == TinyFarmScreen.Friends && FriendPage != FriendView.Profile)
+        {
+            ShowProfile();
+        }
+        else if (Screen == TinyFarmScreen.Lane && ConfirmProject)
+        {
+            CancelProject();
+        }
+        else if (Screen is TinyFarmScreen.Feast or TinyFarmScreen.Glass or TinyFarmScreen.Almanac or TinyFarmScreen.Ferry or TinyFarmScreen.Lane or TinyFarmScreen.Trade or TinyFarmScreen.Friends or TinyFarmScreen.Stats or TinyFarmScreen.Inventory or TinyFarmScreen.Fields or TinyFarmScreen.Giants or TinyFarmScreen.Fair)
         {
             uiFlow.Back();
         }
@@ -241,6 +284,87 @@ public sealed partial class TinyFarmGame
                 case Command(Kind.Quit):
                     ShouldQuit = true;
                     break;
+            }
+            return;
+        }
+        if (Screen == TinyFarmScreen.Feast)
+        {
+            if (message is TinyFarmMenuMessage.Feast feast)
+            {
+                UseFeast(feast.Button);
+            }
+            return;
+        }
+        if (Screen == TinyFarmScreen.Glass)
+        {
+            if (message is TinyFarmMenuMessage.Glass glass)
+            {
+                UseGlass(glass.Button);
+            }
+            return;
+        }
+        if (message is TinyFarmMenuMessage.Almanac book && TinyFarmExchange.Enabled(State))
+        {
+            if (Screen == TinyFarmScreen.Ferry && book.Button == AlmanacButton.Open)
+            {
+                uiFlow.Back();
+                OpenAlmanac();
+            }
+            else if (Screen == TinyFarmScreen.Almanac)
+            {
+                ReadAlmanac(book.Button);
+            }
+            return;
+        }
+        if (Screen == TinyFarmScreen.Ferry)
+        {
+            if (message is TinyFarmMenuMessage.Harbour harbour)
+            {
+                ReadHarbour(harbour.Button);
+            }
+            else if (!HarbourOpen && message is TinyFarmMenuMessage.Ferry ferry)
+            {
+                ApplyFerry(ferry.Action);
+            }
+            return;
+        }
+        if (Screen == TinyFarmScreen.Lane)
+        {
+            if (message is TinyFarmMenuMessage.Lane lane)
+            {
+                ApplyLane(lane.Button);
+            }
+            return;
+        }
+        if (Screen == TinyFarmScreen.Trade)
+        {
+            switch (message)
+            {
+                case TinyFarmMenuMessage.Shop shop when Enum.IsDefined(shop.Page) && (int)shop.Page < TradePageCount:
+                    SelectTrade(shop.Page, 0);
+                    break;
+                case TinyFarmMenuMessage.Offer offer when offer.Index >= 0 && offer.Index < TradeRows.Count:
+                    SelectTrade(ShopPage, offer.Index);
+                    break;
+                case Command(Kind.Primary):
+                    ApplyTrade();
+                    break;
+            }
+            return;
+        }
+        if (Screen == TinyFarmScreen.Friends)
+        {
+            if (message is TinyFarmMenuMessage.FriendAction friend)
+            {
+                ApplyFriendAction(friend.Button);
+            }
+            return;
+        }
+        if (Screen == TinyFarmScreen.Fair && ProgrammeOpen)
+        {
+            if (message is TinyFarmMenuMessage.Festival festival)
+            {
+                UseFestivalButton(festival.Button);
             }
             return;
         }

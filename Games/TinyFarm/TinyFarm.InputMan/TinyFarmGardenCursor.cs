@@ -34,6 +34,8 @@ public sealed partial class TinyFarmGame
             if (spot >= 0 && bed.PlantAt(spot) is null)
             {
                 soil = soil.AfterSowing(spot, Packet.Id);
+                var planting = new FarmPlant(Packet.Id, today, 0, true);
+                bonus += TinyFarmGold.CompanionBonus(bed.WithPlant(spot, planting), Packet.Id);
             }
             bonus += soil.Bonus;
         }
@@ -48,11 +50,14 @@ public sealed partial class TinyFarmGame
         return rate.Length == 0 ? $"Pick {harvest}" : $"Pick {harvest}  {rate}";
     }
 
+    public int KnownCropCount => Definitions.Crops.Count(crop => TinyFarmExchange.Known(State, crop.Id));
+
     private void CycleSeed(int step = 1)
     {
         if (Packet.Seasons is CropSeasons season)
         {
-            int row = (season.ArtRow + step + Definitions.Crops.Count) % Definitions.Crops.Count;
+            int count = CatalogueOpen ? TinyFarmExchange.LocalCrops(Definitions).Length : KnownCropCount;
+            int row = (season.ArtRow + step + count) % count;
             CropDefinition next = Definitions.Crops.Single(crop => crop.Seasons?.ArtRow == row);
             Execute(new SelectSeedIntent(next.Id));
         }
@@ -109,6 +114,15 @@ public sealed partial class TinyFarmGame
         if (State.Slice?.Fields?.Soil(bed.Id).Tired == true)
         {
             return "Tired soil slows growth. Press F to add compost or rotate the next crop.";
+        }
+        if (TinyFarmGold.CompanionBonus(bed, Packet.Id) > 0)
+        {
+            string care = bed.WateredToday ? "Watered." : "E to water.";
+            if (Packet.Id == TinyFarmGold.Squash && bed.FirstEmpty() >= 0)
+            {
+                return $"Leave a gap for squash. U then Fields to see the bed. {care}";
+            }
+            return $"Maize supports climbing beans. Both grow faster in this bed. {care}";
         }
         if (Packet.Seasons is not null)
         {

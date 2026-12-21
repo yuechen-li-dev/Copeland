@@ -23,10 +23,41 @@ public readonly record struct JournalEntry(string Text, JournalProgress Progress
 
 public sealed partial class TinyFarmGame
 {
+    private string MaraLocation => Definitions.Scenes.Get(State.ActorScene(TinyFarmIds.Mara).Scene).Name;
+
+    private bool InEastLane => TinyFarmLane.Enabled(State)
+        && State.CurrentScene == TinyFarmSceneIds.Town && State.ActorScene(TinyFarmIds.Player).Position.X >= 20;
+
+    private string HouseholdLine(LaneHouse house)
+    {
+        var work = TinyFarmLane.Work(State, house);
+        if (work is null)
+        {
+            return $"{house.Title}   {house.Price}c";
+        }
+        if (work.Opens > TinyFarmCommerce.Today(State))
+        {
+            return $"{house.Name} arrives {TinyFarmCalendar.Date(work.Opens)}";
+        }
+        return $"{house.Name} / {TinyFarmLane.Title(work.Project)}";
+    }
+
     public string JournalTitle
     {
         get
         {
+            if (State.CurrentScene == TinyFarmFerry.Landing)
+            {
+                return "WILLOW LANDING";
+            }
+            if (InEastLane)
+            {
+                return "EAST LANE";
+            }
+            if (TinyFarmFestival.Playing(State))
+            {
+                return "FAIR PROGRAMME";
+            }
             if (TinyFarmSpring.IsRestored(State))
             {
                 return "SPRING RESTORED";
@@ -44,6 +75,63 @@ public sealed partial class TinyFarmGame
     /// <summary>Project the journal from the saved world. Deposits remain reversible until pickup.</summary>
     public JournalEntry[] JournalEntries()
     {
+        if (State.CurrentScene == TinyFarmFerry.Landing)
+        {
+            var stage = TinyFarmFerry.Stage(State);
+            string next = stage switch
+            {
+                LandingStage.Ruins => "Search the broken pier",
+                LandingStage.Crew => "Y   Find the crew",
+                LandingStage.Beam => "Bring 1 wood or 6c",
+                LandingStage.Framing => "Work until dawn",
+                LandingStage.Supper => "Bring 2 turnips and 8c",
+                LandingStage.Decking => "Deck ready tomorrow",
+                LandingStage.Bell => "Ring twice   09:00-17:00",
+                _ => $"Ferry   /   {TinyFarmCalendar.Date(TinyFarmFerry.NextVisit(State))}"
+            };
+            string route = "West to East Lane";
+            if (stage == LandingStage.Open && TinyFarmExchange.Enabled(State))
+            {
+                route = TinyFarmExchange.Visiting(State) ? "U   Meet Amaru" : "U   Seed exchange";
+                if (State.Slice?.Exchange?.Pending is { } parcel && TinyFarmExchange.Ready(State, parcel))
+                {
+                    route = "U   Parcel at the pier";
+                }
+            }
+            return
+            [
+                new JournalEntry(next),
+                new JournalEntry(TinyFarmFerry.AtPier(State) ? "E   Open ferry log" : "E   At the pier"),
+                new JournalEntry(route)
+            ];
+        }
+        if (InEastLane)
+        {
+            var lane = State.Slice?.Lane;
+            string hint = "L   Cottage plans";
+            if (TinyFarmLane.Built(State, LaneProject.Glasshouse) && lane!.PacketDay != TinyFarmCommerce.Today(State))
+            {
+                hint = "L   Seed packet ready";
+            }
+            return
+            [
+                new JournalEntry(HouseholdLine(TinyFarmLane.Orchard)),
+                new JournalEntry(HouseholdLine(TinyFarmLane.Harbour)),
+                new JournalEntry(hint),
+                new JournalEntry("East to ferry   /   Y   Log")
+            ];
+        }
+        if (TinyFarmFestival.Playing(State))
+        {
+            var day = Celebration;
+            return
+            [
+                TaskEntry(day.Rang, "06:00   Nell's bells"),
+                TaskEntry(day.Guest is not null, "12:00   Bram's table"),
+                TaskEntry(day.Wish is not null, "18:00   Wish lanterns"),
+                new JournalEntry(EnteredToday ? "Ribbon awarded" : "Judging until 22:00")
+            ];
+        }
         if (State.Version >= TinyFarmState.EconomySaveVersion && TinyFarmSpring.IsRestored(State)
             && State.CurrentScene == TinyFarmSceneIds.Farm)
         {
@@ -81,12 +169,13 @@ public sealed partial class TinyFarmGame
                 TaskEntry(TinyFarmSupper.HasCookedMushrooms(State), "Saute river mushrooms at home"),
                 TaskEntry(TinyFarmSupper.HasMint(State), "Pick wild mint by the river"),
                 TaskEntry(TinyFarmSupper.BurrowCleared(State), "Clear Old Burrow"),
-                TaskEntry(false, "Bring supper to Mara / E"),
+                TaskEntry(false, Chapter == TinyFarmChapter.Village ? $"Supper for Mara / {MaraLocation}" : "Bring supper to Mara / E"),
             ];
         }
         if (TinyFarmSupper.CanRequest(State, Definitions))
         {
-            return [new JournalEntry("Talk to Mara by the garden / E")];
+            string hint = Chapter == TinyFarmChapter.Village ? $"Talk to Mara / {MaraLocation}" : "Talk to Mara by the garden / E";
+            return [new JournalEntry(hint)];
         }
         if (slice.LoopComplete)
         {

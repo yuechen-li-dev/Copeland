@@ -22,7 +22,7 @@ public sealed partial class TinyFarmGame
     }
     public IReadOnlyList<CookingRecipeInput> CraftInputs => CraftInputCounts.OrderBy(pair => pair.Key.Value, StringComparer.Ordinal)
         .Select(pair => new CookingRecipeInput(pair.Key, pair.Value)).ToArray();
-    public TinyFarmCraftQuote CraftQuote => TinyFarmCrafting.Quote(State, Definitions, TinyFarmIds.Player, CraftInputs);
+    public TinyFarmCraftQuote CraftQuote => TinyFarmCrafting.Quote(State, Definitions, TinyFarmIds.Player, CraftInputs, Technique);
 
     public int IngredientRow => CraftingState.IngredientRow;
 
@@ -36,7 +36,7 @@ public sealed partial class TinyFarmGame
     public static int DishArt(CookingRecipeId id) => Array.IndexOf(DishSprites, id);
 
     public IEnumerable<CookingRecipeDefinition> StoveRecipes => Definitions.CookingRecipes
-        .Where(recipe => recipe.Crafting is not null)
+        .Where(recipe => recipe.Crafting is not null && recipe.Note is null)
         .OrderBy(recipe => recipe.Id == TinyFarmIds.SauteedHenOfTheWoodsRecipe ? -1 : DishArt(recipe.Id));
 
     public ItemDefinition[] StoveIngredients()
@@ -53,13 +53,23 @@ public sealed partial class TinyFarmGame
 
     private bool IsRecipeIngredient(ProductId product)
     {
-        return Definitions.CookingRecipes.Any(recipe =>
+        return StoveRecipes.Any(recipe =>
             recipe.Inputs.Any(input => input.Product == product) ||
             recipe.Crafting?.Modifiers.Any(modifier => modifier.Ingredient == product) == true);
     }
 
     private void HandleCraftInput(InputFrame input)
     {
+        if (input.WasPressed(GameControls.Kitchen))
+        {
+            ToggleKitchen();
+            return;
+        }
+        if (Experimenting)
+        {
+            HandleKitchenInput(input);
+            return;
+        }
         if (input.WasPressed(GameControls.UiConfirm))
         {
             if (CraftInputCounts.Count > 0 && CraftQuote.IngredientsAvailable)
@@ -100,6 +110,16 @@ public sealed partial class TinyFarmGame
 
     private void HandleCraftAction(TinyFarmMenuMessage action)
     {
+        if (action is Command(Kind.Kitchen))
+        {
+            ToggleKitchen();
+            return;
+        }
+        if (Experimenting)
+        {
+            HandleKitchenAction(action);
+            return;
+        }
         switch (action)
         {
             case Command(Kind.Experiment):
@@ -145,7 +165,7 @@ public sealed partial class TinyFarmGame
 
     private void StageCraftRecipe(CookingRecipeId? wanted)
     {
-        CookingRecipeDefinition? recipe = Definitions.CookingRecipes.FirstOrDefault(candidate =>
+        CookingRecipeDefinition? recipe = StoveRecipes.FirstOrDefault(candidate =>
             (wanted is null || candidate.Id == wanted)
             && State.Actor(TinyFarmIds.Player).Rpg?.Crafting?.Knows(candidate.Id) == true);
         if (recipe is null)
@@ -173,7 +193,9 @@ public sealed partial class TinyFarmGame
             uiFlow.ReturnTo(TinyFarmScreen.Playing);
             uiFlow.Push(TinyFarmScreen.Crafting);
             CraftStation = station;
-            Status = "Select a recipe or try one turnip and one water. The stove supplies water.";
+            Status = TinyFarmKitchen.Open(State)
+                ? "Press X to try Amaru's kitchen notes or select a home recipe here."
+                : "Select a recipe or try one turnip and one water. The stove supplies water.";
         }
         else if (result.Events.Any(item => item.Kind == GameEventKind.ItemTaken))
         {
@@ -193,6 +215,10 @@ public sealed partial class TinyFarmGame
             Status = mushrooms
                 ? "Hen-of-the-woods gathered. Saute it at your stove."
                 : "Ingredients gathered. Bring them to the stove.";
+        }
+        else if (intent is CraftIntent && Experimenting)
+        {
+            KitchenFeedback(result);
         }
         else if (intent is CraftIntent)
         {

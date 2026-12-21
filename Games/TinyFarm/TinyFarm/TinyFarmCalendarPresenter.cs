@@ -16,13 +16,102 @@ internal sealed partial class TinyFarmWorldPresenter
         var sheets = giant ? sliceArt.GiantSheets : sliceArt.CropSheets;
         SpriteFrameMetadata pose = poses[row * 4 + stage];
         UvRect uv = pose.Uv;
-        float size = extent * 4 / sheets[row / 3].Width;
+        int sheet = row < 8 ? row / 3 : 3 + (row - 8) / 4;
+        float size = extent * 4 / sheets[sheet].Width;
         float width = pose.Width * size;
         float height = pose.Height * size;
         pass.SubmitQuad(new NativeQuadSubmission(
             new Native2DRect(center - width / 2, bottom - height, width, height),
             new Native2DUvRect((float)uv.U0, (float)uv.V0, (float)uv.U1, (float)uv.V1),
-            painterlyResources.Get(sheets[row / 3].Id), tint));
+            painterlyResources.Get(sheets[sheet].Id), tint));
+    }
+
+    private void PresentHouseDish(NativeLayerFrameContext context, Native2DRect rect, HouseRecipe recipe)
+    {
+        int index = (int)recipe - 1;
+        float left = index % 2 * .5f;
+        float top = index / 2 * .5f;
+        var uv = new Native2DUvRect(left, top, left + .5f, top + .5f);
+        context.Present(painterly, pass => pass.SubmitQuad(new NativeQuadSubmission(
+            rect, uv, painterlyResources.Get(village.Specials.Id), Native2DTint.White)));
+    }
+
+    private void PresentAlmanacPicture(NativeLayerFrameContext context)
+    {
+        if (game.InspectedBed is { } bed)
+        {
+            context.Present(painterly, pass =>
+            {
+                for (int i = 0; i < FarmPlotState.Capacity; i++)
+                {
+                    if (bed.PlantAt(i) is not { } plant)
+                    {
+                        continue;
+                    }
+                    var variety = bed.GrowthCrop(game.Definitions, plant);
+                    int stage = TinyFarmCalendar.ArtStage(variety, plant.GrowthStage);
+                    var box = bed.Giant is null
+                        ? new Native2DRect(94 + i % 2 * 210, 165 + i / 2 * 210, 156, 156)
+                        : new Native2DRect(97, 162, 362, 362);
+                    var area = getLayout().UiRect(box);
+                    DrawCrop(pass, variety, stage, area.X + area.Width / 2, area.Y + area.Height,
+                        area.Width, Native2DTint.White, bed.Giant is not null);
+                }
+            });
+            return;
+        }
+        var crop = game.AlmanacCrop;
+        var rect = getLayout().UiRect(new Native2DRect(90, 151, 318, 318));
+        if (game.AlmanacPage == AlmanacButton.Table)
+        {
+            int column = game.TableCrop == TinyFarmExchange.Potato ? 0 : 1;
+            if (game.ConfirmStyle is { } style)
+            {
+                var chosen = TinyFarmTable.Choice(game.TableCrop, style);
+                PresentHouseDish(context, rect, chosen.Recipe);
+                return;
+            }
+            int row = game.TableLine.Batch == 0 ? 0 : 1;
+            var picture = new Native2DUvRect(column * .5f + .006f, row * .5f + .006f,
+                column * .5f + .494f, row * .5f + .494f);
+            context.Present(painterly, pass => pass.SubmitQuad(new NativeQuadSubmission(
+                rect, picture, painterlyResources.Get(village.Cooking.Id), Native2DTint.White)));
+            return;
+        }
+        if (game.AlmanacPage == AlmanacButton.Crops)
+        {
+            if (!TinyFarmTable.Supports(crop.Id))
+            {
+                context.Present(painterly, pass => DrawCrop(pass, crop, 3, rect.X + rect.Width / 2,
+                    rect.Y + rect.Height, rect.Width, Native2DTint.White));
+                return;
+            }
+            float left = crop.Id == TinyFarmExchange.Potato ? 0 : .5f;
+            var plate = new Native2DUvRect(left, 0, left + .5f, 1);
+            context.Present(painterly, pass => pass.SubmitQuad(new NativeQuadSubmission(
+                rect, plate, painterlyResources.Get(village.Plates.Id), Native2DTint.White)));
+            return;
+        }
+
+        string pose = "Amaru-face";
+        var state = game.State;
+        if (game.AlmanacPage == AlmanacButton.Fields)
+        {
+            pose = "Amaru-face";
+        }
+        else if (!TinyFarmExchange.Known(state, TinyFarmExchange.Potato)
+            && !(TinyFarmExchange.Visiting(state) && TinyFarmFerry.AtPier(state)))
+        {
+            pose = PierPose();
+        }
+        else if (game.AlmanacPage == AlmanacButton.Letters && state.Slice!.Exchange?.Letter is { } letter)
+        {
+            pose = "seed-" + letter.ReturnCrop.Value;
+        }
+        var region = village.Frame(pose).Uv;
+        var uv = new Native2DUvRect((float)region.U0, (float)region.V0, (float)region.U1, (float)region.V1);
+        context.Present(painterly, pass => pass.SubmitQuad(new NativeQuadSubmission(
+            rect, uv, painterlyResources.Get(village.Texture(pose)), Native2DTint.White)));
     }
 
     private void PresentPackets(NativeLayerFrameContext context)
@@ -30,7 +119,7 @@ internal sealed partial class TinyFarmWorldPresenter
         TinyFarmPresentationLayout layout = getLayout();
         context.Present(shapes, pass =>
         {
-            foreach (CropDefinition crop in game.Definitions.Crops)
+            foreach (CropDefinition crop in game.Definitions.Crops.Where(row => TinyFarmExchange.Known(game.State, row.Id)))
             {
                 Native2DRect rect = layout.PacketRect(crop.Seasons!.ArtRow);
                 uint color = crop.Id == game.State.SelectedCrop ? 0xFFDF91FFu : 0x243628EDu;
@@ -39,7 +128,7 @@ internal sealed partial class TinyFarmWorldPresenter
         });
         context.Present(painterly, pass =>
         {
-            foreach (CropDefinition crop in game.Definitions.Crops)
+            foreach (CropDefinition crop in game.Definitions.Crops.Where(row => TinyFarmExchange.Known(game.State, row.Id)))
             {
                 Native2DRect rect = layout.PacketRect(crop.Seasons!.ArtRow);
                 bool available = game.State.ProductCount(TinyFarmIds.Player, crop.SeedItemId) > 0;
@@ -52,17 +141,95 @@ internal sealed partial class TinyFarmWorldPresenter
 
     public void PresentMenuArt(NativeLayerFrameContext context)
     {
+        if (game.Screen == TinyFarmScreen.Feast)
+        {
+            PresentFeast(context);
+            return;
+        }
+        if (game.Screen == TinyFarmScreen.Glass)
+        {
+            PresentGlass(context);
+        }
+        if (game.Screen == TinyFarmScreen.Almanac)
+        {
+            PresentAlmanacPicture(context);
+        }
+        if (game.Screen == TinyFarmScreen.Ferry)
+        {
+            PresentLogPicture(context);
+        }
+        if (game.Screen == TinyFarmScreen.Lane)
+        {
+            string pose = (light.Snow ? "snow-" : "") + game.Project;
+            var frame = village.Frame(pose);
+            var region = frame.Uv;
+            var uv = new Native2DUvRect((float)region.U0, (float)region.V0, (float)region.U1, (float)region.V1);
+            float height = 293f * frame.Height / frame.Width;
+            var rect = getLayout().UiRect(new Native2DRect(104, 489 - height, 293, height));
+            context.Present(painterly, pass => pass.SubmitQuad(new NativeQuadSubmission(
+                rect, uv, painterlyResources.Get(village.Texture(pose)), Native2DTint.White)));
+        }
+        if (game.Screen == TinyFarmScreen.Trade)
+        {
+            var selected = game.TradeRows.ElementAtOrDefault(game.TradeIndex);
+            int import = selected?.Intent.Action switch
+            {
+                TradeAction.Nursery => 0,
+                TradeAction.Parcel => 1,
+                TradeAction.HoneyCake => 2,
+                _ => -1
+            };
+            if (import >= 0)
+            {
+                LogIllustration(context, "import-" + import, new Native2DRect(82, 181, 312, 312));
+                return;
+            }
+            if (selected is not null && TinyFarmProcessing.Find(selected.Intent.Product) is { } batch)
+            {
+                int index = TinyFarmProcessing.Batches.ToList().IndexOf(batch);
+                float x = index % 3;
+                float y = index / 3;
+                var icon = new Native2DUvRect((x + .008f) / 3, (y + .008f) / 3, (x + .992f) / 3, (y + .992f) / 3);
+                var box = getLayout().UiRect(new Native2DRect(82, 181, 312, 312));
+                context.Present(painterly, pass => pass.SubmitQuad(new NativeQuadSubmission(
+                    box, icon, painterlyResources.Get(sliceArt.Larder.Id), Native2DTint.White)));
+                return;
+            }
+            if (selected?.Intent.Action == TradeAction.HouseMeal)
+            {
+                var dish = TinyFarmTable.Specials.Single(item => item.Item == selected.Output);
+                PresentHouseDish(context, getLayout().UiRect(new Native2DRect(78, 177, 320, 320)), dish.Recipe);
+                return;
+            }
+            int column = (int)game.ShopPage % 3;
+            int row = (int)game.ShopPage / 3;
+            var uv = new Native2DUvRect((column + .01f) / 3, (row + .01f) / 2, (column + .99f) / 3, (row + .99f) / 2);
+            var rect = getLayout().UiRect(new Native2DRect(78, 177, 320, 320));
+            context.Present(painterly, pass => pass.SubmitQuad(new NativeQuadSubmission(
+                rect, uv, painterlyResources.Get(sliceArt.Commerce.Id), Native2DTint.White)));
+        }
         if (game.Screen == TinyFarmScreen.Container && game.CatalogueOpen)
         {
             TinyFarmPresentationLayout layout = getLayout();
             context.Present(painterly, pass =>
             {
-                foreach (CropDefinition crop in game.Definitions.Crops)
+                foreach (CropDefinition crop in TinyFarmExchange.LocalCrops(game.Definitions))
                 {
                     var rect = layout.UiRect(new Native2DRect(72, 198 + crop.Seasons!.ArtRow * 49, 46, 46));
                     DrawCrop(pass, crop, 3, rect.X + rect.Width / 2, rect.Y + rect.Height, rect.Width, Native2DTint.White);
                 }
             });
+        }
+        if (game.Screen == TinyFarmScreen.Fair && game.ProgrammeOpen)
+        {
+            var season = TinyFarmCalendar.Date(TinyFarmFair.Today(game.State)).Season;
+            var sheet = village.Texture("tub-" + season);
+            float topEdge = (int)season * .25f;
+            var uv = new Native2DUvRect(.713f, topEdge + .002f, 1, topEdge + .248f);
+            var rect = getLayout().UiRect(new Native2DRect(310, 483, 94, 82));
+            context.Present(painterly, pass => pass.SubmitQuad(new NativeQuadSubmission(
+                rect, uv, painterlyResources.Get(sheet), Native2DTint.White)));
+            return;
         }
         if (game.Screen == TinyFarmScreen.Fair)
         {
@@ -94,9 +261,10 @@ internal sealed partial class TinyFarmWorldPresenter
             var layout = getLayout();
             context.Present(painterly, pass =>
             {
-                foreach (CropDefinition crop in game.Definitions.Crops)
+                foreach (CropDefinition crop in game.GiantRows)
                 {
-                    GiantIcon(crop, 3, 74, 142 + crop.Seasons!.ArtRow * 76, 69);
+                    int spacing = game.KnownCropCount > 6 ? 57 : 76;
+                    GiantIcon(crop, 3, 74, 142 + (crop.Seasons!.ArtRow - game.GiantOffset) * spacing, spacing - 7);
                 }
                 for (int stage = 0; stage < 4; stage++)
                 {
@@ -127,6 +295,11 @@ internal sealed partial class TinyFarmWorldPresenter
                 }
             });
         }
+        if (game.Experimenting)
+        {
+            context.Present(painterly, PresentKitchen);
+            return;
+        }
         if (game.Screen == TinyFarmScreen.Crafting)
         {
             context.Present(painterly, pass =>
@@ -142,6 +315,54 @@ internal sealed partial class TinyFarmWorldPresenter
                     DrawDish(pass, selected.Id, 952, 216, 118);
                 }
             });
+        }
+    }
+
+    private void PresentKitchen(VulkanOrderedQuadRenderer pass)
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            Draw(i, 2, 70 + 289 * i, 100, 58);
+        }
+        int row = 0;
+        foreach (var page in game.KitchenPages)
+        {
+            if (game.Learned(page.Id))
+            {
+                Draw(page.Note!.Illustration, 3, 81, 217 + row * 41, 41);
+            }
+            else
+            {
+                Draw((int)page.Note!.Technique - 1, 2, 85, 221 + row * 41, 33);
+            }
+            row++;
+        }
+        if (game.VisibleDish?.Note is { } dish)
+        {
+            Draw(dish.Illustration, 3, 919, 218, 168);
+        }
+        else
+        {
+            Draw((int)game.Technique - 1, 2, 935, 235, 135);
+        }
+
+        void Draw(int index, int columns, int x, int y, int size)
+        {
+            var sheet = columns == 2 ? sliceArt.Techniques : sliceArt.Discoveries;
+            int col = index % columns;
+            int line = index / columns;
+            // The board extends slightly into the skillet cell at the bottom of the atlas.
+            float left = (col + .002f) / columns;
+            float right = (col + .998f) / columns;
+            if (columns == 2 && line == 1)
+            {
+                const float divide = 588f / 1254;
+                left = col == 1 ? divide : left;
+                right = col == 0 ? divide : right;
+            }
+            var uv = new Native2DUvRect(left, (line + .002f) / columns, right, (line + .998f) / columns);
+            var rect = getLayout().UiRect(new Native2DRect(x, y, size, size));
+            pass.SubmitQuad(new NativeQuadSubmission(rect, uv, painterlyResources.Get(sheet.Id), Native2DTint.White));
         }
     }
 
@@ -186,59 +407,5 @@ internal sealed partial class TinyFarmWorldPresenter
         var uv = new Native2DUvRect(left, row / 2f, right, (row + 1) / 2f);
         pass.SubmitQuad(new NativeQuadSubmission(getLayout().UiRect(new Native2DRect(x, y, size, size)),
             uv, painterlyResources.Get(sliceArt.Dishes.Id), Native2DTint.White));
-    }
-
-    private void PresentWeather(NativeLayerFrameContext context)
-    {
-        int today = TinyFarmCalendar.FarmDay(game.State.Minute);
-        FarmSeason season = TinyFarmCalendar.Date(today).Season;
-        bool rain = TinyFarmCalendar.Rains(today);
-        if (!rain && season == FarmSeason.Spring)
-        {
-            return;
-        }
-        float width = context.TargetWidth;
-        float height = context.TargetHeight;
-        float time = game.State.Slice!.Tick / 60f;
-        context.Present(shapes, pass =>
-        {
-            uint light = season switch
-            {
-                FarmSeason.Summer => 0xFFCB5B14,
-                FarmSeason.Autumn => 0xD86B202D,
-                FarmSeason.Winter => 0xC2E5F445,
-                _ => 0
-            };
-            Rect(pass, 0, 0, width, height, light, 0);
-            if (rain)
-            {
-                Rect(pass, 0, 0, width, height, 0x14345F44, 0);
-                for (int i = 0; i < 235; i++)
-                {
-                    float life = (i * .618f + time * (1.1f + i % 5 * .1f)) % 1;
-                    float x = (i * .75488f + 1 - life * .043f) % 1 * width;
-                    float y = life * height;
-                    Rect(pass, x, y, .015f * scale, (.09f + i % 4 * .025f) * scale, 0xC0E7FF77, .01f * scale);
-                }
-            }
-            if (season == FarmSeason.Autumn || season == FarmSeason.Winter)
-            {
-                for (int i = 0; i < 52; i++)
-                {
-                    float phase = time * (1 + i % 3 * .24f) + i;
-                    float x = width * ((i * .3819f + phase * .007f) % 1) + MathF.Sin(phase) * scale * .32f;
-                    float y = height * ((i * .723f + phase * .058f) % 1);
-                    if (season == FarmSeason.Autumn)
-                    {
-                        Rect(pass, x, y, .09f * scale, (.02f + .04f * MathF.Abs(MathF.Sin(phase))) * scale,
-                            i % 2 == 0 ? 0xFFC14AD0u : 0xD25B21D0u, .03f * scale);
-                    }
-                    else if (!rain)
-                    {
-                        Rect(pass, x, y, .04f * scale, .04f * scale, 0xFCFFFFFF, .02f * scale);
-                    }
-                }
-            }
-        });
     }
 }

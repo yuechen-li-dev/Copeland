@@ -188,7 +188,7 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
         {
             int day = TinyFarmCalendar.FarmDay(game.State.Minute);
             FarmDate date = TinyFarmCalendar.Date(day);
-            string sky = TinyFarmCalendar.Rains(day) ? "Rain" : "Clear";
+            string sky = WeatherName(day);
             time = $"Y{date.Year}  {date}  /  {frame.Time}  /  {sky}";
         }
         double width = Math.Min(400, time.Length * 10 + 28);
@@ -204,6 +204,10 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
 
     private MachinaPresentationFrame? PromptResource(TinyFarmFrame frame)
     {
+        if (game.Remark is not null)
+        {
+            return null;
+        }
         InteractionTarget? target = TinyFarmSpatialQueries.SelectInteractionTarget(
             game.State,
             TinyFarmIds.Player,
@@ -212,7 +216,8 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
             ? null
             : target.Kind switch
             {
-                InteractionTargetKind.Actor => "E  Talk to " + game.State.Actor(target.Actor!.Value).Name,
+                InteractionTargetKind.Actor => "E  Talk to " + game.State.Actor(target.Actor!.Value).Name
+                    + (game.Chapter == TinyFarmChapter.Village ? "   /   P Friends   M Trade   L Lane" : ""),
                 InteractionTargetKind.Plot => PlotPrompt(target),
                 InteractionTargetKind.Enemy => "J sword   /   SPACE dodge",
                 InteractionTargetKind.Tree => "3 + K  Chop firewood",
@@ -235,6 +240,14 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
                 HoeAction.Occupied => PlotPrompt(target) + "  /  In use",
                 _ => "Hoe the grass south or west of home"
             };
+        }
+        if (!game.CapturesGameplay && game.AtSupperTable)
+        {
+            prompt = "E  A Place at the Table";
+        }
+        if (!game.CapturesGameplay && game.AtGlassDoor)
+        {
+            prompt = "E  Enter Glass Gardens";
         }
         if (game.ChargeSeconds > 0)
         {
@@ -327,7 +340,7 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
 
     private UiNode Build(TinyFarmFrame frame)
     {
-        if (game.Screen is TinyFarmScreen.Fair or TinyFarmScreen.Giants or TinyFarmScreen.Fields or TinyFarmScreen.Inventory or TinyFarmScreen.Stats or TinyFarmScreen.Crafting or TinyFarmScreen.Container or TinyFarmScreen.Paused or TinyFarmScreen.Title)
+        if (game.Screen is TinyFarmScreen.Feast or TinyFarmScreen.Glass or TinyFarmScreen.Almanac or TinyFarmScreen.Ferry or TinyFarmScreen.Lane or TinyFarmScreen.Trade or TinyFarmScreen.Friends or TinyFarmScreen.Fair or TinyFarmScreen.Giants or TinyFarmScreen.Fields or TinyFarmScreen.Inventory or TinyFarmScreen.Stats or TinyFarmScreen.Crafting or TinyFarmScreen.Container or TinyFarmScreen.Paused or TinyFarmScreen.Title)
         {
             return TinyFarmMenuPresentation.Build(game, textMeasurer);
         }
@@ -374,6 +387,15 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
         {
             FieldHud(nodes);
         }
+        if (TinyFarmFestival.Playing(game.State) && !game.CapturesGameplay)
+        {
+            var key = TinyFarmUiIds.Nodes[TinyFarmUiNode.Health].Child("festival");
+            nodes.Add(StandardUI.Panel(24, 144, 248, 63, id: key, style: TinyFarmUiTheme.Panel(0x172F27E8), children:
+            [
+                StandardUI.Label(game.SeasonFair.Title, 12, 10, 226, id: key.Child("title"), color: TinyFarmUiTheme.Accent),
+                StandardUI.Label("H  Join / Until 22:00", 12, 35, 226, id: key.Child("time"), color: TinyFarmUiTheme.Text)
+            ]));
+        }
         Journal(nodes);
         nodes.Add(StandardUI.Panel(24, 662, 910, 36, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.SliceStatus], style: TinyFarmUiTheme.Panel(), children:
         [
@@ -407,6 +429,21 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
             nodes.Add(StandardUI.Panel(250, 622 - panelHeight, 850, panelHeight,
                 id: TinyFarmUiIds.Nodes[TinyFarmUiNode.Dialogue], children: children, style: TinyFarmUiTheme.Panel(0x19362BF5)));
         }
+        else if (game.Remark is { } remark)
+        {
+            string name = game.State.Actor(remark.Speaker).Name;
+            RectNode body = StandardUI.Paragraph(remark.Text, 790, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.DialogueBody],
+                foreground: TinyFarmUiTheme.Text, measurer: textMeasurer);
+            double height = Math.Max(136, 74 + body.Height!.Value);
+            nodes.Add(StandardUI.Panel(250, 622 - height, 850, height,
+                id: TinyFarmUiIds.Nodes[TinyFarmUiNode.Dialogue], style: TinyFarmUiTheme.Panel(0x19362BF5),
+                children:
+                [
+                    StandardUI.Label($"{name.ToUpperInvariant()}   /   {remark.Role}", 28, 16, 780,
+                        id: TinyFarmUiIds.Nodes[TinyFarmUiNode.Speaker], color: TinyFarmUiTheme.Accent),
+                    StandardUI.Place(body, 28, 48)
+                ]));
+        }
         return UI.Surface(id: TinyFarmUiIds.Nodes[TinyFarmUiNode.OpeningSlice], width: 1280, height: 720, children: nodes);
     }
 
@@ -436,7 +473,7 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
             int tier = game.ChargeTier;
             int count = TinyFarmFields.Targets(game.State, game.Definitions.Scenes, tier).Count();
             string tool = game.State.SelectedHotbarSlot == 2 ? "Till" : "Water";
-            title = $"{tool} {count}  /  {TinyFarmFields.ChargeCost(tier, rank)} SP";
+            title = $"{tool} {count}  /  {TinyFarmFields.ChargeCost(tier, rank, game.State.Slice?.Commerce?.Forged == true)} SP";
             info = game.ChargeSeconds >= .45 ? "Release G to use" : "Charging...";
         }
         int y = game.ShowPackets ? 286 : 144;
@@ -451,7 +488,7 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
             if (TinyFarmFair.Open(game.State))
             {
                 notice = fair.Last?.Day == TinyFarmFair.Today(game.State)
-                    ? $"H Fair / {fair.Last.Ribbon} ribbon" : "H Fair / Until 22:00";
+                    ? $"H Fair / {fair.Last.Ribbon} ribbon" : "Fair in Willowmere";
             }
             nodes.Add(StandardUI.Panel(24, y + 70, 248, 34, id: key.Child("fair"),
                 style: TinyFarmUiTheme.Panel(0x172F27E8), children:
@@ -459,10 +496,19 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
         }
     }
 
+    private static string WeatherName(int day)
+    {
+        if (!TinyFarmCalendar.Rains(day))
+        {
+            return "Clear";
+        }
+        return TinyFarmCalendar.Date(day).Season == FarmSeason.Winter ? "Snow" : "Rain";
+    }
+
     private void GardenForecast(List<UiNode> nodes)
     {
         int day = TinyFarmCalendar.FarmDay(game.State.Minute);
-        string sky = TinyFarmCalendar.Rains(day + 1) ? "Rain" : "Clear";
+        string sky = WeatherName(day + 1);
         string title = $"Sow now  /  {game.CropName(game.Packet.Id)}";
         if (game.State.Slice?.Fields is not null)
         {
@@ -506,10 +552,11 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
                 {
                     title += $" L{plant.SeedLevel}";
                 }
+                int mixed = TinyFarmGold.CompanionBonus(bed, plant.Crop);
                 int harvest = TinyFarmCalendar.HarvestDay(crop, plant.GrowthStage, day,
-                    TinyFarmFields.Bonus(game.State, bed.Id, plant.SeedLevel));
+                    TinyFarmFields.Bonus(game.State, bed.Id, plant.SeedLevel) + mixed);
                 forecast = percent == 100 ? "Ready to pick" : $"Pick {TinyFarmCalendar.Date(harvest)} if wet";
-                hint = $"Q Spot  /  {sky} next";
+                hint = mixed > 0 ? $"Q Spot  /  Bed +{mixed} growth" : $"Q Spot  /  {sky} next";
                 if (bed.Giant is GiantCare care)
                 {
                     hint = $"Lv{plant.SeedLevel}  {care.Wet} wet  {care.Dry} dry";

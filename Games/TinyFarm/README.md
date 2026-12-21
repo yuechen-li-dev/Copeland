@@ -20,7 +20,194 @@ sites beside the fence, including fresh seeds planted there. Press **F** on the 
 Sela stocks four packets of each variety each morning at the shipping chest for two to seven coins apiece.
 If you can't afford a turnip seed, your beds are empty and you have no turnip seeds in your pockets or chest,
 select turnip for a free starter seed from that stock.
-River mushrooms regrow each morning. The campaign beyond the spring, other rooms and the village shops remain unfinished.
+River mushrooms regrow each morning.
+
+## Walk to Willowmere
+
+Follow the new fork southeast from the farm road to the little house sign. Press **E** at the sign
+to enter Willowmere. The original east road still goes to Riverwood Approach. Look north of the
+road before the bridge for the other way into town.
+
+The fountain marks the centre of the square. The Copper Kettle, Bell Chapel and Sela's Store line
+the north side from west to east. Willow Mill is southeast, and the garden sits just south of the
+market stall. Press **E** at each door to enter, then use **E** at the mat to leave. The west
+sign leads straight home and the south gate returns to Riverwood.
+
+The village is open from day one. Sela visits the farm on market mornings. On fair day, everyone gathers in the square.
+You can still order seeds at the farm chest. Meet Ada, Bram and Nell at the stall and fountain before
+08:20, or visit the Copper Kettle around 13:30 on rainy Spring 2. Press **E** to talk. Use
+**C** and **Left/Right** to find a villager. Select **Identity** for their destination and activity.
+See the [Willowmere ladder](VILLAGE.md) for routines and the [village art notes](TinyFarm/Assets/art/village/README.md)
+for buildings and furnishings.
+
+Press **P** beside a neighbour to offer one crop or dish a day. First conversations
+also build friendship. At eight points, visit them and choose **Share a story**.
+You can reread your choice anywhere. Check the other villagers the following day
+to hear what became of it. **All notes** keeps a record of foods you've tried.
+[The friendship guide](VILLAGE.md#v3--friends-and-gifts) covers letters and progress.
+
+## Trade in Willowmere
+
+Press **M** to browse anywhere. Switch tabs with **Left / Right**, pick a row with
+**Up / Down** and press **Enter** to confirm, or click a tab, row and action. **Esc** returns
+to the game. Trade inside each shop and take or deliver commissions in the square.
+Check **C** for the shopkeeper's whereabouts if the counter is unattended.
+
+On Spring 1, take Bram's posting, buy wheat from Sela for 5c, then head southeast to Willow Mill.
+Wait for Ada to open at 09:00. Pay 2c to mill the sack and collect two bags of flour an hour later.
+Give one to the board for 8c. Save the other for a pie at the Copper Kettle.
+The [market guide](VILLAGE.md#v4--local-commerce) lists hours, prices and the four-day playtest.
+See the [six painted shop scenes](TinyFarm/Assets/art/commerce-v4.md).
+
+## Restore East Lane
+
+Walk past Sela's shop to the east. Press **L** to compare plans, then confirm twice
+outdoors in Willowmere. Bring **10c and two turnips** for Iona or **22c and one bag
+of flour** for Corin. After two dawns you can visit their cottages and meet them
+at work. Each home has a permanent choice of improvement.
+
+Iona offers a free daily seed packet or better cash prices. Corin offers faster,
+cheaper milling or higher commission pay. **L** also collects glasshouse packets.
+See [East Lane](VILLAGE.md#v6--east-lane) for the costs, routines and branching tour.
+
+## The Last Ferry
+
+Walk east through Willowmere, past both cottages, to the ferry sign. Follow the road to
+Willow Landing. Press **E** at the broken pier. **Y** opens the ferry log anywhere.
+Ask Nell and Elias about what you find. If the riverside road is still closed, try the chapel
+and tavern around 17:30 on an ordinary day. Use **Left / Right** and **Enter** or click a
+button to contribute at the pier.
+
+Bring one wood or pay 6c for a reclaimed beam. The following morning, bring two turnips
+and 8c. From the next dawn, the pier is ready. Ring twice between 09:00 and 17:00. Watch
+the boat come in, meet the pilot and tell Nell who answered. The first call sets the
+timetable. Check **Y** for cargo and sailing dates. See the [exchange ladder](EXCHANGE.md)
+and [ferry artwork](TinyFarm/Assets/art/ferry/README.md).
+
+## Seeds Beyond the Sea
+
+**U** opens the Cultivator's Almanac. At Willow Landing, meet Amaru at the pier on Zora's
+first crossing, three days after you call Tavi. They return with Zora every six days,
+09:00 to 17:00. Use **Right** from the open ferry log or choose **Meet Amaru**.
+Accept three seed potatoes. Send one seed from any local line on a visiting boat.
+A letter and two tomato seeds arrive at the pier three days later at 09:00.
+The packet stays there if you miss the boat.
+
+Use **Left / Right** to change tabs, **Up / Down** to browse and **Enter** to confirm.
+Plant with **1** and **K**. In **Crops**, save one potato for planting or dry two seeds
+from one ripe tomato. If you lose the last of a line, open its page beside Amaru for a spare.
+Sela still sells the six local crops. Ship the new harvests at the farm chest.
+
+See the [exchange notes](EXCHANGE.md), [Almanac artwork](TinyFarm/Assets/art/exchange/README.md)
+and [playable tour](Playtests/exchange-native.json).
+
+## The Experimental Kitchen
+
+After accepting Amaru's seed potatoes, use **E** at the home stove and press **X**.
+Three notes open with the potatoes. The tomato parcel brings six more, and Sela starts
+selling green bell peppers from Zora's coast run for 5c. These are cooking ingredients.
+For eggplant, try the packet in the farm chest.
+
+Choose the hearth, oven, pan or board. Read a notebook hint or try your own idea.
+Click pantry rows to add or remove one of each ingredient. The stove supplies water.
+A miss costs 2 SP and keeps everything on the counter. Look for advice on the right.
+A discovery reveals the dish and saves the method and ingredients. Select its illustrated
+entry to prepare another batch. Some preparations lead to others. Try simmering a tomato.
+
+Use **Up / Down** to move between the tools, notebook and pantry. **Left / Right**
+change the method or note and remove or add ingredients. **Enter** cooks. **X** goes
+back to familiar recipes. **U** outside the stove tracks discoveries on each crop page.
+
+See the [recipe table with spoilers](EXCHANGE.md#e3--the-experimental-kitchen)
+or [follow the kitchen playtest](Playtests/kitchen-native.json).
+
+## A Changing Table
+
+After meeting Amaru, open **U → Table**. Switch crops with **Up / Down**. Take one
+freshly harvested potato or tomato to Bram. The sample counts as his gift for the day.
+Try a recipe at home, sleep, then bring two more to the Copper Kettle during service.
+Preview both plates before you confirm. Bram keeps the chosen recipe on his menu.
+
+Share meals with two different neighbours using **P**. The Table page tracks harvests,
+recipes and guests. Once the goals are met, give Sela one planting through **U → Table**
+in the General Store. Look for garden beds, seed, fresh produce orders and a place on
+the fair menu. Join the long table with **H** in the square from noon on the 21st.
+
+See [E4 progression and balance](EXCHANGE.md#e4--a-changing-table),
+[art notes](TinyFarm/Assets/art/table/README.md) and the [playthrough](Playtests/table-native.json).
+
+## Fields of Gold
+
+After opening the tomato parcel, look under **U → Fields**. Establish a potato or
+tomato line with Sela. Meet Amaru on Zora's boat for the first of three seed collections.
+Each one adds four more bag slots. Use **U → Crops** for growing advice and seed saving.
+
+- Give maize, climbing beans and squash a bed together. A free fourth spot speeds up
+  squash. **Q** inspects the growth and expected harvest of each plant.
+- At Willow Mill, **M** grinds maize or peanuts and presses sunflower oil. One job
+  runs at a time. Collect it even if Ada has left.
+- **M** inside the farmhouse opens the preserving crock. Seal a batch, sleep, then
+  take out the jar. Preserves can go into the shipping chest or to a neighbour.
+- Bring cornmeal, beans and squash to Bram for a Harvest Bowl. Sela sells trial
+  packets after the first harvest and buys produce at the scales. Use **More stock**
+  or the arrow keys to reach the second page.
+
+See the [crop and processing tables](EXCHANGE.md#e5--fields-of-gold),
+[art sheets](TinyFarm/Assets/art/gold/README.md) and [native tour](Playtests/gold-native.json).
+
+## The Merchant Seasons
+
+After receiving the third seed collection, press **Y → Left** or choose **Merchant
+Seasons** in the ferry log. Move between pages with Left and Right, select a
+partner with Up and Down and confirm with Enter. Mouse controls work too.
+
+- Choose one of three seasonal letters. Sign from anywhere. Bring the cargo to
+  Willow Landing on a ferry day between 09:00 and 17:00. Collect your coins and
+  imported goods on a later crossing.
+- Look under **Travelling specialists** to plan a barter. Exchange shell grit
+  for seeds at Sela's store, wrap a squash with sea indigo at her scales or take
+  blossom honey and flour to Bram.
+- After your first payment, visit the pier in daylight with no open order.
+  **Harbour charter** lets you compare the three permanent choices. Confirm twice
+  to open your stall. Every choice keeps all crops, dishes and visitors available.
+
+See [charter effects and playtest results](EXCHANGE.md#e6--the-merchant-seasons),
+[art sheets](TinyFarm/Assets/art/harbour/README.md) and the [native tour](Playtests/harbour-native.json).
+
+## The Glass Gardens
+
+After **two paid overseas orders**, open **O** on the farm or in the farmhouse.
+Nima's plans cost **48c**. The conservatory opens at dawn with three starters,
+a shared curing tray and eight extra bag slots. All harbour choices work.
+
+- Press **E** by the glass doors or **O** at home. Away from home, **O** lets
+  you check dates and supplies. Use Left and Right for pages, Up and Down for
+  plants or recipes, and Enter to work. The buttons also work with a mouse.
+- Plant each pot once. Aim the sun mirror at one growing plant each day to
+  advance flowering. At bloom, use ordinary care or **X** for a special treatment.
+  All three crops fruit again, including in winter.
+- Use **Curing tray** to ferment cacao, cure vanilla or dry pineapple. Return to
+  turn the beans or air the vanilla before finishing. No batch spoils in storage.
+- Under **Confectionery**, temper dark chocolate first. Save bars for truffles,
+  dipped rings and Bram's commissions, or share them with neighbours.
+
+See the [growing and curing tables](EXCHANGE.md#e7--the-glass-gardens),
+[art sheets](TinyFarm/Assets/art/glass/README.md) and [native tour](Playtests/glass-native.json).
+
+## A Place at the Table
+
+Once you've made your first sweet, press **Z** to plan a feast. Use **Left / Right**
+to turn the pages and **Up / Down** to change the dish, your neighbour or the
+guest giving the toast. **Enter** advances. On the Toast page, sending invitations
+locks the menu and pays Bram with coins and one sweet from your bag.
+
+Return to Willowmere Square on the indicated ferry day between **16:00 and 21:00**.
+Use **Z** or **E** beside the long table to light the lanterns. If you miss the
+evening, check **Z** for the next date. After supper, the same key opens the keepsake.
+The farm, ferry and village stay open.
+
+[Guest rules and playtest notes](EXCHANGE.md#e8--a-place-at-the-table) ·
+[Feast art](TinyFarm/Assets/art/feast/README.md) · [Native tour](Playtests/feast-native.json)
 
 ## Tend the land
 
@@ -49,12 +236,18 @@ at the next 09:00 pickup from the chest. **Keep safe** cancels the sale.
 
 ## Visit the Harvest Fair
 
-Press **H** on the farm for the village board. Check the date and fill one request per season.
+Press **H** on the farm or in Willowmere Square for the fair board. Check the date and fill one request per season.
 Mara and Sela take two ordinary crops from your pockets and pay for three at base price.
 Sela also visits on market mornings (days 7, 14 and 28) with news of next week's crop.
 
-On **day 21 of each season, from 06:00 until 22:00**, enter one giant from your pockets or
-the chest. Choose **Put on display** to show it by the path and cancel any shipping mark.
+On **day 21 of each season, from 06:00 until 22:00**, go to **Willowmere Square**.
+Press **H** for the programme. Use **Activities** or **Giant judging** to switch views.
+Learn Nell's ferry call, join Bram's table from noon and float a lantern from 18:00.
+You can wait for the next gathering from the programme. All three are free and stay
+open until closing. Read the [festival guide](VILLAGE.md#v5--the-fair-in-the-square).
+
+Enter one giant from your pockets or the chest. Choose **Put on display** to show it
+beside the fountain and cancel any shipping mark.
 Compare the judges' estimates with the next pickup price. **Enter giant** followed by
 **Confirm handover** gives the crop to the village permanently for coins and a ribbon.
 Use the arrows and Enter or click the buttons. Escape closes the board without confirming.
@@ -83,7 +276,7 @@ The next action returns to automatic choice.
 ### Plan for the seasons
 
 Each season lasts 28 days. At 06:00 watered plants grow according to the new morning's season.
-Rain wets every bed for the coming day. Dry days pause growth. Crops keep their progress through
+Rain and winter days marked **Snow** wet every bed. Dry days pause growth. Crops keep their progress through
 the change of season. A cabbage takes four watered mornings in spring, six in summer or autumn
 and nine in winter. See the [crop table](FARMING.md#f2-calendar-and-crop-tuning) for the full collection.
 
@@ -126,12 +319,18 @@ volume and save slots. Escape pauses, or closes TinyFarm's own screens and conve
 | T / Q | Cycle seed packets / inspect and choose a planting spot |
 | F | Inspect soil, cut seed, compost, sow clover or build waterworks |
 | V | Breed and sow giant seeds, inspect growth and manage specimens |
+| P | Friends, gifts, taste notes, letters and shared stories |
+| U | Cultivator’s Almanac, seed exchange, propagation, letters, Table and Fields |
+| Y | Ferry log, repairs and visiting traders. E also opens the log at the pier. |
+| L | Compare East Lane plans, restore a cottage or collect a seed packet |
+| M | Browse local prices, buy, sell, mill, forge, order dishes and take commissions |
 | H | Open the village board, fill a request, display a giant or enter the Harvest Fair |
 | Hold G, release | Charge the watering can with 1 or the hoe with 2 |
 | R | Eat the least valuable meal in your pockets. Choose a specific meal in the inventory. |
 | B | Sleep (beside your bed) |
 | I / C | Pockets and equipment / character |
 | Mouse, or arrows, Enter, Escape | Click, scroll, navigate, confirm and close TinyFarm's menus |
+| X at the stove | Switch between the home book and the Experimental Kitchen after meeting Amaru |
 | Stove | Left/right cycles learned recipes and experiment. Down selects ingredients, left/right removes or adds, Enter cooks. Try one turnip and one water. |
 | Shipping chest | Select a row to move goods. Up from the first row selects orders. Up again cycles seeds. Enter buys one. Right selects Repair once deliveries are complete. |
 | Catalogue | Up/down chooses a crop, left/right chooses one or four packets, Enter buys, Escape returns to the chest. |
@@ -157,7 +356,7 @@ brought home at 22:00, checkpoint the game into the shell's save slot.
 | `TinyFarm.Oblivion` | Live inspection surfaces |
 
 `TinyFarmApp` translates shell actions into the InputMan frames TinyFarm's game logic reads, so the rules are unchanged.
-The world, Mara's dialogue portrait and the HUD are `INativeLayerPresenter`s on the shell's layer stack. The cursor
+The world, character portraits and the HUD are `INativeLayerPresenter`s on the shell's layer stack. The cursor
 comes from the shell's pointer input (InputMan) and goes into the same Machina hit-testing the menus always used. Saves store TinyFarm's semantic
 snapshot (validated against this build's definitions) inside the shell's save envelope.
 
@@ -174,6 +373,17 @@ dotnet test Games/TinyFarm/TinyFarm.Core.Tests
 .\Play-TinyFarm.cmd --playtest-script Games/TinyFarm/Playtests/fields-native.json --output artifacts/local/tinyfarm-fields --save-root artifacts/local/tinyfarm-fields/saves
 .\Play-TinyFarm.cmd --playtest-script Games/TinyFarm/Playtests/giants-native.json --output artifacts/local/tinyfarm-giants --save-root artifacts/local/tinyfarm-giants/saves
 .\Play-TinyFarm.cmd --playtest-script Games/TinyFarm/Playtests/festival-native.json --output artifacts/local/tinyfarm-festival --save-root artifacts/local/tinyfarm-festival/saves
+.\Play-TinyFarm.cmd --playtest-script Games/TinyFarm/Playtests/gold-native.json --output artifacts/local/tinyfarm-gold --save-root artifacts/local/tinyfarm-gold/saves
+.\Play-TinyFarm.cmd --playtest-script Games/TinyFarm/Playtests/table-native.json --output artifacts/local/tinyfarm-table --save-root artifacts/local/tinyfarm-table/saves
+.\Play-TinyFarm.cmd --playtest-script Games/TinyFarm/Playtests/kitchen-native.json --output artifacts/local/tinyfarm-kitchen --save-root artifacts/local/tinyfarm-kitchen/saves
+.\Play-TinyFarm.cmd --playtest-script Games/TinyFarm/Playtests/exchange-native.json --output artifacts/local/tinyfarm-exchange --save-root artifacts/local/tinyfarm-exchange/saves
+.\Play-TinyFarm.cmd --playtest-script Games/TinyFarm/Playtests/ferry-native.json --output artifacts/local/tinyfarm-ferry --save-root artifacts/local/tinyfarm-ferry/saves
+.\Play-TinyFarm.cmd --playtest-script Games/TinyFarm/Playtests/lane-native.json --output artifacts/local/tinyfarm-lane --save-root artifacts/local/tinyfarm-lane/saves
+.\Play-TinyFarm.cmd --playtest-script Games/TinyFarm/Playtests/square-native.json --output artifacts/local/tinyfarm-square --save-root artifacts/local/tinyfarm-square/saves
+.\Play-TinyFarm.cmd --playtest-script Games/TinyFarm/Playtests/village-native.json --output artifacts/local/tinyfarm-village --save-root artifacts/local/tinyfarm-village/saves
+.\Play-TinyFarm.cmd --playtest-script Games/TinyFarm/Playtests/life-native.json --output artifacts/local/tinyfarm-life --save-root artifacts/local/tinyfarm-life/saves
+.\Play-TinyFarm.cmd --playtest-script Games/TinyFarm/Playtests/friends-native.json --output artifacts/local/tinyfarm-friends --save-root artifacts/local/tinyfarm-friends/saves
+.\Play-TinyFarm.cmd --playtest-script Games/TinyFarm/Playtests/trade-native.json --output artifacts/local/tinyfarm-trade --save-root artifacts/local/tinyfarm-trade/saves
 ```
 
 The shell tests drive TinyFarm through the shell's input path: new game and movement, Escape closing pockets before it
@@ -196,14 +406,30 @@ and uses both charged tools. See the [field art notes](TinyFarm/Assets/art/field
 The giants script grows a giant cabbage from a new campaign. It checks its weight, two save
 round trips and protection through one pickup before selling during cabbage week.
 
-The festival script fills Mara's spring request, displays a giant, checks the villagers' visit,
+The trade script follows Spring 1 through 4. It reloads an active mill order, fills three
+commissions, sells a crop, buys soup and tempers the tools. It checks the balance along the way.
+
+The friends script follows one harvest and two branching friendships through Spring 8.
+It checks refused and accepted gifts, save and load, story choices and reading a memory again.
+
+The life script follows Ada's delivery through a reload, compares dry and rainy days, and
+checks the weekly market and the fair in town. The village script covers the original roads and shop interiors.
+
+The lane script funds both households, checks construction and move-in, visits the new interiors,
+then loads an earlier save and follows the other two plans into year two. It returns to
+the first branch for both friendship stories.
+
+The square script visits all four seasonal fairs, plays each bell sequence, shares meals,
+floats lanterns and visits Nell the following morning. It uses no giant crops.
+
+The festival script fills Mara's spring request, displays a giant, visits the judges in town,
 skips the fair, reloads to enter, earns a ribbon and plants eggplant on Summer 1.
 See the [stand and ribbon art notes](TinyFarm/Assets/art/fair/README.md).
 
 The cultivation script tills meadow grass, fills a bed, checks two expected refusals, reloads the watered
 bed, harvests and replants one spot, then finishes the harvest and lifts the bed on day five.
 
-The calendar script grows all six varieties, checks rain and missed watering, reloads a mixed bed
+The calendar script grows all six local varieties, checks rain and missed watering, reloads a mixed bed
 on Spring 28 and checks both plants' progress on Summer 1.
 
 The economy script orders a bed of seeds, picks spinach twice, reloads during regrowth, cooks four
@@ -211,8 +437,16 @@ garden recipes, eats stew and verifies a mixed shipment pays exactly 74 coins.
 
 ## Art
 
-Gardener, Mara, Elias and Sela have painted portraits in the agent panel; Mara, Elias and Sela have matching walk
-sheets. The [cast art pass](../../docs/research/tinyfarm-cast-art-pass.md) keeps identity art independent of controller
+The [four-season study](season-study.png) guides the meadow shader, trees and ground cover.
+Moving cloud shadows and sunlight follow the farm clock. Blossom petals, summer fireflies,
+autumn leaves and snowfall change with the calendar. Hearth House has firelight and Old Burrow
+has glowing quartz. Press **F9** to hide the HUD for a clean view.
+See the [seasonal art notes](TinyFarm/Assets/art/seasons/README.md) for the shader setup,
+source art, prompts and a repeatable [lighting tour](Playtests/lighting-native.json).
+
+The Gardener and all eight villagers have painted portraits and walk sheets. See the
+[East Lane art notes](TinyFarm/Assets/art/lane/README.md) for Iona and Corin and the
+[Willowmere character notes](TinyFarm/Assets/characters/README.md) for Ada, Bram and Nell. The [cast art pass](../../docs/research/tinyfarm-cast-art-pass.md) keeps identity art independent of controller
 role. The
 [character sprite workflow](../../docs/research/tinyfarm-character-sprite-workflow.md) includes a Gardener-derived
 blank pose template, exact imagegen prompts, import checks and an animation preview for generating the next character.
@@ -226,14 +460,35 @@ The [spring art notes](TinyFarm/Assets/art/spring/README.md) cover the garden, c
 [art slots](../../docs/Aurelian/art-slots.md) for gatherable objects, the bench and the recipe card.
 The manifest retains SVG composition guides and pins each painted PNG by hash.
 The [calendar art notes](TinyFarm/Assets/art/calendar/README.md) cover the two crop sheets and 24 growth sprites.
-The [kitchen art notes](TinyFarm/Assets/art/kitchen/README.md) cover the six recipe illustrations.
+The [kitchen art notes](TinyFarm/Assets/art/kitchen/README.md) cover the home recipes, nine discoveries and four new techniques.
 
 The [giant art notes](TinyFarm/Assets/art/giants/README.md) cover all 24 giant growth sprites.
 
 ## Saves
 
-Existing shell campaigns upgrade to village life on load. Giant crops, stored specimens and
-shipping marks carry over. The stand and ribbon record start empty. Field saves retain their soil,
+Version 15 adds Amaru's trial collections, the mill product, the farmhouse crock and
+first pickup dates. Older saves keep their crops, recipes and menu choices. A wheat
+order already on the stones still delivers flour.
+
+Version 14 saves Bram's tasting dates, house dishes, shared planting stock and first
+festival suppers. Previously gifted meals count toward village adoption. Existing
+farms keep their recipes and choose each house dish in play.
+
+Version 13 adds the Experimental Kitchen. The existing recipe book keeps new discoveries
+along with the day and technique. Previous saves keep the exchange and existing recipes.
+
+Version 12 records the exchange, latest reply, crop introductions and first harvests.
+Earlier saves retain their ferry timetable. Harvest records start on upgrade.
+
+Version 11 extends the east road to Willow Landing. Prior campaigns start with the ruined pier.
+The ferry log saves crew conversations, construction dates, first sailing, cargo and Nell's
+epilogue. Earlier campaigns without East Lane gain two boarded cottages on load. Both homes are available to
+restore. The project choice, construction date, packet collection, residents and their
+friendships carry over on later loads. Commerce saves keep orders,
+mill batches, tool fittings and relationships. Earlier village saves keep their friendships
+and memories and start with an empty order book. Giant crops, stored specimens and
+shipping marks carry over. Fair saves keep their stand and ribbons and gain three residents.
+Earlier saves start with an empty stand and ribbon record. Field saves retain their soil,
 registered seeds, farming rank, irrigation and standing crops. Pre-field saves start with fresh
 soil and level 1 seeds. Spring repairs still supply both fence beds.
 Calendar saves keep seed purchases, growth and planting dates. A standing plant begins on its first pick.

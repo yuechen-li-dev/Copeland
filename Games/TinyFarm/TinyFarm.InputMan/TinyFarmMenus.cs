@@ -126,7 +126,9 @@ public sealed class TinyFarmMenus(Func<UiStateScope> scope)
 
     public void ChangeStatsAgent(int delta, TinyFarmState state)
     {
+        // Keep the original cast and chest in their familiar order. Append authored residents.
         ActorState[] agents = state.Actors.OrderByDescending(actor => actor.IsPlayer)
+            .ThenBy(actor => actor.Agent?.Control == TinyFarmAgentControl.Schedule)
             .ThenBy(actor => actor.Id.Value, StringComparer.Ordinal).ToArray();
         int index = Array.FindIndex(agents, actor => actor.Id == StatsAgent);
         index = (index + delta + agents.Length) % agents.Length;

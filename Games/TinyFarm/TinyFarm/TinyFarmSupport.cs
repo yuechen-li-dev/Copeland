@@ -15,12 +15,37 @@ internal static class TinyFarmAudio
 
     public static void Register(AudioResourceScope resources)
     {
+        AddBell(resources, TinyFarmAudioAssets.ChapelBell, "willowmere-bell-v1", 1);
+        AddBell(resources, TinyFarmAudioAssets.FerryBell, "willowmere-ferry-v1", 1.5);
         Add(resources, Confirm, 880, .08);
         Add(resources, TinyFarmAudioAssets.Pickup, 660, .22);
         Add(resources, TinyFarmAudioAssets.Harvest, 440, .24);
         Add(resources, TinyFarmAudioAssets.SwordSwing, 140, .19);
         Add(resources, TinyFarmAudioAssets.Footstep, 90, .05);
         Add(resources, TinyFarmAudioAssets.FarmMusic, 220, 8, music: true);
+    }
+
+    private static void AddBell(AudioResourceScope resources, AudioAssetId asset, string key, double pitch)
+    {
+        // Bell hum, strike tone, minor third, fifth and a bright, short-lived rim.
+        const int rate = 48000;
+        float[] samples = new float[rate * 4];
+        (double Frequency, double Gain, double Decay)[] partials =
+        [
+            (220, .10, 1.2), (440, .17, 1.5), (527, .09, 2.1), (662, .055, 2.5),
+            (883, .10, 2.9), (1196, .06, 4.8), (1783, .04, 8.0)
+        ];
+        for (int i = 0; i < samples.Length; i++)
+        {
+            double t = (double)i / rate;
+            double value = 0;
+            foreach (var (frequency, gain, decay) in partials)
+            {
+                value += Math.Sin(t * frequency * pitch * Math.Tau) * gain * Math.Exp(-t * decay);
+            }
+            samples[i] = (float)(value * Math.Min(1, t * 250) * Math.Min(1, (4 - t) * 10));
+        }
+        resources.Add(new AudioClipResource(asset, key, rate, 1, samples.Length, samples));
     }
 
     private static void Add(AudioResourceScope resources, AudioAssetId id, double frequency, double seconds, bool music = false)

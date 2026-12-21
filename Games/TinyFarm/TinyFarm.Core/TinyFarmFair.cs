@@ -7,7 +7,9 @@ public sealed record EnterFairIntent(ItemId Item) : GameIntent;
 public enum FairRibbon { Bronze = 1, Silver, Gold }
 
 public sealed record FairResult(int Day, GiantSpecimen Entry, FairRibbon Ribbon, int Coins);
-public sealed record FairProgress(int DeliveryDay = 0, ItemId? Display = null, FairResult? Last = null, int Ribbons = 0);
+public sealed record FairProgress(int DeliveryDay = 0, ItemId? Display = null, FairResult? Last = null, int Ribbons = 0,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    FestivalDay? Festival = null);
 public sealed record VillageRequest(ActorId Villager, CropId Crop, string Note)
 {
     public const int Quantity = 2;

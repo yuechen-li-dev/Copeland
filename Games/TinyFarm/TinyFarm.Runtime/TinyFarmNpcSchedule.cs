@@ -33,7 +33,8 @@ public readonly record struct TinyFarmUtilityScore(
     double EnergyContribution,
     double Score,
     bool Selected,
-    string ConsiderationKind);
+    string ConsiderationKind,
+    double WeatherContribution = 0);
 
 public readonly record struct TinyFarmScheduleExecutionCounts(
     long RequiredDecisions,
@@ -49,12 +50,21 @@ public static partial class TinyFarmNpcSchedule
     private static readonly BbKey<TinyFarmScheduleCatalog> ScheduleCatalog = new("TinyFarm.Schedule.Catalog");
     private static readonly BbKey<TinyFarmScheduleWindow> ActiveWindow = new("TinyFarm.Schedule.Window");
     private static readonly BbKey<string> CurrentAnchor = new("TinyFarm.Schedule.CurrentAnchor");
-    private static readonly BbKey<EnergyObservation> Energy = new("TinyFarm.Schedule.Energy");
+    private static readonly BbKey<ScheduleObservation> Observations = new("TinyFarm.Schedule.Observations");
 
     private static readonly UtilityOption[] ScheduleOptions = CreateScheduleOptions();
     private static readonly Decide ScheduleDecisionStep = Ai.Decide(
         new DecisionSlot(ScheduleDecisionSlot),
         ScheduleOptions,
+        hysteresis: 0f,
+        minCommitSeconds: 0f,
+        tieEpsilon: 0f);
+    private static readonly Decide BreakDecisionStep = Ai.Decide(
+        new DecisionSlot(ScheduleDecisionSlot),
+        [
+            Ai.Option("outdoors", WeatherScore("outdoors"), States.GoOutside),
+            Ai.Option("shelter", WeatherScore("shelter"), States.SeekShelter)
+        ],
         hysteresis: 0f,
         minCommitSeconds: 0f,
         tieEpsilon: 0f);
@@ -72,7 +82,17 @@ public static partial class TinyFarmNpcSchedule
     {
         while (true)
         {
-            yield return ScheduleDecisionStep;
+            var catalog = context.Bb.GetOrDefault(ScheduleCatalog, null!);
+            var window = context.Bb.GetOrDefault(ActiveWindow, null!);
+            var options = catalog.CandidatesFor(window);
+            if (options.Count > 0 && options[0].ConsiderationKind is "outdoors" or "shelter")
+            {
+                yield return BreakDecisionStep;
+            }
+            else
+            {
+                yield return ScheduleDecisionStep;
+            }
         }
     }
 
@@ -128,6 +148,32 @@ public static partial class TinyFarmNpcSchedule
     private static IEnumerator<AiStep> SelectFarmWanderB(AiCtx context)
     {
         return Select(context, TinyFarmAnchorIds.FarmWanderB);
+    }
+
+    [DominatusState("GoOutside")]
+    private static IEnumerator<AiStep> GoOutside(AiCtx context)
+    {
+        return SelectStop(context, "outdoors");
+    }
+
+    [DominatusState("SeekShelter")]
+    private static IEnumerator<AiStep> SeekShelter(AiCtx context)
+    {
+        return SelectStop(context, "shelter");
+    }
+
+    private static IEnumerator<AiStep> SelectStop(AiCtx context, string kind)
+    {
+        var catalog = context.Bb.GetOrDefault(ScheduleCatalog, null!);
+        var window = context.Bb.GetOrDefault(ActiveWindow, null!);
+        foreach (var stop in catalog.CandidatesFor(window))
+        {
+            if (stop.ConsiderationKind == kind)
+            {
+                return Select(context, stop.Anchor);
+            }
+        }
+        throw new InvalidDataException($"No {kind} stop for {window.Id}.");
     }
 
     internal static Runtime CreateRuntime(TinyFarmScheduleCatalog catalog)
@@ -187,17 +233,18 @@ public static partial class TinyFarmNpcSchedule
 
         Interlocked.Increment(ref openUtilityDecisions);
         ArraySegment<TinyFarmUtilityCandidate> candidates = catalog.CandidatesFor(window);
-        SceneAnchorId expectedAnchor = SelectExpectedAnchor(candidates, currentAnchor, energy);
+        bool wet = TinyFarmCalendar.Rains(TinyFarmCalendar.FarmDay(minute));
+        SceneAnchorId expectedAnchor = SelectExpectedAnchor(candidates, currentAnchor, energy, wet);
         Runtime runtime = suppliedRuntime
             ?? Runtimes.GetValue(catalog, static value => new Runtime(value));
-        SceneAnchorId anchor = runtime.Decide(actor, window, currentAnchor, energy, expectedAnchor);
+        SceneAnchorId anchor = runtime.Decide(actor, window, currentAnchor, energy, expectedAnchor, wet);
         if (expectedAnchor != anchor)
         {
             throw new InvalidOperationException(
                 $"Dominatus selected schedule anchor '{anchor}', but Open window '{window.Id}' expected '{expectedAnchor}'.");
         }
         IReadOnlyList<TinyFarmUtilityScore> scores = includeTrace
-            ? MaterializeScores(candidates, currentAnchor, energy, anchor)
+            ? MaterializeScores(candidates, currentAnchor, energy, anchor, wet)
             : Array.Empty<TinyFarmUtilityScore>();
         return CreateDecision(window, actor, minute, anchor, scores);
     }
@@ -221,9 +268,27 @@ public static partial class TinyFarmNpcSchedule
             TinyFarmScheduleWindow window = agent.Bb.GetOrDefault(ActiveWindow, null!)
                 ?? throw new InvalidOperationException("TinyFarm active schedule window was not observed.");
             string currentAnchor = agent.Bb.GetOrDefault(CurrentAnchor, string.Empty);
-            int energy = agent.Bb.GetOrDefault(Energy, null!)?.Value
+            int energy = agent.Bb.GetOrDefault(Observations, null!)?.Energy
                 ?? TinyFarmEnergy.MaximumUnits;
             return Score(catalog, window, currentAnchor, energy, anchor);
+        });
+    }
+
+    private static Consideration WeatherScore(string kind)
+    {
+        return new Consideration((_, agent) =>
+        {
+            var catalog = agent.Bb.GetOrDefault(ScheduleCatalog, null!);
+            var window = agent.Bb.GetOrDefault(ActiveWindow, null!);
+            foreach (var candidate in catalog.CandidatesFor(window))
+            {
+                if (candidate.ConsiderationKind == kind)
+                {
+                    var current = new SceneAnchorId(agent.Bb.GetOrDefault(CurrentAnchor, string.Empty));
+                    return (float)CandidateScore(candidate, current, 0, agent.Bb.GetOrDefault(Observations, null!).Wet);
+                }
+            }
+            return 0f;
         });
     }
 
@@ -280,6 +345,10 @@ public static partial class TinyFarmNpcSchedule
             TinyFarmUtilityCandidate candidate = candidates[index];
             bool personalBedOption = anchor == TinyFarmAnchorIds.FarmHome
                 && candidate.ConsiderationKind == "energy-rest";
+            if (candidate.ConsiderationKind is "outdoors" or "shelter")
+            {
+                continue;
+            }
             if (candidate.Anchor == anchor || personalBedOption)
             {
                 return (float)CandidateScore(
@@ -341,7 +410,8 @@ public static partial class TinyFarmNpcSchedule
     private static SceneAnchorId SelectExpectedAnchor(
         ArraySegment<TinyFarmUtilityCandidate> candidates,
         SceneAnchorId? currentAnchor,
-        int energy)
+        int energy,
+        bool wet)
     {
         if (candidates.Count == 0)
         {
@@ -349,11 +419,11 @@ public static partial class TinyFarmNpcSchedule
         }
 
         TinyFarmUtilityCandidate winner = candidates[0];
-        double winningScore = CandidateScore(winner, currentAnchor, energy);
+        double winningScore = CandidateScore(winner, currentAnchor, energy, wet);
         for (int index = 1; index < candidates.Count; index++)
         {
             TinyFarmUtilityCandidate candidate = candidates[index];
-            double candidateScore = CandidateScore(candidate, currentAnchor, energy);
+            double candidateScore = CandidateScore(candidate, currentAnchor, energy, wet);
             if (candidateScore > winningScore
                 || (candidateScore == winningScore
                     && CandidateOptionOrder(candidate) < CandidateOptionOrder(winner)))
@@ -368,6 +438,8 @@ public static partial class TinyFarmNpcSchedule
 
     private static int CandidateOptionOrder(TinyFarmUtilityCandidate candidate)
     {
+        if (candidate.ConsiderationKind == "outdoors") return 10;
+        if (candidate.ConsiderationKind == "shelter") return 11;
         return candidate.ConsiderationKind == "energy-rest"
             ? AnchorOptionOrder(TinyFarmAnchorIds.FarmHome)
             : AnchorOptionOrder(candidate.Anchor);
@@ -377,7 +449,8 @@ public static partial class TinyFarmNpcSchedule
         ArraySegment<TinyFarmUtilityCandidate> candidates,
         SceneAnchorId? currentAnchor,
         int energy,
-        SceneAnchorId selectedAnchor)
+        SceneAnchorId selectedAnchor,
+        bool wet)
     {
         var scores = new TinyFarmUtilityScore[candidates.Count];
         for (int index = 0; index < candidates.Count; index++)
@@ -392,18 +465,25 @@ public static partial class TinyFarmNpcSchedule
                 candidate.BaseScore,
                 stickiness,
                 energyContribution,
-                candidate.BaseScore + stickiness + energyContribution,
+                CandidateScore(candidate, currentAnchor, energy, wet),
                 candidate.Anchor == selectedAnchor,
-                candidate.ConsiderationKind);
+                candidate.ConsiderationKind,
+                WeatherBonus(candidate, wet));
         }
 
         return scores;
     }
 
+    private static double WeatherBonus(TinyFarmUtilityCandidate candidate, bool wet)
+    {
+        return wet && candidate.ConsiderationKind == "shelter" ? .42 : 0;
+    }
+
     private static double CandidateScore(
         TinyFarmUtilityCandidate candidate,
         SceneAnchorId? currentAnchor,
-        int energy)
+        int energy,
+        bool wet = false)
     {
         double energyContribution = candidate.ConsiderationKind == "energy-rest"
             ? TinyFarmEnergy.RestContribution(energy)
@@ -423,7 +503,7 @@ public static partial class TinyFarmNpcSchedule
                 ? candidate.CurrentLocationBonus
                 : 0d;
         }
-        return candidate.BaseScore + locationContribution + energyContribution;
+        return candidate.BaseScore + locationContribution + energyContribution + WeatherBonus(candidate, wet);
     }
 
     private static int AnchorOptionOrder(SceneAnchorId anchor)
@@ -507,13 +587,14 @@ public static partial class TinyFarmNpcSchedule
             TinyFarmScheduleWindow window,
             SceneAnchorId? currentAnchor,
             int energy,
-            SceneAnchorId expectedAnchor)
+            SceneAnchorId expectedAnchor,
+            bool wet)
         {
             ActorScheduleRuntime runtime = _actors.GetOrAdd(
                 actor,
                 static (actorId, owner) => new ActorScheduleRuntime(actorId, owner._catalog, owner.inspectionCapacity),
                 this);
-            return runtime.Decide(window, currentAnchor, energy, expectedAnchor);
+            return runtime.Decide(window, currentAnchor, energy, expectedAnchor, wet);
         }
     }
 
@@ -524,7 +605,7 @@ public static partial class TinyFarmNpcSchedule
         private AiWorld _world = null!;
         private AiAgent _agent = null!;
         private readonly object _gate = new();
-        private readonly EnergyObservation _energy = new();
+        private readonly ScheduleObservation _observations = new();
         private SceneAnchorId? _lastExpectedAnchor;
         private DominatusInspector inspector;
 
@@ -558,7 +639,8 @@ public static partial class TinyFarmNpcSchedule
             TinyFarmScheduleWindow window,
             SceneAnchorId? currentAnchor,
             int energy,
-            SceneAnchorId expectedAnchor)
+            SceneAnchorId expectedAnchor,
+            bool wet)
         {
             lock (_gate)
             {
@@ -569,8 +651,9 @@ public static partial class TinyFarmNpcSchedule
                     ResetAgent();
                 }
                 _agent.Bb.Set(ActiveWindow, window);
+                _observations.Wet = wet;
                 _agent.Bb.Set(CurrentAnchor, currentAnchorValue);
-                _energy.Value = energy;
+                _observations.Energy = energy;
                 if (decisionInvalidated)
                 {
                     _agent.Bb.Set(SelectedAnchor, string.Empty);
@@ -599,14 +682,15 @@ public static partial class TinyFarmNpcSchedule
             _world = new AiWorld();
             _agent = new AiAgent(Definition.CreateBrain());
             _agent.Bb.Set(ScheduleCatalog, _catalog);
-            _agent.Bb.Set(Energy, _energy);
+            _agent.Bb.Set(Observations, _observations);
             _world.Add(_agent);
             inspector.Attach(_actor.Value, _agent);
         }
     }
 
-    private sealed class EnergyObservation
+    private sealed class ScheduleObservation
     {
-        public int Value { get; set; } = TinyFarmEnergy.MaximumUnits;
+        public bool Wet { get; set; }
+        public int Energy { get; set; } = TinyFarmEnergy.MaximumUnits;
     }
 }

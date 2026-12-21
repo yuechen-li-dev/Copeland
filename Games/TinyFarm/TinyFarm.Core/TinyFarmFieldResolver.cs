@@ -131,7 +131,7 @@ public sealed partial class TinyFarmResolver
         {
             return Rejected(envelope, IntentReason.NoToolTargets);
         }
-        int cost = TinyFarmFields.ChargeCost(intent.Tier, rank);
+        int cost = TinyFarmFields.ChargeCost(intent.Tier, rank, state.Slice.Commerce?.Forged == true);
         if (actor.Rpg.SpiritCurrent < cost)
         {
             return Rejected(envelope, IntentReason.InsufficientSpirit);

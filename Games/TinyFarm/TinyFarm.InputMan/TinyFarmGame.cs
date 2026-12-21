@@ -21,7 +21,14 @@ public enum TinyFarmScreen
     Fields,
     Giants,
     Fair,
-    Container
+    Ferry,
+    Almanac,
+    Lane,
+    Trade,
+    Friends,
+    Container,
+    Glass,
+    Feast
 }
 
 /// <summary>
@@ -46,6 +53,7 @@ public enum TinyFarmChapter
     Fields,
     Giants,
     Fair,
+    Village,
 }
 
 /// <summary>Small-game application policy; all world changes go through the simulation host.</summary>
@@ -106,6 +114,7 @@ public sealed partial class TinyFarmGame : IDisposable
         TinyFarmChapter.Economy => "sleeping-spring-f3",
         TinyFarmChapter.Fields => "sleeping-spring-f4",
         TinyFarmChapter.Giants => "sleeping-spring-f5",
+        TinyFarmChapter.Village => "sleeping-spring-v2",
         TinyFarmChapter.Fair => "sleeping-spring-f6",
         TinyFarmChapter.Supper => "sleeping-spring-a4",
         TinyFarmChapter.Shipping => "sleeping-spring-a3",
@@ -137,7 +146,7 @@ public sealed partial class TinyFarmGame : IDisposable
     }
 
     public bool IsAgentMenu => Screen is TinyFarmScreen.Inventory or TinyFarmScreen.Stats;
-    public bool IsModalMenu => IsAgentMenu || Screen is TinyFarmScreen.Crafting or TinyFarmScreen.Title or TinyFarmScreen.Container or TinyFarmScreen.Fields or TinyFarmScreen.Giants or TinyFarmScreen.Fair;
+    public bool IsModalMenu => IsAgentMenu || Screen is TinyFarmScreen.Crafting or TinyFarmScreen.Title or TinyFarmScreen.Container or TinyFarmScreen.Fields or TinyFarmScreen.Giants or TinyFarmScreen.Fair or TinyFarmScreen.Friends or TinyFarmScreen.Trade or TinyFarmScreen.Lane or TinyFarmScreen.Ferry or TinyFarmScreen.Almanac or TinyFarmScreen.Glass or TinyFarmScreen.Feast;
 
     public void Start()
     {
@@ -216,8 +225,48 @@ public sealed partial class TinyFarmGame : IDisposable
             HandleMenuInput(input);
             return;
         }
+        if (TinyFarmFeast.Enabled(State) && (input.WasPressed(GameControls.Feast)
+            || input.WasPressed(GameControls.Interact) && AtSupperTable))
+        {
+            OpenFeast();
+            return;
+        }
+        if (TinyFarmGlass.Enabled(State) && (input.WasPressed(GameControls.Glass)
+            || input.WasPressed(GameControls.Interact) && AtGlassDoor))
+        {
+            OpenGlass();
+            return;
+        }
+        if (TinyFarmExchange.Enabled(State) && input.WasPressed(GameControls.Almanac))
+        {
+            OpenAlmanac();
+            return;
+        }
+        if (TinyFarmFerry.Enabled(State) && (input.WasPressed(GameControls.Ferry)
+            || input.WasPressed(GameControls.Interact) && TinyFarmFerry.AtPier(State)))
+        {
+            // Interact again to skip the first approach and meet the pilot.
+            FerryApproach = 0;
+            OpenFerry();
+            return;
+        }
+        if (input.WasPressed(GameControls.Lane) && TinyFarmLane.Enabled(State))
+        {
+            OpenLane();
+            return;
+        }
+        if (input.WasPressed(GameControls.Trade) && TinyFarmCommerce.Enabled(State))
+        {
+            OpenTrade();
+            return;
+        }
+        if (input.WasPressed(GameControls.Friends) && Chapter == TinyFarmChapter.Village)
+        {
+            OpenFriends();
+            return;
+        }
         if (input.WasPressed(GameControls.Fair) && State.Slice?.Fair is not null
-            && State.CurrentScene == TinyFarmSceneIds.Farm)
+            && (State.CurrentScene == TinyFarmSceneIds.Farm || TinyFarmFestival.InSquare(State)))
         {
             OpenFair();
             return;
@@ -288,6 +337,16 @@ public sealed partial class TinyFarmGame : IDisposable
     {
         CompletePendingPersistence();
         bool playing = !CapturesGameplay && focused;
+        if (playing && FerryApproach > 0)
+        {
+            // The last minute of a sailing must not expire during the docking shot.
+            FerryApproach = Math.Max(0, FerryApproach - elapsed.TotalSeconds);
+            playing = false;
+            if (FerryApproach == 0 && State.Minute % 1440 == TinyFarmFerry.Departure - 1)
+            {
+                OpenFerry();
+            }
+        }
         if (!playing)
         {
             ChargeSeconds = 0;
@@ -306,13 +365,35 @@ public sealed partial class TinyFarmGame : IDisposable
                 || result.Envelope.Actor == TinyFarmIds.Player
                 && result.Envelope.Sequence % 12 == 0)).ToArray();
             ProjectFeedback(feedback);
+            if (Chapter == TinyFarmChapter.Village && advanced.WorldMinutesAdvanced > 0)
+            {
+                RingChapelBell(advanced.WorldMinutesAdvanced);
+            }
             Effects.Update(elapsed);
+            if (Remark is not null)
+            {
+                remarkSeconds -= elapsed.TotalSeconds;
+                var speaker = State.ActorScene(Remark.Speaker);
+                var player = State.ActorScene(TinyFarmIds.Player);
+                const long range = 3L * ScenePosition.UnitsPerTile;
+                if (remarkSeconds <= 0 || speaker.Scene != player.Scene
+                    || speaker.WorldPosition.SquaredDistance(player.WorldPosition) > range * range)
+                {
+                    Remark = null;
+                }
+            }
             if (State.Slice is not null && advanced.Results.Any(result => result.Events.Any(item => item.Kind == GameEventKind.PlayerReturnedForRest)))
             {
                 if (Save())
                 {
-                    Status = "Night brought you home. Rested, saved, and ready for a new morning.";
+                    Status = ArrivalNews() ?? "Night brought you home. Rested, saved, and ready for a new morning.";
                 }
+            }
+            else if (advanced.WorldMinutesAdvanced > 0 && TinyFarmFeast.DueToday(State)
+                && State.Minute % 1440 - advanced.WorldMinutesAdvanced < TinyFarmFeast.Closes
+                && State.Minute % 1440 >= TinyFarmFeast.Closes)
+            {
+                Status = $"Bram saved your places for {TinyFarmCalendar.Date(TinyFarmFeast.Next(State))}.   /   Z   Invitation";
             }
             else if (State.Slice is not null && State.Minute % 1440 == 1290
                 && advanced.WorldMinutesAdvanced > 0)
@@ -323,6 +404,31 @@ public sealed partial class TinyFarmGame : IDisposable
         CheckCompletion();
     }
 
+    private string? ArrivalNews()
+    {
+        if (TinyFarmFeast.DueToday(State))
+        {
+            return "The guests arrive today!   /   Z   Light the lanterns in Willowmere Square from 16:00 until 21:00.";
+        }
+        if (State.Slice?.Lane is not LaneProgress lane)
+        {
+            return null;
+        }
+        int today = TinyFarmCommerce.Today(State);
+        bool iona = lane.Orchard?.Opens == today;
+        bool corin = lane.Harbour?.Opens == today;
+        if (!iona && !corin)
+        {
+            return null;
+        }
+        string names = iona ? "Iona" : "Corin";
+        if (iona && corin)
+        {
+            names = "Iona and Corin";
+        }
+        return $"{names} moved into East Lane! Visit Willowmere. Progress saved.";
+    }
+
     public TinyFarmStepResult Execute(GameIntent intent)
     {
         if (intent is SelectHotbarSlotIntent or SelectSeedIntent or PlantIntent or HarvestIntent or WaterIntent or SowGiantIntent)
@@ -330,6 +436,8 @@ public sealed partial class TinyFarmGame : IDisposable
             selectedBed = null;
         }
         int rank = TinyFarmFields.Skill(State).Rank;
+        var previousFriends = State.Slice?.Friends;
+        var previousFerry = State.Slice?.Ferry;
         TinyFarmStepResult step = Host.ExecuteIntent(intent);
         SynchronizeScene();
         ProjectFeedback(step.Results);
@@ -342,16 +450,18 @@ public sealed partial class TinyFarmGame : IDisposable
         {
             AcceptedActions++;
         }
+        Remark = null;
         Dialogue.TryBeginFrom(step);
-        Status = DescribeResult(intent, result);
+        Status = DescribeResult(intent, result, previousFriends);
+        FerryConversation(previousFerry);
         if (State.Slice is not null && result.Status == IntentResultStatus.Accepted
             && result.Events.Any(item => item.Kind == GameEventKind.DayStarted))
         {
             if (Save())
             {
-                Status = result.Events.Any(item => item.Kind == GameEventKind.CropAdvanced)
+                Status = ArrivalNews() ?? (result.Events.Any(item => item.Kind == GameEventKind.CropAdvanced)
                     ? "Your garden grew overnight. Rest saved your progress."
-                    : "A new morning. Rest saved your progress.";
+                    : "A new morning. Rest saved your progress.");
             }
         }
         ApplyCraftingFeedback(intent, result);
@@ -373,11 +483,20 @@ public sealed partial class TinyFarmGame : IDisposable
 
     public void ApplyDialogue(TinyFarmDialogueAction action)
     {
+        bool wasTalking = Dialogue.IsActive;
         Dialogue.Apply(action);
+        if (Chapter == TinyFarmChapter.Village && wasTalking && !Dialogue.IsActive
+            && action != TinyFarmDialogueAction.Cancel)
+        {
+            // Keep the quest and fair dialogue intact. Show personal news on the way out.
+            Remark = RememberedGreeting(TinyFarmIds.Mara);
+            remarkSeconds = 7;
+            Status = FriendshipHint(TinyFarmIds.Mara);
+        }
         CheckCompletion();
     }
 
-    private string DescribeResult(GameIntent intent, IntentResult result)
+    private string DescribeResult(GameIntent intent, IntentResult result, IReadOnlyList<Friendship>? previousFriends)
     {
         if (result.Status == IntentResultStatus.Rejected)
         {
@@ -394,6 +513,8 @@ public sealed partial class TinyFarmGame : IDisposable
                 IntentReason.MissingIngredient => "Broth needs one turnip. Harvest the cream bulb in your garden.",
                 IntentReason.WrongWeapon or IntentReason.MissingSword => "Equip your sword in I / Equipment before striking. Finish an active dodge first.",
                 IntentReason.MissingAxe => "Equip your axe in I / Equipment, then use tool 3 beside a tree.",
+                IntentReason.WrongLocation when TinyFarmLane.Enabled(State) && State.CurrentScene == TinyFarmSceneIds.Town
+                    => "Cottage closed. Press L to check East Lane projects and move-in dates.",
                 IntentReason.WrongLocation when intent is SleepIntent => "Rest beside your bed at home.",
                 IntentReason.WrongLocation => "This road is closed for now. Follow the woodland path east.",
                 IntentReason.SupperNotReady => "A few supper jobs remain. Your journal shows what is missing.",
@@ -417,6 +538,19 @@ public sealed partial class TinyFarmGame : IDisposable
             return "Supper with Mara: the river road is open. Mushrooms, mint and a seed for tomorrow.";
         }
         GameEvent? last = result.Events.LastOrDefault();
+        if (Chapter == TinyFarmChapter.Village && !Dialogue.IsActive
+            && last?.Kind == GameEventKind.Conversation && last.Target is ActorId speaker)
+        {
+            bool alreadyTalked = previousFriends?.Any(row => row.Villager == speaker
+                && row.TalkDay == TinyFarmFriendships.Today(State)) == true;
+            Remark = alreadyTalked || TinyFarmFestival.Playing(State)
+                ? Greet(speaker) : RememberedGreeting(speaker) ?? Greet(speaker);
+            remarkSeconds = 7;
+            if (Remark is not null && speaker != TinyFarmIds.Sela)
+            {
+                return FriendshipHint(speaker);
+            }
+        }
         if (last?.Kind == GameEventKind.RibbonAwarded)
         {
             return $"{State.Slice!.Fair!.Last!.Ribbon} ribbon! The village paid {last.Amount}c for your giant.";
@@ -428,6 +562,11 @@ public sealed partial class TinyFarmGame : IDisposable
         if (intent is DisplayGiantIntent display)
         {
             return display.Show ? "On the fair stand. Protected from shipping." : "Taken off the stand. Still safe from shipping.";
+        }
+        if (last?.Kind == GameEventKind.Conversation && last.Target == TinyFarmIds.Sela
+            && State.CurrentScene == TinyFarmSceneIds.GeneralStore)
+        {
+            return "Sela   /   M for today's shelves and produce prices.";
         }
         if (last?.Kind == GameEventKind.Conversation && last.Target == TinyFarmIds.Sela
             && State.Slice?.Fair is not null && State.CurrentScene == TinyFarmSceneIds.Farm)
@@ -459,6 +598,10 @@ public sealed partial class TinyFarmGame : IDisposable
             if (picked.Cell is int cell && State.FarmPlots.Single(bed => bed.Id == picked.Plot).PlantAt(cell) is FarmPlant plant)
             {
                 message += $" {crop.Picks - plant.Harvests} more to grow.";
+            }
+            if (TinyFarmExchange.Imported(harvested))
+            {
+                message += " U to save seed.";
             }
             if (last?.Kind == GameEventKind.RecipeLearned && last.Recipe is CookingRecipeId recipe)
             {
@@ -496,6 +639,67 @@ public sealed partial class TinyFarmGame : IDisposable
 
     private string OpeningSceneStatus()
     {
+        if (TinyFarmFeast.Ready(State) && State.Slice!.Feast is not { Hosted: > 0 }
+            && (State.CurrentScene == TinyFarmSceneIds.Farm || State.CurrentScene == TinyFarmSceneIds.Town))
+        {
+            return State.Slice.Feast is null
+                ? "Bram saved you a seat.   /   Z   Plan a feast   /   O   Glass Gardens"
+                : $"Z   Supper in Willowmere Square   /   {TinyFarmCalendar.Date(TinyFarmFeast.Next(State))}   16:00 - 21:00";
+        }
+        if (TinyFarmGlass.Invited(State) && State.CurrentScene == TinyFarmSceneIds.Farm)
+        {
+            return State.Slice?.Glass is null
+                ? "A crate from Fern Isle!   /   O   Read Nima's plans for the Glass Gardens."
+                : "O   Glass Gardens and curing tray   /   U   Almanac   /   F   Fields";
+        }
+        if (State.CurrentScene == TinyFarmFerry.Landing)
+        {
+            if (State.Slice?.Exchange?.Pending is { } parcel && TinyFarmExchange.Ready(State, parcel))
+            {
+                return "Willow Landing   /   A letter from Amaru is waiting. Press U at the pier.";
+            }
+            if (TinyFarmExchange.Visiting(State))
+            {
+                return "Willow Landing   /   U   Meet Amaru by the pier     E   Trade with Zora";
+            }
+            return "Willow Landing   /   E by the pier. Y for the ferry log. West to East Lane.";
+        }
+        if (State.CurrentScene == TinyFarmSceneIds.Town)
+        {
+            if (TinyFarmFestival.Playing(State))
+            {
+                return $"{TinyFarmFestival.Season(State).Title}   /   H for the programme and giant entries. Open until 22:00.";
+            }
+            return "Willowmere   /   M  Jobs    L  East Lane    Y  Ferry beyond the cottages    Farm west";
+        }
+        if (State.CurrentScene == TinyFarmLane.Orchard.Home)
+        {
+            return "Orchard Cottage   /   Iona keeps her seed books by the window.";
+        }
+        if (State.CurrentScene == TinyFarmLane.Harbour.Home)
+        {
+            return "Harbour Cottage   /   Corin's old cabin door is a workbench now.";
+        }
+        if (State.CurrentScene == TinyFarmSceneIds.Tavern)
+        {
+            if (TinyFarmKitchen.Open(State))
+            {
+                return "Copper Kettle   /   U   Table with Bram     M   Tavern menu     P   Give a dish";
+            }
+            return "Copper Kettle   /   M for Bram's menu. Bring flour and a turnip for pie.";
+        }
+        if (State.CurrentScene == TinyFarmSceneIds.Chapel)
+        {
+            return "Bell Chapel   /   Three candles burn beneath the blue glass.";
+        }
+        if (State.CurrentScene == TinyFarmSceneIds.Mill)
+        {
+            return "Willow Mill   /   M for milling and Ada's forge. Wheat at Sela's.";
+        }
+        if (State.CurrentScene == TinyFarmSceneIds.GeneralStore)
+        {
+            return "Sela's Store   /   M to buy supplies or sell produce. Seed orders at home, too.";
+        }
         if (State.CurrentScene == TinyFarmSceneIds.DungeonEntrance)
         {
             return "Watch the amber jump line. Dodge sideways; strike while the slime recovers.";
@@ -520,7 +724,7 @@ public sealed partial class TinyFarmGame : IDisposable
         }
         if (TinyFarmSupper.CanRequest(State, Definitions))
         {
-            return "Mara is waiting by the garden. Talk to her about supper.";
+            return $"Talk to Mara about supper. Find her at {MaraLocation}.";
         }
         return TinyFarmSpring.IsRestored(State)
             ? SpringWaterHint()
@@ -670,7 +874,9 @@ public sealed partial class TinyFarmGame : IDisposable
     /// <summary>Reset presentation after the world was replaced by a save (TinyFarm's own or the shell's).</summary>
     public void AfterRestore()
     {
+        Remark = null;
         uiFlow.Reset(TinyFarmScreen.Playing);
+        FerryApproach = 0;
         completionShown = State.Slice?.LoopComplete == true;
         supperShown = TinyFarmSupper.IsComplete(State);
         effectsScene = null;
@@ -709,6 +915,7 @@ public sealed partial class TinyFarmGame : IDisposable
         TinyFarmChapter.Fields => TinyFarmFieldContent.Load(),
         TinyFarmChapter.Giants => TinyFarmGiantContent.Load(),
         TinyFarmChapter.Fair => TinyFarmFairContent.Load(),
+        TinyFarmChapter.Village => TinyFarmFeastContent.Load(),
         _ => throw new ArgumentOutOfRangeException(nameof(chapter)),
     };
 
@@ -723,6 +930,7 @@ public sealed partial class TinyFarmGame : IDisposable
         TinyFarmChapter.Fields => TinyFarmFieldContent.Start(definitions),
         TinyFarmChapter.Giants => TinyFarmGiantContent.Start(definitions),
         TinyFarmChapter.Fair => TinyFarmFairContent.Start(definitions),
+        TinyFarmChapter.Village => TinyFarmVillageLife.Start(definitions),
         _ => throw new ArgumentOutOfRangeException(nameof(chapter)),
     };
 
@@ -735,7 +943,39 @@ public sealed partial class TinyFarmGame : IDisposable
         }
         effectsScene = scene;
         Effects = NewEffects();
-        Effects.TryEmit(effectProjector.ProjectAmbience(scene), out _);
+        if (scene != TinyFarmSceneIds.Town)
+        {
+            Effects.TryEmit(effectProjector.ProjectAmbience(scene), out _);
+        }
+    }
+
+    private void RingChapelBell(int minutes)
+    {
+        var place = State.CurrentScene;
+        if (place != TinyFarmSceneIds.Town && place != TinyFarmSceneIds.Farm
+            && (place is not SceneId scene || !TinyFarmSceneIds.IsVillageInterior(scene)))
+        {
+            return;
+        }
+        var nell = State.ActorScene(TinyFarmVillageLife.Nell);
+        var bells = Definitions.Scenes.GetAnchor(new SceneAnchorId("nell.bells"));
+        if (nell.Scene != bells.Scene || nell.WorldPosition.SquaredDistance(bells.Position)
+            > (long)bells.ArrivalRadiusUnits * bells.ArrivalRadiusUnits)
+        {
+            return;
+        }
+        int now = State.Minute % 1440;
+        ReadOnlySpan<int> peals = [420, 720, 1080];
+        foreach (int minute in peals)
+        {
+            if (now - minutes < minute && minute <= now)
+            {
+                float gain = place == TinyFarmSceneIds.Chapel ? .85f : .45f;
+                var eventId = new AudioEventId($"{FeedbackEpoch}:chapel:{State.Day}:{minute}");
+                PendingAudio.Enqueue(new AudioCue(eventId, TinyFarmAudioAssets.ChapelBell, AudioBusId.Sfx, Volume: gain));
+                AudioEvents++;
+            }
+        }
     }
 
     private void ProjectFeedback(IReadOnlyList<IntentResult> results)

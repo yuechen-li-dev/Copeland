@@ -241,7 +241,7 @@ public static class TinyFarmNpcController
         return TinyFarmNpcSchedule.Decide(schedules, actor, minute).SelectedAnchor;
     }
 
-    private static bool HasReachedAnchor(
+    internal static bool HasReachedAnchor(
         TinyFarmState state,
         ActorId actor,
         SceneAnchorDefinition anchor)

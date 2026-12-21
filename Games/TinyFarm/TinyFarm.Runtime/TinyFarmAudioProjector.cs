@@ -7,6 +7,8 @@ namespace TinyFarm.Runtime;
 public static class TinyFarmAudioAssets
 {
     public static AudioAssetId SwordSwing { get; } = new("tinyfarm.sfx.sword-swing");
+    public static AudioAssetId FerryBell { get; } = new("tinyfarm.sfx.ferry-bell");
+    public static AudioAssetId ChapelBell { get; } = new("tinyfarm.sfx.chapel-bell");
     public static AudioAssetId Pickup { get; } = new("tinyfarm.sfx.pickup");
     public static AudioAssetId Footstep { get; } = new("tinyfarm.sfx.footstep");
     public static AudioAssetId Harvest { get; } = new("tinyfarm.sfx.harvest-pop");

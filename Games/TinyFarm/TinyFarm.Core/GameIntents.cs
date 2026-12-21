@@ -42,8 +42,20 @@ namespace TinyFarm.Core;
 [JsonDerivedType(typeof(OrderSeedIntent), "order-seed")]
 [JsonDerivedType(typeof(BreedGiantIntent), "breed-giant")]
 [JsonDerivedType(typeof(SowGiantIntent), "sow-giant")]
+[JsonDerivedType(typeof(TradeIntent), "local-trade")]
+[JsonDerivedType(typeof(OfferGiftIntent), "offer-gift")]
+[JsonDerivedType(typeof(ShareMemoryIntent), "share-memory")]
 [JsonDerivedType(typeof(FillRequestIntent), "fill-request")]
 [JsonDerivedType(typeof(DisplayGiantIntent), "display-giant")]
+[JsonDerivedType(typeof(TableIntent), "changing-table")]
+[JsonDerivedType(typeof(SeedExchangeIntent), "seed-exchange")]
+[JsonDerivedType(typeof(FeastIntent), "feast")]
+[JsonDerivedType(typeof(GlassIntent), "glass-garden")]
+[JsonDerivedType(typeof(HarbourIntent), "harbour")]
+[JsonDerivedType(typeof(FerryIntent), "ferry")]
+[JsonDerivedType(typeof(RestoreCottageIntent), "restore-cottage")]
+[JsonDerivedType(typeof(CollectPacketIntent), "collect-packet")]
+[JsonDerivedType(typeof(FestivalIntent), "festival-activity")]
 [JsonDerivedType(typeof(EnterFairIntent), "enter-fair")]
 [JsonDerivedType(typeof(MarkSpecimenIntent), "mark-specimen")]
 [JsonDerivedType(typeof(FieldIntent), "field")]
@@ -96,7 +108,9 @@ public sealed record GatherIntent(ForageNodeId Node) : GameIntent;
 
 public sealed record CookIntent(SceneObjectId Station, CookingRecipeId Recipe) : GameIntent;
 public sealed record CraftIntent(SceneObjectId Station, IReadOnlyList<CookingRecipeInput> Inputs,
-    CookingRecipeId? Recipe = null) : GameIntent;
+    CookingRecipeId? Recipe = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    KitchenTechnique Technique = KitchenTechnique.Home) : GameIntent;
 public sealed record ReadRecipeIntent(ItemId Item) : GameIntent;
 
 public sealed record ChopIntent(TreeId Tree) : GameIntent;
@@ -207,7 +221,19 @@ public enum IntentReason
     FairClosed,
     AlreadyEntered,
     RequestComplete,
-    SpecimenDisplayed
+    SpecimenDisplayed,
+    GiftAlreadyOffered,
+    UnsuitableGift,
+    MemoryUnavailable,
+    TradeUnavailable,
+    InvalidFestivalChoice,
+    ProjectUnavailable,
+    FerryUnavailable,
+    ExchangeUnavailable,
+    TableUnavailable,
+    HarbourUnavailable,
+    GlassUnavailable,
+    FeastUnavailable
 }
 
 public enum GameEventKind
@@ -266,7 +292,22 @@ public enum GameEventKind
     SpecimenMarked,
     RequestFilled,
     DisplayChanged,
-    RibbonAwarded
+    RibbonAwarded,
+    GiftOffered,
+    MemoryShared,
+    TradeCompleted,
+    FestivalJoined,
+    RestorationStarted,
+    HouseholdArrived,
+    PacketCollected,
+    LandingChanged,
+    FerryCalled,
+    CargoExchanged,
+    SeedExchanged,
+    TableChanged,
+    HarbourChanged,
+    GlassChanged,
+    FeastChanged
 }
 
 public enum DialogueTopic

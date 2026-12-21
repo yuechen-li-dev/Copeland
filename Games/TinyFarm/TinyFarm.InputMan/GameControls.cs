@@ -23,6 +23,7 @@ public static class GameControls
     public static readonly ActionId Pause = new("Pause");
     public static readonly ActionId ToggleInventory = new("ToggleInventory");
     public static readonly ActionId ToggleStats = new("ToggleStats");
+    public static readonly ActionId Kitchen = new("UI.Kitchen");
     public static readonly ActionId UiConfirm = new("UI.Confirm");
     public static readonly ActionId UiCancel = new("UI.Cancel");
     public static readonly ActionId UiUp = new("UI.Up");
@@ -36,6 +37,13 @@ public static class GameControls
     public static readonly ActionId Hotbar4 = new("Hotbar4");
     public static readonly ActionId UseSelected = new("UseSelected");
     public static readonly ActionId CycleCell = new("CycleCell");
+    public static readonly ActionId Almanac = new("Almanac");
+    public static readonly ActionId Feast = new("Feast");
+    public static readonly ActionId Glass = new("Glass");
+    public static readonly ActionId Ferry = new("Ferry");
+    public static readonly ActionId Lane = new("Lane");
+    public static readonly ActionId Trade = new("Trade");
+    public static readonly ActionId Friends = new("Friends");
     public static readonly ActionId Fair = new("Fair");
     public static readonly ActionId Giants = new("Giants");
     public static readonly ActionId Fields = new("Fields");
@@ -67,6 +75,13 @@ public static class GameControls
             Bind.Action(Controls.Gamepad(GamepadButton.North), UseSelected),
             Bind.Action(Controls.Gamepad(GamepadButton.RightStick), CycleCell, name: "CycleCell.Gamepad"),
             Bind.Action(Controls.Key(KeyboardKey.Q), CycleCell, name: "CycleCell.Keyboard"),
+            Bind.Action(Controls.Key(KeyboardKey.U), Almanac, name: "Almanac.Keyboard"),
+            Bind.Action(Controls.Key(KeyboardKey.Z), Feast, name: "Feast.Keyboard"),
+            Bind.Action(Controls.Key(KeyboardKey.O), Glass, name: "Glass.Keyboard"),
+            Bind.Action(Controls.Key(KeyboardKey.Y), Ferry, name: "Ferry.Keyboard"),
+            Bind.Action(Controls.Key(KeyboardKey.L), Lane, name: "Lane.Keyboard"),
+            Bind.Action(Controls.Key(KeyboardKey.M), Trade, name: "Trade.Keyboard"),
+            Bind.Action(Controls.Key(KeyboardKey.P), Friends, name: "Friends.Keyboard"),
             Bind.Action(Controls.Key(KeyboardKey.H), Fair, name: "Fair.Keyboard"),
             Bind.Action(Controls.Key(KeyboardKey.V), Giants, name: "Giants.Keyboard"),
             Bind.Action(Controls.Key(KeyboardKey.F), Fields, name: "Fields.Keyboard"),
@@ -137,6 +152,8 @@ public static class GameControls
                     Ui,
                     100,
                     [
+                        Bind.Action(Controls.Key(KeyboardKey.X), Kitchen),
+                        Bind.Action(Controls.Gamepad(GamepadButton.North), Kitchen),
                         Bind.Action(Controls.Key(KeyboardKey.Enter), UiConfirm),
                         Bind.Action(Controls.Key(KeyboardKey.ArrowUp), UiUp),
                         Bind.Action(Controls.Key(KeyboardKey.ArrowDown), UiDown),

@@ -44,25 +44,75 @@ internal sealed class TinyFarmPortrait(
         {
             return;
         }
+        Native2DUvRect uv = Native2DUvRect.Full;
+        var bounds = new Native2DRect(24, 398, 224, 224);
+        if (game.Screen == TinyFarmScreen.Stats)
+        {
+            bounds = new Native2DRect(908, 60, 96, 96);
+        }
+        else if (game.Screen == TinyFarmScreen.Fair && game.ProgrammeOpen)
+        {
+            bounds = new Native2DRect(88, 197, 314, 314);
+        }
+        else if (game.Screen == TinyFarmScreen.Feast)
+        {
+            bounds = new Native2DRect(318, 214, 190, 190);
+        }
+        else if (game.Screen == TinyFarmScreen.Friends)
+        {
+            bounds = new Native2DRect(94, 132, 320, 320);
+            if (game.FriendPage is FriendView.Story or FriendView.Ending)
+            {
+                bool east = game.FriendIndex >= TinyFarmStories.Original.Count;
+                resource = east ? portraits.LaneMemories : portraits.Memories;
+                int columns = east ? 2 : 3;
+                int rows = east ? 1 : 2;
+                int index = east ? game.FriendIndex - TinyFarmStories.Original.Count : game.FriendIndex;
+                int column = index % columns;
+                int row = index / columns;
+                // Inset the painted divider by a few texels for linear sampling.
+                uv = new Native2DUvRect((column + .01f) / columns, (row + .01f) / rows,
+                    (column + .99f) / columns, (row + .99f) / rows);
+            }
+        }
         Native2DTextureHandle texture = resources.Resolve(resource);
-        // The agent panel reserves a square beside the title; dialogue uses the larger bust left of the text panel.
-        Native2DRect bounds = game.Screen == TinyFarmScreen.Stats
-            ? new Native2DRect(908, 60, 96, 96)
-            : new Native2DRect(24, 398, 224, 224);
         Native2DRect rect = getLayout().UiRect(bounds);
-        context.Present(renderer, pass => pass.SubmitQuad(new NativeQuadSubmission(rect, Native2DUvRect.Full, texture, Native2DTint.White)));
+        context.Present(renderer, pass => pass.SubmitQuad(new NativeQuadSubmission(rect, uv, texture, Native2DTint.White)));
     }
 
     internal static ActorId? SelectedActor(TinyFarmGame game)
     {
         ActorId? actor = null;
-        if (game.Screen == TinyFarmScreen.Stats)
+        if (game.Screen == TinyFarmScreen.Fair && game.ProgrammeOpen)
+        {
+            actor = game.JoinedChoice?.Friend ?? TinyFarmFestival.Host(game.Activity);
+        }
+        else if (game.Screen == TinyFarmScreen.Feast && game.Supper is { } menu)
+        {
+            actor = game.FeastPage switch
+            {
+                FeastButton.Friend => menu.Friend,
+                FeastButton.Roots => TinyFarmIds.Mara,
+                FeastButton.Tavern => TinyFarmFestival.Bram,
+                FeastButton.Sweets when !game.LaleAttends => TinyFarmFestival.Bram,
+                _ => null
+            };
+        }
+        else if (game.Screen == TinyFarmScreen.Friends)
+        {
+            actor = game.Story.Speaker;
+        }
+        else if (game.Screen == TinyFarmScreen.Stats)
         {
             actor = game.Menus.StatsAgent;
         }
         else if (game.Dialogue.IsActive && game.Presentation.HudVisible)
         {
             actor = game.Dialogue.SpeakingActor;
+        }
+        else if (game.Screen == TinyFarmScreen.Playing && game.Presentation.HudVisible)
+        {
+            actor = game.Remark?.Speaker;
         }
         if (actor is not ActorId id || TinyFarmAgentPolicy.IsObject(game.State.Actor(id)))
         {

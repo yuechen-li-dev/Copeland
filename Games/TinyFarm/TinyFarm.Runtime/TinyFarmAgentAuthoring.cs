@@ -111,7 +111,7 @@ public static class TinyFarmAgentAuthoring
             System.Text.Encoding.UTF8.GetBytes(json)));
         var authoredDefinitions = new TinyFarmDefinitions(definitions.Identity + ";agents=" + fingerprint,
             definitions.Items, definitions.Crops, definitions.Scenes, definitions.SceneContent,
-            new TinyFarmScheduleCatalog(windows, definitions.Schedules.Candidates), definitions.ScheduleContent,
+            new TinyFarmScheduleCatalog(windows, definitions.Schedules.Candidates, definitions.Schedules.ContinuousTravel), definitions.ScheduleContent,
             definitions.ForageNodes, definitions.CookingRecipes, definitions.Trees, definitions.Enemies);
         return new TinyFarmAuthoredWorld(authoredDefinitions, Compile(source, authoredDefinitions, spawns));
     }

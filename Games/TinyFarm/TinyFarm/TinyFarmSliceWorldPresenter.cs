@@ -14,7 +14,8 @@ internal sealed partial class TinyFarmWorldPresenter
             if (item.Id.Value == "farmhouse")
             {
                 TinyFarmSceneObjectView doorway = frame.SceneObjects!.Single(candidate => candidate.Id.Value == "residence-entrance");
-                worldSpriteScratch.Add(M24Sprite("opening-house", m24Assets.Farmhouse.Id,
+                SpriteAssetId cottage = light.Season == FarmSeason.Winter ? sliceArt.SnowHouse.Id : m24Assets.Farmhouse.Id;
+                worldSpriteScratch.Add(M24Sprite("opening-house", cottage,
                     new WorldPoint2(doorway.Position.X + doorway.Width / 2.0, doorway.Position.Y + .4),
                     elapsed, doorway.Position.Y, .78));
             }
@@ -89,15 +90,12 @@ internal sealed partial class TinyFarmWorldPresenter
             AddSlot("riverside-bench", "prop.riverside-bench", bench.XUnits / 1024.0, bench.YUnits / 1024.0 - .05, elapsed);
         }
         AddLandscapeClutter(frame, elapsed);
-        // Canopies outside the walking area frame the scene. They do not invent trunk collision.
+        AddVillageSprites(frame, elapsed);
+        // Keep the grove decorative. Navigation and the harvestable trees stay authoritative.
         if (frame.ActiveScene == TinyFarmSceneIds.Farm || frame.ActiveScene == TinyFarmSceneIds.Overworld
             || frame.ActiveScene == TinyFarmSceneIds.Riverside)
         {
-            for (int x = 0; x <= frame.SceneWidth; x += 3)
-            {
-                AddTree("opening-north-" + x, x, -.15, elapsed, .8 + (x % 4) * .03);
-                AddTree("opening-south-" + x, x, frame.SceneHeight + 2.4, elapsed, .74);
-            }
+            AddGrove(frame, elapsed);
         }
     }
 
@@ -113,6 +111,11 @@ internal sealed partial class TinyFarmWorldPresenter
     private void AddSlot(string stableId, string slot, double x, double feetY, TimeSpan elapsed,
         double size = 1, bool mirror = false)
     {
+        if (slot == "prop.bank-grass")
+        {
+            AddTuft(stableId, x, feetY, elapsed, size * .84, mirror);
+            return;
+        }
         if (!artSlots.TryGet(slot, out SpriteAtlasResource resource))
         {
             return;
@@ -123,13 +126,26 @@ internal sealed partial class TinyFarmWorldPresenter
 
     private void PresentSliceGround(NativeLayerFrameContext context, TinyFarmFrame frame, bool cave, bool house)
     {
+        if (frame.ActiveScene == TinyFarmFerry.Landing)
+        {
+            PresentLanding(context);
+            return;
+        }
         bool studiedGround = terrainStudy is not null && TinyFarmTerrainStudy.Supports(frame.ActiveScene);
         if (!cave && !house)
         {
-            context.Present(painterly, pass => pass.SubmitQuad(new NativeQuadSubmission(
-                new Native2DRect(left - 4 * scale, top - 4 * scale,
-                    (frame.SceneWidth + 8) * scale, (frame.SceneHeight + 8) * scale),
-                Native2DUvRect.Full, ResolveTexture(m24Assets.Meadow.Id), new Native2DTint(.83f, .94f, .87f, 1))));
+            SpriteAtlasResource ground = studiedGround ? terrainStudy!.Get(frame, game.Host.Session.Field) : m24Assets.Meadow;
+            var texture = meadowResources.Resolve(ground);
+            const int padding = TinyFarmTerrainStudy.Padding;
+            var bounds = new Native2DRect(left - padding * scale, top - padding * scale,
+                (frame.SceneWidth + padding * 2) * scale, (frame.SceneHeight + padding * 2) * scale);
+            context.Present(meadow, pass => pass.SubmitQuad(new NativeQuadSubmission(
+                bounds, Native2DUvRect.Full, texture, light.MeadowWeights)));
+        }
+        if (frame.ActiveScene == TinyFarmSceneIds.Town || TinyFarmSceneIds.IsVillageInterior(frame.ActiveScene))
+        {
+            PresentVillageGround(context, frame);
+            return;
         }
         if (frame.ActiveScene == TinyFarmSceneIds.Residence)
         {
@@ -143,17 +159,6 @@ internal sealed partial class TinyFarmWorldPresenter
                 new Native2DRect(left, top, frame.SceneWidth * scale, frame.SceneHeight * scale),
                 cave ? new Native2DUvRect(.5f, 0, 1, 1) : new Native2DUvRect(0, 0, .5f, 1),
                 painterlyResources.Get(sliceArt.Floors.Id), Native2DTint.White)));
-        }
-        if (studiedGround)
-        {
-            SpriteAtlasResource terrain = terrainStudy!.Get(frame, game.Host.Session.Field);
-            var texture = painterlyResources.Resolve(terrain);
-            linearTextures.Add(texture);
-            context.Present(painterly, pass => pass.SubmitQuad(new NativeQuadSubmission(
-                new Native2DRect(left - TinyFarmTerrainStudy.Padding * scale, top - TinyFarmTerrainStudy.Padding * scale,
-                    (frame.SceneWidth + TinyFarmTerrainStudy.Padding * 2) * scale,
-                    (frame.SceneHeight + TinyFarmTerrainStudy.Padding * 2) * scale),
-                Native2DUvRect.Full, texture, Native2DTint.White)));
         }
         if (frame.ActiveScene == TinyFarmSceneIds.Overworld)
         {
@@ -171,23 +176,23 @@ internal sealed partial class TinyFarmWorldPresenter
                 new Native2DRect(left, top, frame.SceneWidth * scale, frame.SceneHeight * scale),
                 Native2DUvRect.Full, painterlyResources.Get(path.Id), Native2DTint.White)));
         }
+        if (frame.ActiveScene == TinyFarmSceneIds.Farm)
+        {
+            var lane = new Native2DRect(left, top, frame.SceneWidth * scale, frame.SceneHeight * scale);
+            var tint = light.Snow ? new Native2DTint(1, 1, 1, .51f) : Native2DTint.White;
+            context.Present(painterly, pass => pass.SubmitQuad(new NativeQuadSubmission(
+                lane, Native2DUvRect.Full, painterlyResources.Get(village.Lane.Id), tint)));
+        }
         if (frame.ActiveScene == TinyFarmSceneIds.Overworld)
         {
-            // Painted wooden deck lies above the bank and water, within the semantic dry crossing.
-            context.Present(painterly, pass => pass.SubmitQuad(new NativeQuadSubmission(
-                new Native2DRect(left + 13.8f * scale, top + 7.15f * scale, 2.4f * scale, 1.7f * scale),
-                new Native2DUvRect(0, 0, .5f, 1), painterlyResources.Get(sliceArt.Floors.Id),
-                new Native2DTint(.85f, .9f, .8f, 1))));
+            PresentWoodland(context, frame);
+        }
+        if (cave)
+        {
+            PresentBurrowWalls(context);
         }
         context.Present(shapes, pass =>
         {
-            if (frame.ActiveScene == TinyFarmSceneIds.Overworld)
-            {
-                Tile(pass, 13.8f, 7.15f, 2.4f, .1f, 0xD6B77AFF, scale * .03f);
-                Tile(pass, 13.8f, 8.75f, 2.4f, .1f, 0xD6B77AFF, scale * .03f);
-                Tile(pass, 18.4f, 1.4f, 2.2f, 2.1f, 0x273D34FF, scale * .65f);
-                Tile(pass, 18.9f, 1.8f, 1.2f, 1.7f, 0x101F1FFF, scale * .5f);
-            }
             foreach (TinyFarmSceneObjectView item in frame.SceneObjects ?? [])
             {
                 if (item.Id.Value == "shipping-chest-footprint")
@@ -209,21 +214,17 @@ internal sealed partial class TinyFarmWorldPresenter
                 }
                 if (item.Kind == SceneObjectKind.Portal)
                 {
-                    // A threshold, not a giant opaque sign in the walking area.
-                    Tile(pass, item.Position.X + .13f, item.Position.Y + .4f, item.Width - .26f, .3f,
-                        0xC9AD75A0, scale * .1f);
+                    // Painted thresholds and the guiding lights mark exits.
                     continue;
                 }
                 if (item.Id.Value == "fence" || item.Kind is SceneObjectKind.Bed or SceneObjectKind.CookingStation or SceneObjectKind.Plot)
                 {
                     continue;
                 }
-                DrawObject(pass, item, cave);
-            }
-            foreach (TinyFarmActorView actor in frame.Actors)
-            {
-                Tile(pass, actor.Position.X / 1024f - .36f, actor.Position.Y / 1024f - .09f,
-                    .72f, .22f, 0x182E3260, scale * .11f);
+                if (!cave || !item.Id.Value.EndsWith("-wall", StringComparison.Ordinal))
+                {
+                    DrawObject(pass, item, cave);
+                }
             }
         });
     }
@@ -316,6 +317,21 @@ internal sealed partial class TinyFarmWorldPresenter
 
     private void PresentSliceCrops(NativeLayerFrameContext context, TinyFarmFrame frame)
     {
+        if (TinyFarmFestival.InSquare(game.State) && (SquareDressed() || game.State.Slice?.Fair?.Display is not null))
+        {
+            var fair = game.State.Slice!.Fair!;
+            var table = new Native2DRect(left + 11.32f * scale, top + 6.64f * scale, 1.8f * scale, 1.8f * scale);
+            context.Present(painterly, pass =>
+            {
+                DrawTable(pass, table, fair.Display is ItemId id ? game.State.Item(id).Specimen : null);
+                if (fair.Last?.Day == TinyFarmFair.Today(game.State))
+                {
+                    DrawFairArt(pass, (int)fair.Last.Ribbon, new Native2DRect(
+                        table.X + .46f * scale, table.Y + .30f * scale, .88f * scale, .88f * scale));
+                }
+            });
+            return;
+        }
         if (frame.ActiveScene != TinyFarmSceneIds.Farm)
         {
             return;
@@ -340,7 +356,7 @@ internal sealed partial class TinyFarmWorldPresenter
         });
         context.Present(painterly, pass =>
         {
-            if (game.State.Slice?.Fair is FairProgress fair)
+            if (!TinyFarmFestival.Enabled(game.State) && game.State.Slice?.Fair is FairProgress fair)
             {
                 int day = TinyFarmFair.Today(game.State);
                 int date = TinyFarmCalendar.Date(day).Day;

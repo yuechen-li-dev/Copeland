@@ -8,8 +8,27 @@ internal sealed class TinyFarmCharacterPortraits
 {
     private readonly Dictionary<string, SpriteAtlasResource> resources = new(StringComparer.Ordinal);
 
+    public SpriteAtlasResource Memories { get; }
+    public SpriteAtlasResource LaneMemories { get; }
+
     public TinyFarmCharacterPortraits(string assetDirectory)
     {
+        Memories = TinyFarmM24Assets.LoadResource("friends:memories",
+            Path.Combine(assetDirectory, "characters", "memories-v3.png"),
+            "62e31f0e05a9edf7da48fbfa2ff570dc84b60222cbe999770ca10d4e0cfcd39d", SpriteSampling.Linear);
+        LaneMemories = TinyFarmM24Assets.LoadResource("friends:lane-memories",
+            Path.Combine(assetDirectory, "art", "lane", "memories.png"),
+            "76618f81126125a97c6d91de302209e4b75cf41d80e87fd5409ba8dc784410bd", SpriteSampling.Linear);
+        Add(assetDirectory, "ada", "ada-v2",
+            "949300067804d07adbf969c8bc3bbd0f91516a9ee9e96980752524f42b700282");
+        Add(assetDirectory, "bram", "bram-v2",
+            "6ec3edd0a9cee669d98c6ce13afee78570e175799da2e2da79017cf398dadff8");
+        Add(assetDirectory, "iona", "iona-v6",
+            "079379221c9abf47347e304fe147a415f6c4359c7b406938181d59a982bb852f");
+        Add(assetDirectory, "corin", "corin-v6",
+            "cb8b44f11f23d0e5f05f2afd26e4acba341cd680aea9077035f97d55e05d6fa0");
+        Add(assetDirectory, "nell", "nell-v2",
+            "5f459da3f8d5cc3b40240640cb77c75ee3e54dab5ea1b8db4bb4bc7aadddadaa");
         Add(assetDirectory, TinyFarmIds.Player.Value, "gardener-v1",
             "3ee1633f6a08225f7386b8ea7554c312a700cedd75317ced559dc6c6d320a812");
         Add(assetDirectory, TinyFarmIds.Mara.Value, "mara-v1",

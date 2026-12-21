@@ -91,7 +91,8 @@ public sealed record CookingRecipeDefinition(
     IReadOnlyList<CookingRecipeInput> Inputs,
     ProductId OutputProduct,
     int OutputCount,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TinyFarmCraftingRules? Crafting = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TinyFarmCraftingRules? Crafting = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] KitchenNote? Note = null);
 
 public sealed record LocationDefinition(LocationId Id, string Name, string Description, IReadOnlyList<LocationId> Exits);
 public sealed record ActorState(ActorId Id, string Name, LocationId Location, int Money, List<ItemId> Inventory, bool IsPlayer,
@@ -489,6 +490,21 @@ public sealed class TinyFarmState
     public ForageNodeState ForageNode(ForageNodeId id) => forageNodes.Single(node => node.Id == id);
     public TreeState Tree(TreeId id) => trees.Single(tree => tree.Id == id);
     public EnemyState Enemy(EnemyId id) => enemies.Single(enemy => enemy.Id == id);
+
+    internal void AddResident(ActorState resident, ActorSceneState placement)
+    {
+        if (resident.Id != placement.Actor || actorIndex.ContainsKey(resident.Id)
+            || actorSceneIndex.ContainsKey(resident.Id) || actorEnergyIndex.ContainsKey(resident.Id))
+        {
+            throw new InvalidDataException($"Invalid or duplicate resident '{resident.Id}'.");
+        }
+        actorIndex.Add(resident.Id, actors.Count);
+        actors.Add(resident);
+        actorSceneIndex.Add(resident.Id, actorScenes.Count);
+        actorScenes.Add(placement);
+        actorEnergyIndex.Add(resident.Id, actorEnergy.Count);
+        actorEnergy.Add(new ActorEnergyState(resident.Id, TinyFarmEnergy.InitialUnits, false));
+    }
 
     internal bool TryGetActorIndex(ActorId id, out int index)
     {

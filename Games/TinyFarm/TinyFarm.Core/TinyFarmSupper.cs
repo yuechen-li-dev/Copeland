@@ -57,7 +57,14 @@ public static class TinyFarmOpeningRoutes
         {
             return true;
         }
+        if (target == TinyFarmLane.Orchard.Home || target == TinyFarmLane.Harbour.Home)
+        {
+            var house = target == TinyFarmLane.Orchard.Home ? TinyFarmLane.Orchard : TinyFarmLane.Harbour;
+            return TinyFarmLane.MovedIn(state, house);
+        }
         if (target == TinyFarmSceneIds.Farm || target == TinyFarmSceneIds.Residence
+            || target == TinyFarmFerry.Landing && TinyFarmFerry.Enabled(state)
+            || target == TinyFarmSceneIds.Town || TinyFarmSceneIds.IsVillageInterior(target)
             || target == TinyFarmSceneIds.Overworld || target == TinyFarmSceneIds.DungeonEntrance)
         {
             return true;

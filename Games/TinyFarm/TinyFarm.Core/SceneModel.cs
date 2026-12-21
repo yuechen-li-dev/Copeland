@@ -242,9 +242,23 @@ public static class TinyFarmSceneIds
     public static readonly SceneId Farm = new("farm");
     public static readonly SceneId Town = new("town");
     public static readonly SceneId GeneralStore = new("general-store");
+    public static readonly SceneId Tavern = new("tavern");
+    public static readonly SceneId Chapel = new("chapel");
+    public static readonly SceneId Mill = new("mill");
     public static readonly SceneId Riverside = new("riverside");
     public static readonly SceneId Residence = new("residence");
     public static readonly SceneId DungeonEntrance = new("dungeon-entrance");
+
+    public static bool IsVillageInterior(SceneId? scene)
+    {
+        return scene == GeneralStore || IsTownRoom(scene);
+    }
+
+    public static bool IsTownRoom(SceneId? scene)
+    {
+        return scene == Tavern || scene == Chapel || scene == Mill
+            || scene == TinyFarmLane.Orchard.Home || scene == TinyFarmLane.Harbour.Home;
+    }
 }
 
 public static class TinyFarmAnchorIds
@@ -394,6 +408,8 @@ public static class TinyFarmScenes
     {
         return SceneForLocation(location) == scene
             || scene == TinyFarmSceneIds.Residence && location == TinyFarmIds.Farmhouse
+            || TinyFarmSceneIds.IsTownRoom(scene) && location == TinyFarmIds.TownSquare
+            || scene == TinyFarmFerry.Landing && location == TinyFarmIds.TownSquare
             || scene == TinyFarmSceneIds.Overworld && location == TinyFarmIds.TownSquare
             || scene == TinyFarmSceneIds.DungeonEntrance && location == TinyFarmIds.TownSquare;
     }

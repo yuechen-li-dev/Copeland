@@ -11,6 +11,11 @@ public sealed partial class TinyFarmGame
     private int specimenIndex;
 
     public CropDefinition GiantCrop => Definitions.Crops.Single(crop => crop.Seasons?.ArtRow == giantRow);
+    public int GiantOffset => Math.Clamp(giantRow - 4, 0, Math.Max(0, KnownCropCount - 8));
+    public IEnumerable<CropDefinition> GiantRows => Definitions.Crops
+        .Where(crop => TinyFarmExchange.Known(State, crop.Id))
+        .OrderBy(crop => crop.Seasons!.ArtRow).Skip(GiantOffset).Take(8);
+
     public GiantChoice GiantFocus { get; private set; }
     public string GiantNotice { get; private set; } = "";
 
@@ -46,6 +51,10 @@ public sealed partial class TinyFarmGame
 
     private void SelectGiant(CropId crop)
     {
+        if (!TinyFarmExchange.Known(State, crop))
+        {
+            return;
+        }
         giantRow = Definitions.Crop(crop).Seasons!.ArtRow;
         specimenIndex = 0;
         GiantNotice = "";
@@ -55,7 +64,7 @@ public sealed partial class TinyFarmGame
 
     private void HandleGiantInput(InputFrame input)
     {
-        int count = Definitions.Crops.Count;
+        int count = KnownCropCount;
         if (input.WasPressed(GameControls.UiUp) || input.WasPressed(GameControls.UiDown))
         {
             int step = input.WasPressed(GameControls.UiDown) ? 1 : -1;

@@ -77,6 +77,16 @@ public static class TinyFarmGiants
         "cabbage" => 18000,
         "spinach" => 3000,
         "eggplant" => 9000,
+        "potato" => 12000,
+        "tomato" => 7500,
+        "maize" => 11000,
+        "squash" => 32000,
+        "beans" => 3500,
+        "chili" => 2500,
+        "sweet-potato" => 14000,
+        "peanut" => 2000,
+        "sunflower" => 9500,
+        "bell-pepper" => 5500,
         _ => throw new ArgumentException("Unknown giant crop.", nameof(crop))
     };
 
@@ -159,7 +169,7 @@ public static class TinyFarmGiants
         }
         int seeds = state.ProductCount(TinyFarmIds.Player, Seed(crop.Id));
         int slots = state.InventoryStacks.Count(stack => stack.Actor == TinyFarmIds.Player);
-        if (seeds >= TinyFarmCrafting.StackLimit || seeds == 0 && slots >= TinyFarmCrafting.BagSlots
+        if (seeds >= TinyFarmCrafting.StackLimit || seeds == 0 && slots >= TinyFarmCrafting.Slots(state)
             && packets > FarmPlotState.Capacity)
         {
             return IntentReason.InventoryFull;

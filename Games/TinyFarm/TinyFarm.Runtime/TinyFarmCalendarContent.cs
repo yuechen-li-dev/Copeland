@@ -40,7 +40,7 @@ public static class TinyFarmCalendarContent
     {
         TinyFarmState initial = TinyFarmSupperContent.Start(definitions);
         TinyFarmState world = Upgrade(initial, definitions);
-        foreach (CropDefinition crop in definitions.Crops.Where(crop => crop.Id != TinyFarmIds.TurnipCrop))
+        foreach (CropDefinition crop in definitions.Crops.Where(crop => crop.Id != TinyFarmIds.TurnipCrop && !TinyFarmExchange.Imported(crop.Id)))
         {
             world.MutableInventoryStacks.Add(new InventoryStack(TinyFarmIds.ShippingChest, crop.SeedItemId, 1));
         }
@@ -56,7 +56,7 @@ public static class TinyFarmCalendarContent
         TinyFarmState world = source.DeepCopy();
         world.Version = TinyFarmState.CalendarSaveVersion;
         world.Slice = source.Slice with { SelectedCrop = TinyFarmIds.TurnipCrop };
-        foreach (CropDefinition crop in definitions.Crops.Where(crop => crop.Id != TinyFarmIds.TurnipCrop))
+        foreach (CropDefinition crop in definitions.Crops.Where(crop => crop.Id != TinyFarmIds.TurnipCrop && !TinyFarmExchange.Imported(crop.Id)))
         {
             world.MutableShopStock.Add(new ShopStock(crop.SeedItemId, 3, 3));
         }

@@ -23,6 +23,14 @@ internal static partial class TinyFarmMenuPresentation
         string date = open ? "TODAY   /   06:00 - 22:00" : $"Judging   /   {TinyFarmCalendar.Date(show)}   /   06:00 - 22:00";
         nodes.Add(StandardUI.Panel(44, 42, 1192, 636, id: key, style: TinyFarmUiTheme.Panel(TinyFarmUiTheme.MenuBackground)));
         nodes.Add(StandardUI.Label("HARVEST FAIR", 70, 61, 360, id: key.Child("title"), size: TextSize.H1, color: TinyFarmUiTheme.Accent));
+        if (TinyFarmFestival.Playing(state))
+        {
+            Button(FairChoice.Programme, "Activities", 310, 61, 163);
+        }
+        if (TinyFarmFestival.Enabled(state))
+        {
+            date = open ? "Willowmere Square   /   06:00 - 22:00" : $"Willowmere Square   /   {TinyFarmCalendar.Date(show)}";
+        }
         Label("when", date, 495, 70, 522, true);
         nodes.Add(StandardUI.Button("Close / ESC", TinyFarmUiActions.Close, 1030, 61, 178, style: TinyFarmUiTheme.Button()));
 
@@ -97,6 +105,10 @@ internal static partial class TinyFarmMenuPresentation
         if (open && !displayed)
         {
             action = "Display a giant to enter";
+        }
+        if (open && TinyFarmFestival.Enabled(state) && !TinyFarmFestival.InSquare(state))
+        {
+            action = "Enter in Willowmere Square";
         }
         if (game.EnteredToday)
         {

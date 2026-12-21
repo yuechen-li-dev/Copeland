@@ -4,7 +4,8 @@ public sealed partial class TinyFarmResolver
 {
     private static bool AtFairBoard(TinyFarmState state, ActorState actor)
     {
-        return actor.IsPlayer && state.CurrentScene == TinyFarmSceneIds.Farm && state.Slice?.Fair is not null;
+        return actor.IsPlayer && state.Slice?.Fair is not null
+            && (state.CurrentScene == TinyFarmSceneIds.Farm || TinyFarmFestival.InSquare(state));
     }
 
     private IntentResult ResolveRequest(TinyFarmState state, ActorState actor, IntentEnvelope envelope,
@@ -57,7 +58,8 @@ public sealed partial class TinyFarmResolver
 
     private IntentResult ResolveFair(TinyFarmState state, ActorState actor, IntentEnvelope envelope, EnterFairIntent intent)
     {
-        if (!AtFairBoard(state, actor) || !TinyFarmFair.Open(state))
+        if (!AtFairBoard(state, actor) || !TinyFarmFair.Open(state)
+            || TinyFarmFestival.Enabled(state) && !TinyFarmFestival.InSquare(state))
         {
             return Rejected(envelope, IntentReason.FairClosed);
         }

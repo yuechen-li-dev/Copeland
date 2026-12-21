@@ -24,6 +24,9 @@ public static class TinyFarmUiActions
     public static readonly UiAction<TinyFarmMenuMessage> Next = Command("next", TinyFarmMenuCommand.Next);
     public static readonly UiAction<TinyFarmMenuMessage> AgentPrevious = Command("agent:previous", TinyFarmMenuCommand.AgentPrevious);
     public static readonly UiAction<TinyFarmMenuMessage> AgentNext = Command("agent:next", TinyFarmMenuCommand.AgentNext);
+    public static readonly UiAction<TinyFarmMenuMessage> Kitchen = Command("kitchen", TinyFarmMenuCommand.Kitchen);
+    public static readonly UiActionFamily<KitchenTechnique, TinyFarmMenuMessage> Methods = new(
+        new UiActionId("method"), value => value.ToString().ToLowerInvariant(), value => new TinyFarmMenuMessage.Method(value));
     public static readonly UiAction<TinyFarmMenuMessage> Experiment = Command("experiment", TinyFarmMenuCommand.Experiment);
     public static readonly UiAction<TinyFarmMenuMessage> FirstLearnedRecipe = Command("recipe", TinyFarmMenuCommand.FirstLearnedRecipe);
     public static readonly UiAction<TinyFarmMenuMessage> Craft = Command("craft", TinyFarmMenuCommand.Craft);
@@ -32,6 +35,33 @@ public static class TinyFarmUiActions
     public static readonly UiAction<TinyFarmMenuMessage> CycleSeed = Command("cycle-seed", TinyFarmMenuCommand.CycleSeed);
     public static readonly UiAction<TinyFarmMenuMessage> Catalogue = Command("catalogue", TinyFarmMenuCommand.Catalogue);
     public static readonly UiAction<TinyFarmMenuMessage> OrderBed = Command("order-bed", TinyFarmMenuCommand.OrderBed);
+    public static readonly UiActionFamily<AlmanacButton, TinyFarmMenuMessage> Almanac = new(
+        new UiActionId("almanac"), button => button.ToString().ToLowerInvariant(),
+        button => new TinyFarmMenuMessage.Almanac(button));
+    public static readonly UiActionFamily<FeastButton, TinyFarmMenuMessage> Feast = new(
+        new UiActionId("feast"), button => button.ToString().ToLowerInvariant(),
+        button => new TinyFarmMenuMessage.Feast(button));
+    public static readonly UiActionFamily<GlassButton, TinyFarmMenuMessage> Glass = new(
+        new UiActionId("glass"), button => button.ToString().ToLowerInvariant(),
+        button => new TinyFarmMenuMessage.Glass(button));
+    public static readonly UiActionFamily<HarbourButton, TinyFarmMenuMessage> Harbour = new(
+        new UiActionId("harbour"), button => button.ToString().ToLowerInvariant(),
+        button => new TinyFarmMenuMessage.Harbour(button));
+    public static readonly UiActionFamily<FerryAction, TinyFarmMenuMessage> Ferry = new(
+        new UiActionId("ferry"), action => action.ToString().ToLowerInvariant(),
+        action => new TinyFarmMenuMessage.Ferry(action));
+    public static readonly UiActionFamily<LaneButton, TinyFarmMenuMessage> Lane = new(
+        new UiActionId("lane"), button => button.ToString().ToLowerInvariant(), button => new TinyFarmMenuMessage.Lane(button));
+    public static readonly UiActionFamily<TradePage, TinyFarmMenuMessage> Shops = new(
+        new UiActionId("shop"), page => page.ToString().ToLowerInvariant(), page => new TinyFarmMenuMessage.Shop(page));
+    public static readonly UiActionFamily<int, TinyFarmMenuMessage> Offers = new(
+        new UiActionId("offer"), index => index.ToString(), index => new TinyFarmMenuMessage.Offer(index));
+    public static readonly UiActionFamily<FriendButton, TinyFarmMenuMessage> FriendActions = new(
+        new UiActionId("friend"), button => button.ToString().ToLowerInvariant(),
+        button => new TinyFarmMenuMessage.FriendAction(button));
+    public static readonly UiActionFamily<FestivalButton, TinyFarmMenuMessage> Festival = new(
+        new UiActionId("festival"), button => button.ToString().ToLowerInvariant(),
+        button => new TinyFarmMenuMessage.Festival(button));
     public static readonly UiActionFamily<FairChoice, TinyFarmMenuMessage> FairActions = new(
         new UiActionId("fair"), choice => choice.ToString().ToLowerInvariant(), choice => new TinyFarmMenuMessage.FairAction(choice));
     public static readonly UiActionFamily<CropId, TinyFarmMenuMessage> GiantCrops = new(
