@@ -9,7 +9,7 @@ namespace TinyFarm.Core.Tests;
 public sealed class TinyFarmCommerceTests
 {
     private static readonly ActorId Player = TinyFarmIds.Player;
-    private readonly TinyFarmDefinitions definitions = TinyFarmFeastContent.Load();
+    private readonly TinyFarmDefinitions definitions = TinyFarmGrandContent.Load();
 
     [Fact]
     public void StoreChecksVenueHoursAndClerkAndReservesTheSamePacketsAsHome()
@@ -205,7 +205,15 @@ public sealed class TinyFarmCommerceTests
         var gold = TinyFarmChapterUpgrade.AddGold(table, TinyFarmGoldContent.Load());
         var harbour = TinyFarmChapterUpgrade.AddHarbour(gold, TinyFarmHarbourContent.Load());
         var glass = TinyFarmChapterUpgrade.AddGlass(harbour, TinyFarmGlassContent.Load());
-        var updated = TinyFarmChapterUpgrade.AddFeast(glass, definitions);
+        var feast = TinyFarmChapterUpgrade.AddFeast(glass, TinyFarmFeastContent.Load());
+        var cellar = TinyFarmChapterUpgrade.AddCellar(feast, TinyFarmCellarContent.Load());
+        var cultures = TinyFarmChapterUpgrade.AddCultures(cellar, TinyFarmCulturesContent.Load());
+        var brewing = TinyFarmChapterUpgrade.AddBrewing(cultures, TinyFarmBrewingContent.Load());
+        var vine = TinyFarmChapterUpgrade.AddVine(brewing, TinyFarmVineContent.Load());
+        var vault = TinyFarmChapterUpgrade.AddVault(vine, TinyFarmVaultContent.Load());
+        var master = TinyFarmChapterUpgrade.AddMaster(vault, TinyFarmMasterContent.Load());
+        var circle = TinyFarmChapterUpgrade.AddCircle(master, TinyFarmCircleContent.Load());
+        var updated = TinyFarmChapterUpgrade.AddGrand(circle, definitions);
         var state = RoundTrip(updated.Deserialize(schema)!.World);
         Assert.Equal(5, TinyFarmFriendships.Get(state, TinyFarmVillageLife.Nell).Points);
         Assert.Null(state.Slice!.Commerce);
@@ -235,6 +243,48 @@ public sealed class TinyFarmCommerceTests
         var decoded = TinyFarmSemanticReplay.Deserialize(TinyFarmSemanticReplay.Serialize(replay));
         var result = TinyFarmSemanticReplay.Replay(decoded, definitions, "village");
         Assert.Equal(TinyFarmSemanticHash.Compute(state), result.FinalHash);
+    }
+
+    [Theory]
+    [InlineData("mill", Brew.Wheat, Brew.Maize)]
+    [InlineData("tavern", Brew.Brown, Brew.Mead)]
+    public void BrewOrdersShareADailyLimitPerKeeperAndLeaveTheBoardFree(string venue, Brew first, Brew second)
+    {
+        var state = Visit(venue);
+        var one = TinyFarmBrewing.Recipes[(int)first];
+        var two = TinyFarmBrewing.Recipes[(int)second];
+        var keeper = Counter(Page(one.Order!.Value))!.Keeper;
+        state.Minute += 10 * 1440;
+        var delivery = new TradeIntent(one.Order!.Value, 11, one.Drink.Id);
+        Act(state, delivery, IntentReason.TradeUnavailable);
+
+        var a = new VatBatch(1, first, 1, JarCulture.House, CellarStyle.Classic, ProduceGrade.Standard);
+        var b = a with { Number = 2, Recipe = second };
+        state.Slice = state.Slice! with
+        {
+            Brewery = new BreweryProgress(2, 6, [new BrewNote(b, 10), new BrewNote(a, 10)])
+        };
+        Act(state, delivery, IntentReason.MissingIngredient);
+        state.MutableInventoryStacks.Add(new InventoryStack(Player, one.Drink.Id, 1));
+        state.MutableInventoryStacks.Add(new InventoryStack(Player, two.Drink.Id, 1));
+        int coins = state.Actor(Player).Money;
+        int points = TinyFarmFriendships.Get(state, keeper).Points;
+        int before = state.Minute;
+        state.Minute = 10 * 1440 + 1300;
+        Act(state, delivery, IntentReason.StoreClosed);
+        state.Minute = before;
+        state = RoundTrip(Act(state, delivery));
+        Assert.Equal(coins + one.Price, state.Actor(Player).Money);
+        Assert.Equal(points + 2, TinyFarmFriendships.Get(state, keeper).Points);
+        Assert.Equal(0, Progress(state).Completed);
+        Act(state, delivery, IntentReason.TradeUnavailable);
+        var another = delivery with { Product = two.Drink.Id };
+        Act(state, another, IntentReason.TradeUnavailable);
+        state.Minute += 1440;
+        Act(state, another, IntentReason.TradeUnavailable);
+        state = RoundTrip(Act(state, another with { Day = 12 }));
+        Assert.Equal(coins + one.Price + two.Price, state.Actor(Player).Money);
+        Assert.Equal(0, state.ProductCount(Player, two.Drink.Id));
     }
 
     private static TinyFarmState Visit(string? interior = null)

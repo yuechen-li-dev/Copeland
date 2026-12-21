@@ -31,6 +31,10 @@ internal static partial class TinyFarmMenuPresentation
         {
             Title(nodes, game, measurer);
         }
+        else if (game.Screen == TinyFarmScreen.Cellar)
+        {
+            Cellar(nodes, game, measurer);
+        }
         else if (game.Screen == TinyFarmScreen.Feast)
         {
             Feast(nodes, game, measurer);

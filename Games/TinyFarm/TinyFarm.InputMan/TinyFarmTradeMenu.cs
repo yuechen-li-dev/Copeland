@@ -94,6 +94,11 @@ public sealed partial class TinyFarmGame
             var client = TinyFarmCommerce.Commission(State, Definitions).Client;
             before = TinyFarmFriendships.Get(State, client).Points;
         }
+        if (offer.Intent.Action is TradeAction.MillBrew or TradeAction.TavernBrew)
+        {
+            var keeper = TinyFarmCommerce.Counter(ShopPage)!.Keeper;
+            before = TinyFarmFriendships.Get(State, keeper).Points;
+        }
         var result = Execute(offer.Intent).Results[0];
         if (result.Status != IntentResultStatus.Accepted)
         {
@@ -105,7 +110,7 @@ public sealed partial class TinyFarmGame
         TradeNotice = offer.Intent.Action switch
         {
             TradeAction.Accept => "Job taken. Return to the square with the goods within three days.",
-            TradeAction.Deliver => Receipt(result.Events[0].Target!.Value, before, offer.Coins),
+            TradeAction.Deliver or TradeAction.MillBrew or TradeAction.TavernBrew => Receipt(result.Events[0].Target!.Value, before, offer.Coins),
             TradeAction.Grind => $"Mill started   /   {-offer.Coins}c paid. You can leave and come back later.",
             TradeAction.Collect => $"{offer.Label} collected. Check your bag.",
             TradeAction.Pack => $"{offer.Label} sealed. Return to the farmhouse after dawn.",

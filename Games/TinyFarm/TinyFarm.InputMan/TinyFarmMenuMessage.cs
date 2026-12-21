@@ -32,6 +32,7 @@ public abstract record TinyFarmMenuMessage
     public sealed record Method(KitchenTechnique Technique) : TinyFarmMenuMessage;
     public sealed record Recipe(CookingRecipeId Id) : TinyFarmMenuMessage;
     public sealed record Almanac(AlmanacButton Button) : TinyFarmMenuMessage;
+    public sealed record Cellar(CellarButton Button) : TinyFarmMenuMessage;
     public sealed record Feast(FeastButton Button) : TinyFarmMenuMessage;
     public sealed record Glass(GlassButton Button) : TinyFarmMenuMessage;
     public sealed record Harbour(HarbourButton Button) : TinyFarmMenuMessage;

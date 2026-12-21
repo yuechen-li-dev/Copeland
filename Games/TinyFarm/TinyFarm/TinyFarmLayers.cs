@@ -266,7 +266,10 @@ internal sealed partial class TinyFarmWorldPresenter(
         }
         light = TinyFarmLight.At(frame.Minute);
         bool cave = frame.ActiveScene == TinyFarmSceneIds.DungeonEntrance;
-        bool house = frame.ActiveScene == TinyFarmSceneIds.Residence || TinyFarmSceneIds.IsVillageInterior(frame.ActiveScene);
+        bool house = frame.ActiveScene == TinyFarmSceneIds.Residence || frame.ActiveScene == TinyFarmCellar.Room
+            || frame.ActiveScene == TinyFarmBrewing.Room || frame.ActiveScene == TinyFarmVault.Room
+            || frame.ActiveScene == TinyFarmMaster.Room
+            || TinyFarmSceneIds.IsVillageInterior(frame.ActiveScene);
         context.Present(shapes, pass =>
         {
             Rect(pass, 0, 0, context.TargetWidth, context.TargetHeight, cave ? 0x1C302FFFu : house ? 0x26382FFFu : 0x426B3FFFu, 0);
@@ -944,7 +947,7 @@ internal sealed class TinyFarmNativeOverlay(
                 NativeAnalyticShapeKind.RoundedRect, new Native2DTint(.04f, .10f, .08f, game.Screen == TinyFarmScreen.Title ? .08f : .6f),
                 0, default, 0)));
         }
-        if (game.Presentation.HudVisible || game.Screen is TinyFarmScreen.Feast or TinyFarmScreen.Glass or TinyFarmScreen.Almanac or TinyFarmScreen.Ferry or TinyFarmScreen.Lane or TinyFarmScreen.Trade or TinyFarmScreen.Friends or TinyFarmScreen.Fair or TinyFarmScreen.Giants or TinyFarmScreen.Fields or TinyFarmScreen.Inventory or TinyFarmScreen.Stats or TinyFarmScreen.Crafting or TinyFarmScreen.Container or TinyFarmScreen.Paused or TinyFarmScreen.Title)
+        if (game.Presentation.HudVisible || game.Screen is TinyFarmScreen.Cellar or TinyFarmScreen.Feast or TinyFarmScreen.Glass or TinyFarmScreen.Almanac or TinyFarmScreen.Ferry or TinyFarmScreen.Lane or TinyFarmScreen.Trade or TinyFarmScreen.Friends or TinyFarmScreen.Fair or TinyFarmScreen.Giants or TinyFarmScreen.Fields or TinyFarmScreen.Inventory or TinyFarmScreen.Stats or TinyFarmScreen.Crafting or TinyFarmScreen.Container or TinyFarmScreen.Paused or TinyFarmScreen.Title)
         {
             PresentSegment(context, baseSegments.Base);
         }

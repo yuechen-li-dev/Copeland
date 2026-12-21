@@ -121,7 +121,9 @@ public sealed record CropDefinition(CropId Id, ProductId SeedItemId, ProductId H
     public int RegrowthStart => RequiredGrowth - RegrowDays * TinyFarmCalendar.UnitsPerDay;
     public CookingRecipeId? HarvestRecipe { get; init; }
 }
-public sealed record InventoryStack(ActorId Actor, ProductId Product, int Count);
+public sealed record InventoryStack(ActorId Actor, ProductId Product, int Count,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Choice = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Prime = 0);
 public sealed record ShopStock(ProductId Product, int Count, int DailyRestockCount);
 public sealed record ForageNodeDefinition(
     ForageNodeId Id,

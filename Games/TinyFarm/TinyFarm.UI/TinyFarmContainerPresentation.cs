@@ -36,7 +36,7 @@ internal static partial class TinyFarmMenuPresentation
             style: TinyFarmUiTheme.Button(selected: !game.ContainerMoveStack)));
         nodes.Add(StandardUI.Button("Move stack", TinyFarmUiActions.MoveStack(true), 258, 162, 180,
             style: TinyFarmUiTheme.Button(selected: game.ContainerMoveStack)));
-        long estimated = game.ContainerRows(false).Sum(row => (long)row.Quantity * TinyFarmContainers.SaleValue(row, game.State, game.Definitions));
+        long estimated = game.ContainerRows(false).Sum(row => TinyFarmContainers.ShipmentValue(row, game.State, game.Definitions));
         string pickup = game.State.Minute % 1440 < TinyFarmContainers.CollectionMinute ? "today" : "tomorrow";
         string policy = data.Shipping ? $"Pickup {pickup} at 09:00  /  {estimated} coins queued" : "Storage / no automatic sale";
         if (game.HasCatalogue)
@@ -202,6 +202,13 @@ internal static partial class TinyFarmMenuPresentation
             else if (row.Item is ItemId id && game.State.Item(id).Specimen is GiantSpecimen specimen)
             {
                 status = specimen.Ship ? "Sell 09:00" : "Keep / V";
+            }
+            else if (row.Quantity > 1 && row.Product is ProductId product && TinyFarmVault.IsDrink(product)
+                && game.State.Slice?.Vault is { } book)
+            {
+                ActorId owner = deposit ? TinyFarmIds.Player : TinyFarmIds.ShippingChest;
+                int total = TinyFarmVault.Stack(book, owner, product).Sum(bottle => bottle.Price);
+                status = $"{total}c total";
             }
             else if (TinyFarmSpring.IsActive(game.State) && TinyFarmSpring.Deliveries.Any(delivery =>
                 delivery.Accepts(row.Product) && !game.State.Facts.Contains(delivery.Fact)))

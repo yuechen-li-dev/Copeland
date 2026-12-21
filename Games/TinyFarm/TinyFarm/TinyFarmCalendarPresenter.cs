@@ -141,6 +141,11 @@ internal sealed partial class TinyFarmWorldPresenter
 
     public void PresentMenuArt(NativeLayerFrameContext context)
     {
+        if (game.Screen == TinyFarmScreen.Cellar)
+        {
+            PresentCellar(context);
+            return;
+        }
         if (game.Screen == TinyFarmScreen.Feast)
         {
             PresentFeast(context);
@@ -307,7 +312,7 @@ internal sealed partial class TinyFarmWorldPresenter
                 int row = 0;
                 foreach (CookingRecipeDefinition recipe in game.StoveRecipes)
                 {
-                    DrawDish(pass, recipe.Id, 67, 195 + row * 57, 49);
+                    DrawDish(pass, recipe.Id, 67, 193 + row * 51, 49);
                     row++;
                 }
                 if (game.CraftQuote.Recipe is CookingRecipeDefinition selected)
@@ -394,6 +399,13 @@ internal sealed partial class TinyFarmWorldPresenter
 
     private void DrawDish(VulkanOrderedQuadRenderer pass, CookingRecipeId recipe, float x, float y, float size)
     {
+        if (recipe == TinyFarmVine.Slaw)
+        {
+            var bounds = getLayout().UiRect(new Native2DRect(x, y, size, size));
+            var dish = new Native2DUvRect(450f / 1536, .5f, 958f / 1536, 1);
+            pass.SubmitQuad(new NativeQuadSubmission(bounds, dish, painterlyResources.Get(village.Texture("slaw")), Native2DTint.White));
+            return;
+        }
         int index = TinyFarmGame.DishArt(recipe);
         if (index < 0)
         {

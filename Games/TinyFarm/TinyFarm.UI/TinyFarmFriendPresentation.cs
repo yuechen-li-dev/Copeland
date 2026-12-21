@@ -120,12 +120,19 @@ internal static partial class TinyFarmMenuPresentation
             case FriendView.Basket:
                 var product = game.Gift!.Value;
                 Label("basket", "A GIFT FOR " + name.ToUpperInvariant(), 470, 158, 682, true);
-                Paragraph("hint", story.Hint, 216);
+                string hint = story.Hint;
+                if (TinyFarmVault.IsDrink(product))
+                {
+                    var bottle = TinyFarmVault.Stack(TinyFarmVault.Progress(state), TinyFarmIds.Player, product).First();
+                    hint = $"Offering lot {bottle.Lot}, {bottle.First.Year}, worth {bottle.Price}c. Rack a bottle to keep it safe.";
+                }
+                Paragraph("hint", hint, 216);
                 Label("item", game.Definitions.Item(product).Name, 600, 320, 428, true, TextSize.H1);
                 Label("count", $"In pockets   /   {state.ProductCount(TinyFarmIds.Player, product)}", 600, 371, 442);
                 Button(FriendButton.Previous, "<", 470, 326, 106);
                 Button(FriendButton.Next, ">", 1058, 326, 106);
-                string known = bond.Discoveries.Contains(product)
+                bool tasted = TinyFarmCircle.Days(TinyFarmCircle.Book(state, story.Speaker), product) > 0;
+                string known = tasted || bond.Discoveries.Contains(product)
                     ? $"{name}   /   {TinyFarmFriendships.Taste(state, game.Definitions, story.Speaker, product)} this"
                     : "You haven't tried this one yet.";
                 Paragraph("known", known + "   One offer per day.", 447);
@@ -134,7 +141,7 @@ internal static partial class TinyFarmMenuPresentation
                 break;
             case FriendView.Reaction:
                 Label("result", game.FriendNotice, 470, 166, 690, true);
-                Paragraph("reaction", game.TableReaction(story.Speaker, bond.LastOffer!.Value)
+                Paragraph("reaction", game.TasteReply(story.Speaker) ?? game.TableReaction(story.Speaker, bond.LastOffer!.Value)
                     ?? TinyFarmStories.Reaction(story.Speaker,
                     TinyFarmFriendships.Taste(state, game.Definitions, story.Speaker, bond.LastOffer!.Value)), 242);
                 if (game.CanRead && !replay)

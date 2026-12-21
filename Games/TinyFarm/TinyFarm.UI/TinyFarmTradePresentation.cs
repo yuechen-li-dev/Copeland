@@ -89,12 +89,15 @@ internal static partial class TinyFarmMenuPresentation
         }
         if (game.ShopPage == TradePage.Mill && TinyFarmGold.Wave(state) > 0)
         {
-            Label("mill", "WILLOW MILL", 442, 414, 312, true);
-            Label("millHint", "Collect here, even after hours.", 442, 459, 320);
+            Label("mill", "WILLOW MILL", 442, 487, 312, true);
+            Label("millHint", "Collect here, even after hours.", 442, 529, 320);
         }
         else if (game.ShopPage == TradePage.Tavern && rows.Count > 6)
         {
-            Label("house", "U   Table with Bram", 442, 550, 312, true);
+            if (rows.Count <= 8)
+            {
+                Label("house", "U   Table with Bram", 442, 550, 312, true);
+            }
         }
         else if (game.ShopPage == TradePage.Tavern && rows.Count > 3)
         {

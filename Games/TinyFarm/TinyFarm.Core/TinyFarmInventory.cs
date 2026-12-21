@@ -171,8 +171,67 @@ public static class TinyFarmInventory
             {
                 description = $"Restores {food.HealthRestore} HP and {food.SpiritRestore} SP. Consumed only when either is needed.";
             }
+            if (TinyFarmBrewing.Enabled(state))
+            {
+                var brew = TinyFarmBrewing.Recipes.FirstOrDefault(recipe => recipe.Drink.Id == stack.Product);
+                if (brew?.Order is not null)
+                {
+                    string buyer = brew.Order == TradeAction.MillBrew ? "Ada at Willow Mill" : "Bram at the Copper Kettle";
+                    description = $"Ship for {brew.Drink.SellPrice}c or deliver to {buyer} for {brew.Price}c. One order a day per counter.";
+                }
+                else if (brew is not null)
+                {
+                    description = "Ship the bottle or lay down vinegar at the brewhouse press. TAB then P.";
+                }
+                else if (stack.Product == TinyFarmVine.Vinegar)
+                {
+                    description = "Add an apple for Orchard Slaw at the farmhouse stove.";
+                }
+                else if (stack.Product == TinyFarmCommerce.Wheat)
+                {
+                    description = "Mill for flour, or brew wheat ale through the cellar's wheat door. TAB then V for brews.";
+                }
+                else if (stack.Product == TinyFarmHarbour.Honey)
+                {
+                    description = "Bake honey cake at the tavern or brew blossom mead in the cellar.";
+                }
+            }
+            if (stack.Choice > 0 || stack.Prime > 0)
+            {
+                int standard = stack.Count - stack.Choice - stack.Prime;
+                description = $"Standard {standard}   Choice {stack.Choice}   Prime {stack.Prime}. The cellar takes the best first unless you save it.";
+            }
+            if (TinyFarmVine.Enabled(state))
+            {
+                var fruit = TinyFarmVine.Fruits.FirstOrDefault(row => row.Raw.Id == stack.Product || row.Juice.Id == stack.Product);
+                if (fruit is not null)
+                {
+                    string grade = stack.Choice > 0 ? $"Choice x{stack.Choice}. " : "";
+                    if (stack.Product == fruit.Juice.Id)
+                    {
+                        string drink = TinyFarmBrewing.Recipes[(int)fruit.Brew].Drink.Name;
+                        description = grade + $"Gift or ship this jug, or brew {drink}. Vats use the best juice first.";
+                    }
+                    else if (fruit.Brew == Brew.Pineapple)
+                    {
+                        description = "Dry into rings under glass or take it fresh to the brewhouse press for pineapple juice.";
+                    }
+                    else
+                    {
+                        description = grade + "Gift or ship this fruit, or press it in the brewhouse. Best fruit goes first.";
+                    }
+                }
+            }
+            int value = TinyFarmMarket.NextPrice(state, definition);
+            if (state.Slice?.Vault is { } vault && TinyFarmVault.IsDrink(stack.Product)
+                && TinyFarmVault.Stack(vault, owner, stack.Product).FirstOrDefault() is { } next)
+            {
+                value = next.Price;
+                string label = $"{next.Name}   Lot {next.Lot}   {next.First.Year}   {value}c.";
+                description = label + " Lowest price first. Store special bottles in the vault beyond the vats.";
+            }
             rows.Add(new TinyFarmInventoryRow(new TinyFarmInventoryKey.Product(stack.Product), definition.Name, category,
-                stack.Count, TinyFarmMarket.NextPrice(state, definition), description, null, stack.Product, null, false));
+                stack.Count, value, description, null, stack.Product, null, false));
         }
         return rows;
     }

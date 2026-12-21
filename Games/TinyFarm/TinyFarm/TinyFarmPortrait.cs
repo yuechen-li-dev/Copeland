@@ -38,6 +38,27 @@ internal sealed class TinyFarmPortrait(
 
     public void Present(NativeLayerFrameContext context)
     {
+        if (game.Screen == TinyFarmScreen.Cellar && game.BookPage == CellarPage.Grand)
+        {
+            if (game.ToastGuest is { } guest)
+            {
+                Seat(context, guest, 126, 209, 223);
+            }
+            return;
+        }
+        if (game.Screen == TinyFarmScreen.Cellar && game.BookPage == CellarPage.Circle)
+        {
+            if (game.CircleTab is CellarButton.Together or CellarButton.Palates)
+            {
+                Seat(context, game.Coauthor.Guest, 145, 196, 229);
+            }
+            else if (game.CircleTab == CellarButton.Serve || game.Party is not null)
+            {
+                Seat(context, game.FirstGuest, 123, 222, 198);
+                Seat(context, game.SecondGuest, 475, 222, 198);
+            }
+            return;
+        }
         ActorId? selected = SelectedActor(game);
         if (renderer is null || resources is null || selected is not ActorId actor
             || !portraits.TryGet(game.State.Actor(actor), out SpriteAtlasResource resource))
@@ -78,6 +99,18 @@ internal sealed class TinyFarmPortrait(
         Native2DTextureHandle texture = resources.Resolve(resource);
         Native2DRect rect = getLayout().UiRect(bounds);
         context.Present(renderer, pass => pass.SubmitQuad(new NativeQuadSubmission(rect, uv, texture, Native2DTint.White)));
+    }
+
+    private void Seat(NativeLayerFrameContext context, ActorId guest, int x, int y, int size)
+    {
+        if (renderer is null || resources is null || !portraits.TryGet(game.State.Actor(guest), out var portrait))
+        {
+            return;
+        }
+        var texture = resources.Resolve(portrait);
+        var rect = getLayout().UiRect(new Native2DRect(x, y, size, size));
+        context.Present(renderer, pass => pass.SubmitQuad(
+            new NativeQuadSubmission(rect, Native2DUvRect.Full, texture, Native2DTint.White)));
     }
 
     internal static ActorId? SelectedActor(TinyFarmGame game)

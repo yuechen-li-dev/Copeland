@@ -29,6 +29,7 @@ public static class TinyFarmShellInput
         new("use-tool", "Use selected tool", GameControl.Key(KeyboardKey.K), GameControl.Mouse(MouseButton.Primary)) { Gamepad = GameControl.Gamepad(GamepadButton.North) },
         new("cycle-cell", "Choose planting spot", GameControl.Key(KeyboardKey.Q)) { Gamepad = GameControl.Gamepad(GamepadButton.RightStick) },
         new("almanac", "Cultivator's Almanac", GameControl.Key(KeyboardKey.U)),
+        new("cellar", "Cellar book", GameControl.Key(KeyboardKey.Tab)),
         new("feast", "A Place at the Table", GameControl.Key(KeyboardKey.Z)),
         new("glass", "Glass Gardens", GameControl.Key(KeyboardKey.O)),
         new("ferry", "Ferry log", GameControl.Key(KeyboardKey.Y)),
@@ -53,6 +54,18 @@ public static class TinyFarmShellInput
         new("toggle-hud", "Show / hide HUD", GameControl.Key(KeyboardKey.F9), Rebindable: false),
         new("toggle-inspector", "Show / hide inspector", GameControl.Key(KeyboardKey.F10), Rebindable: false),
 
+        new("menu.grand", "The Grand Vintage", GameControl.Key(KeyboardKey.G), Rebindable: false) { Context = Menu },
+        new("menu.circle", "An Acquired Taste", GameControl.Key(KeyboardKey.T), Rebindable: false) { Context = Menu },
+        new("menu.master", "The Cellarmaster", GameControl.Key(KeyboardKey.H), Rebindable: false)
+            { Gamepad = GameControl.Gamepad(GamepadButton.LeftStick), Context = Menu },
+        new("menu.vault", "The Passing Years", GameControl.Key(KeyboardKey.B), Rebindable: false)
+            { Gamepad = GameControl.Gamepad(GamepadButton.RightStick), Context = Menu },
+        new("menu.fruit", "Orchard and press", GameControl.Key(KeyboardKey.P), Rebindable: false)
+            { Gamepad = GameControl.Gamepad(GamepadButton.LeftShoulder), Context = Menu },
+        new("menu.brews", "Switch brewing book", GameControl.Key(KeyboardKey.V), Rebindable: false)
+            { Gamepad = GameControl.Gamepad(GamepadButton.West), Context = Menu },
+        new("menu.brew-method", "Brewing method", GameControl.Key(KeyboardKey.R), Rebindable: false)
+            { Gamepad = GameControl.Gamepad(GamepadButton.RightShoulder), Context = Menu },
         new("menu.kitchen", "Switch cookbooks", GameControl.Key(KeyboardKey.X), Rebindable: false)
             { Gamepad = GameControl.Gamepad(GamepadButton.North), Context = Menu },
         new("menu.up", "Menu up", GameControl.Key(KeyboardKey.ArrowUp), GameControl.Key(KeyboardKey.W), Rebindable: false) { Gamepad = GameControl.Gamepad(GamepadButton.DpadUp), Context = Menu },
@@ -95,6 +108,7 @@ public static class TinyFarmShellInput
         ("use-tool", Controls.UseSelected),
         ("cycle-cell", Controls.CycleCell),
         ("almanac", Controls.Almanac),
+        ("cellar", Controls.Cellar),
         ("feast", Controls.Feast),
         ("glass", Controls.Glass),
         ("ferry", Controls.Ferry),
@@ -118,6 +132,13 @@ public static class TinyFarmShellInput
         ("hotbar.4", Controls.Hotbar4),
         ("toggle-hud", Controls.ToggleHud),
         ("toggle-inspector", Controls.ToggleInspector),
+        ("menu.grand", Controls.GrandPage),
+        ("menu.circle", Controls.CirclePage),
+        ("menu.master", Controls.MasterPage),
+        ("menu.vault", Controls.VaultPage),
+        ("menu.fruit", Controls.FruitPage),
+        ("menu.brews", Controls.BrewPage),
+        ("menu.brew-method", Controls.BrewStyle),
         ("menu.kitchen", Controls.Kitchen),
         ("menu.up", Controls.UiUp),
         ("menu.down", Controls.UiDown),

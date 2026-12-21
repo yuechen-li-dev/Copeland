@@ -70,7 +70,7 @@ public sealed class TinyFarmApp : IGame
             game.Persistence.Validate,
             Restore)
         {
-            Version = 18,
+            Version = 26,
             Migrations =
             [
                 new GameSaveMigration(1, node => TinyFarmChapterUpgrade.AddCalendar(node, TinyFarmCalendarContent.Load())),
@@ -89,7 +89,15 @@ public sealed class TinyFarmApp : IGame
                 new GameSaveMigration(14, node => TinyFarmChapterUpgrade.AddGold(node, TinyFarmGoldContent.Load())),
                 new GameSaveMigration(15, node => TinyFarmChapterUpgrade.AddHarbour(node, TinyFarmHarbourContent.Load())),
                 new GameSaveMigration(16, node => TinyFarmChapterUpgrade.AddGlass(node, TinyFarmGlassContent.Load())),
-                new GameSaveMigration(17, node => TinyFarmChapterUpgrade.AddFeast(node, game.Definitions))
+                new GameSaveMigration(17, node => TinyFarmChapterUpgrade.AddFeast(node, TinyFarmFeastContent.Load())),
+                new GameSaveMigration(18, node => TinyFarmChapterUpgrade.AddCellar(node, TinyFarmCellarContent.Load())),
+                new GameSaveMigration(19, node => TinyFarmChapterUpgrade.AddCultures(node, TinyFarmCulturesContent.Load())),
+                new GameSaveMigration(20, node => TinyFarmChapterUpgrade.AddBrewing(node, TinyFarmBrewingContent.Load())),
+                new GameSaveMigration(21, node => TinyFarmChapterUpgrade.AddVine(node, TinyFarmVineContent.Load())),
+                new GameSaveMigration(22, node => TinyFarmChapterUpgrade.AddVault(node, TinyFarmVaultContent.Load())),
+                new GameSaveMigration(23, node => TinyFarmChapterUpgrade.AddMaster(node, TinyFarmMasterContent.Load())),
+                new GameSaveMigration(24, node => TinyFarmChapterUpgrade.AddCircle(node, TinyFarmCircleContent.Load())),
+                new GameSaveMigration(25, node => TinyFarmChapterUpgrade.AddGrand(node, game.Definitions))
             ],
             Legacy = () => TinyFarmLegacySaves.Import(legacy, game.Definitions),
         };
@@ -240,6 +248,38 @@ public sealed class TinyFarmApp : IGame
         var walkthrough = new TinyFarmWalkthrough(game);
         switch (words[1])
         {
+            case "ice-0":
+            case "ice-1":
+            case "ice-2":
+                int desk = words[1][^1] - '0';
+                walkthrough.Walk(new GridPosition(TinyFarmCellar.Column(desk), TinyFarmCellar.Row - 1));
+                break;
+            case "vault-0":
+            case "vault-1":
+            case "vault-2":
+            case "vault-3":
+            case "vault-4":
+                int station = words[1][^1] - '0';
+                walkthrough.Walk(new GridPosition(TinyFarmVault.Column(station), TinyFarmVault.Row - 1));
+                break;
+            case "fruit-press":
+                walkthrough.Walk(new GridPosition(2, 5));
+                break;
+            case "tree-0":
+            case "tree-1":
+            case "tree-2":
+                int tree = words[1][^1] - '0';
+                walkthrough.Walk(new GridPosition(TinyFarmVine.Column(tree), TinyFarmVine.Row - 1));
+                break;
+            case "vat-0":
+            case "vat-1":
+            case "vat-2":
+            case "crock-0":
+            case "crock-1":
+            case "crock-2":
+                int vessel = words[1][^1] - '0';
+                walkthrough.Walk(new GridPosition(TinyFarmCellar.Column(vessel), TinyFarmCellar.Row - 1));
+                break;
             case "pier":
                 walkthrough.Walk(new GridPosition(8, 7));
                 break;
@@ -381,6 +421,51 @@ public sealed class TinyFarmApp : IGame
         facts.Set("tinyfarm.terrain", terrain.ToString().ToLowerInvariant());
         facts.Set("tinyfarm.minute", state.Minute);
         facts.Set("tinyfarm.friend", game.Story.Speaker.Value);
+        facts.Set("tinyfarm.gift", game.Gift?.Value ?? "none");
+        var grand = TinyFarmGrand.Progress(state);
+        facts.Set("tinyfarm.grand.cups", grand.Ribbons);
+        facts.Set("tinyfarm.grand.toasts", grand.Toasts);
+        facts.Set("tinyfarm.grand.paid", grand.Delivered);
+        facts.Set("tinyfarm.grand.sent", grand.Order?.Sent ?? 0);
+        facts.Set("tinyfarm.grand.route", grand.Order?.Route.ToString() ?? "none");
+        facts.Set("tinyfarm.grand.coins", grand.Album.FirstOrDefault()?.Coins ?? 0);
+        if (game.Screen == TinyFarmScreen.Cellar && game.BookPage == CellarPage.Grand)
+        {
+            facts.Set("tinyfarm.grand.tab", game.GrandTab.ToString());
+            facts.Set("tinyfarm.grand.guest", game.ToastGuest?.Value ?? "none");
+            facts.Set("tinyfarm.grand.sample", game.GrandSelection?.Sample.Product.Value ?? "none");
+            facts.Set("tinyfarm.grand.lot", game.GrandSelection?.Sample.Lot ?? 0);
+            if (game.GrandSelection is { } entry)
+            {
+                facts.Set("tinyfarm.grand.score", TinyFarmGrand.Score(entry, game.Keepsake?.Day ?? TinyFarmFair.NextShow(state)));
+            }
+        }
+        var circle = TinyFarmCircle.Progress(state);
+        facts.Set("tinyfarm.circle.history", circle.History.Count);
+        facts.Set("tinyfarm.circle.recipes", circle.Guests.Count(row => row.Cooked > 0));
+        if (game.Screen == TinyFarmScreen.Cellar && game.BookPage == CellarPage.Circle)
+        {
+            facts.Set("tinyfarm.circle.tab", game.CircleTab.ToString());
+            facts.Set("tinyfarm.circle.left", game.FirstGuest.Value);
+            facts.Set("tinyfarm.circle.right", game.SecondGuest.Value);
+            facts.Set("tinyfarm.circle.sample", game.SelectionSample?.Product.Value ?? "none");
+            facts.Set("tinyfarm.circle.lot", game.SelectionSample?.Lot ?? 0);
+        }
+        if (circle.History.FirstOrDefault() is { } latest)
+        {
+            facts.Set("tinyfarm.circle.first", latest.Left.Taste.ToString());
+            facts.Set("tinyfarm.circle.second", latest.Right.Taste.ToString());
+        }
+        foreach (var guest in circle.Guests)
+        {
+            string key = "tinyfarm.circle." + guest.Guest.Value;
+            facts.Set(key + ".visits", guest.Visits);
+            facts.Set(key + ".gift", guest.Gift?.Sample.Product.Value ?? "none");
+            facts.Set(key + ".tastes", guest.Tried.Count);
+            facts.Set(key + ".cooked", guest.Cooked);
+            var dish = TinyFarmCircle.Partner(guest.Guest).Dish;
+            facts.Set(key + ".dish", state.ProductCount(TinyFarmIds.Player, dish.Id));
+        }
         facts.Set("tinyfarm.friend-view", game.FriendPage.ToString().ToLowerInvariant());
         facts.Set("tinyfarm.dialogue-line", game.Dialogue.Presentation?.OperationId ?? "none");
         facts.Set("tinyfarm.dialogue", game.Dialogue.IsActive);
@@ -509,6 +594,93 @@ public sealed class TinyFarmApp : IGame
         facts.Set("tinyfarm.mill", commerce.MillReady);
         var processing = TinyFarmGold.Progress(state);
         facts.Set("tinyfarm.wave", TinyFarmGold.Wave(state));
+        var cellar = TinyFarmCellar.Progress(state);
+        var orchard = TinyFarmVine.Progress(state);
+        facts.Set("tinyfarm.fruit-mode", game.FruitMode.ToString());
+        facts.Set("tinyfarm.fruit-vinegar", state.ProductCount(TinyFarmIds.Player, TinyFarmVine.Vinegar));
+        facts.Set("tinyfarm.orchard-slaw", state.ProductCount(TinyFarmIds.Player, new ProductId("orchard-slaw")));
+        facts.Set("tinyfarm.vinegar-source", orchard.Jar?.Source.ToString() ?? "none");
+        foreach (var fruit in Enum.GetValues<Fruit>())
+        {
+            var row = TinyFarmVine.Fruits[(int)fruit];
+            var plant = orchard.Get(fruit);
+            string key = "tinyfarm.orchard." + fruit.ToString().ToLowerInvariant();
+            facts.Set(key, TinyFarmVine.Stage(fruit, plant, TinyFarmCommerce.Today(state)).ToString());
+            facts.Set(key + ".picked", plant?.Picks ?? 0);
+            facts.Set(key + ".raw", state.ProductCount(TinyFarmIds.Player, row.Raw.Id));
+            facts.Set(key + ".juice", state.ProductCount(TinyFarmIds.Player, row.Juice.Id));
+        }
+        var brewing = TinyFarmBrewing.Progress(state);
+        var vault = TinyFarmVault.Progress(state);
+        var master = TinyFarmMaster.Progress(state);
+        facts.Set("tinyfarm.master.tab", game.MasterTab.ToString());
+        facts.Set("tinyfarm.master.generation", (master.Line?.Generation ?? -1) + 1);
+        facts.Set("tinyfarm.master.batches", master.Batches);
+        facts.Set("tinyfarm.master.trade", master.Trade.ToString());
+        facts.Set("tinyfarm.master.due", master.Cooling?.Due ?? 0);
+        facts.Set("tinyfarm.master.weights", master.Weights);
+        facts.Set("tinyfarm.master.coil", master.Coil);
+        facts.Set("tinyfarm.master.bath", master.Bath);
+        facts.Set("tinyfarm.vault.station", game.Station.ToString());
+        facts.Set("tinyfarm.vault.serial", vault.Serial);
+        facts.Set("tinyfarm.vault.blend", state.ProductCount(TinyFarmIds.Player, TinyFarmVault.Blend));
+        foreach (var store in Enum.GetValues<BottleStore>())
+        {
+            string key = "tinyfarm.vault." + store.ToString().ToLowerInvariant();
+            facts.Set(key, vault.Count(store));
+            facts.Set(key + ".value", vault.Bottles.Where(bottle => bottle.Store == store).Sum(bottle => bottle.Price));
+        }
+        foreach (var wood in new[] { Cask.Oak, Cask.Mulberry })
+        {
+            var wine = vault.Get(wood);
+            string key = "tinyfarm.vault." + wood.ToString().ToLowerInvariant();
+            facts.Set(key, wine?.Recipe.ToString() ?? "empty");
+            facts.Set(key + ".age", wine is null ? 0 : TinyFarmCommerce.Today(state) - wine.Drawn);
+        }
+        facts.Set("tinyfarm.brew-choice", game.BrewChoice.ToString());
+        facts.Set("tinyfarm.brews", brewing.Started);
+        facts.Set("tinyfarm.brew-xp", brewing.Experience);
+        facts.Set("tinyfarm.brew-log", brewing.Log.Count);
+        facts.Set("tinyfarm.mill-orders", brewing.MillOrders);
+        facts.Set("tinyfarm.tavern-orders", brewing.TavernOrders);
+        foreach (var recipe in TinyFarmBrewing.Recipes)
+        {
+            facts.Set("tinyfarm." + recipe.Drink.Id.Value, state.ProductCount(TinyFarmIds.Player, recipe.Drink.Id));
+        }
+        for (int i = 0; i < TinyFarmBrewing.Capacity; i++)
+        {
+            var vat = brewing.Get(i);
+            string key = $"tinyfarm.vat-{i}";
+            facts.Set(key, TinyFarmBrewing.Stage(vat, TinyFarmCommerce.Today(state)).ToString());
+            facts.Set(key + ".recipe", vat?.Recipe.ToString() ?? "none");
+            facts.Set(key + ".grade", vat?.Grade.ToString() ?? "none");
+            facts.Set(key + ".style", vat?.Style.ToString() ?? "none");
+            facts.Set(key + ".culture", vat?.Culture.ToString() ?? "none");
+            facts.Set(key + ".due", vat is null ? 0 : TinyFarmBrewing.Due(vat));
+        }
+        facts.Set("tinyfarm.batches", cellar.Started);
+        int cellarXp = TinyFarmCultures.Experience(state);
+        facts.Set("tinyfarm.cellar-xp", cellarXp);
+        facts.Set("tinyfarm.cellar-level", TinyFarmCultures.Level(cellarXp));
+        facts.Set("tinyfarm.cellar-page", game.BookPage.ToString());
+        facts.Set("tinyfarm.tastings", cellar.Book?.Notes.Count ?? 0);
+        facts.Set("tinyfarm.taste", game.CurrentNote?.Profile is { } taste ? string.Join("-", taste.Scores()) : "none");
+        facts.Set("tinyfarm.tip", game.CurrentNote?.Tip ?? 0);
+        facts.Set("tinyfarm.cultures", Enum.GetValues<JarCulture>().Count(culture => TinyFarmCultures.Known(state, culture)));
+        facts.Set("tinyfarm.vessel", game.Vessel);
+        for (int i = 0; i < TinyFarmCellar.Capacity; i++)
+        {
+            var batch = cellar.Get(i);
+            string key = $"tinyfarm.crock-{i}";
+            facts.Set(key, TinyFarmCellar.Stage(batch, TinyFarmCommerce.Today(state)).ToString());
+            facts.Set(key + ".batch", batch?.Number ?? 0);
+            facts.Set(key + ".recipe", batch?.Recipe.ToString() ?? "none");
+            facts.Set(key + ".packed", batch?.Packed ?? 0);
+            facts.Set(key + ".culture", batch?.Culture.ToString() ?? "none");
+            facts.Set(key + ".grade", batch?.Grade.ToString() ?? "none");
+            facts.Set(key + ".style", batch?.Style.ToString() ?? "none");
+            facts.Set(key + ".finish", batch is null ? 0 : batch.Packed + TinyFarmCultures.MatureDay(batch));
+        }
         var feast = state.Slice?.Feast;
         var menu = feast?.Menu;
         if (game.Screen == TinyFarmScreen.Feast)

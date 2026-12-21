@@ -43,12 +43,27 @@ public static class TinyFarmContainers
             {
                 return 0;
             }
+            if (state.Slice?.Vault is not null && TinyFarmVault.IsDrink(product))
+            {
+                // Projected unit value follows the next label in this stack.
+                return row.Value;
+            }
             if (state.Version >= TinyFarmState.EconomySaveVersion)
             {
                 return TinyFarmMarket.PickupPrice(state, definition, pickupDay ?? TinyFarmMarket.NextPickup(state));
             }
         }
         return Math.Max(0, row.Value);
+    }
+
+    public static long ShipmentValue(TinyFarmInventoryRow row, TinyFarmState state,
+        TinyFarmDefinitions definitions, int? pickupDay = null)
+    {
+        if (row.Product is ProductId product && state.Slice?.Vault is { } vault && TinyFarmVault.IsDrink(product))
+        {
+            return TinyFarmVault.Stack(vault, TinyFarmIds.ShippingChest, product).Sum(bottle => (long)bottle.Price);
+        }
+        return (long)row.Quantity * SaleValue(row, state, definitions, pickupDay);
     }
 
     public static bool IsEssential(ItemId item, TinyFarmDefinitions definitions)
@@ -180,8 +195,10 @@ public sealed partial class TinyFarmResolver
             {
                 return Rejected(envelope, IntentReason.InventoryFull);
             }
-            SetProductCount(state, source.Id, product, state.ProductCount(source.Id, product) - intent.Count);
-            SetProductCount(state, destination.Id, product, state.ProductCount(destination.Id, product) + intent.Count);
+            var stack = state.InventoryStacks.Single(row => row.Actor == source.Id && row.Product == product);
+            var grades = ProduceCounts.Select(stack, intent.Count, bestFirst: false);
+            SetProductCount(state, source.Id, product, stack.Count - intent.Count, destination: destination.Id);
+            SetProductCount(state, destination.Id, product, state.ProductCount(destination.Id, product) + intent.Count, grades);
         }
         return Accepted(envelope, new GameEvent(GameEventKind.ContainerTransferred, actor.Id,
             Target: chest.Id, Item: intent.Item, Product: intent.Product, Amount: intent.Count));
@@ -217,7 +234,7 @@ public sealed partial class TinyFarmResolver
             }
             TinyFarmInventoryRow[] sellable = TinyFarmInventory.Project(state, definitions, id)
                 .Where(row => TinyFarmContainers.SaleValue(row, state, definitions, latestDay) > 0).ToArray();
-            long value = sellable.Sum(row => (long)row.Quantity * TinyFarmContainers.SaleValue(row, state, definitions, latestDay));
+            long value = sellable.Sum(row => TinyFarmContainers.ShipmentValue(row, state, definitions, latestDay));
             ActorState recipient = state.Actor(beneficiary);
             long shipmentCount = sellable.Sum(row => (long)row.Quantity);
             if (value > int.MaxValue - (long)recipient.Money || shipmentCount > int.MaxValue)

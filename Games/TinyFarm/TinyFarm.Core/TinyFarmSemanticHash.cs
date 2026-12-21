@@ -93,8 +93,12 @@ public static class TinyFarmSemanticHash
             {
                 canonical.Append("stack|").Append(stack.Actor.Value)
                     .Append('|').Append(stack.Product.Value)
-                    .Append('|').Append(stack.Count)
-                    .Append(TinyFarmCanonicalText.NewLine);
+                    .Append('|').Append(stack.Count);
+                if (stack.Choice != 0 || stack.Prime != 0)
+                {
+                    canonical.Append("|grades=").Append(stack.Choice).Append('|').Append(stack.Prime);
+                }
+                canonical.Append(TinyFarmCanonicalText.NewLine);
             }
 
             foreach (ShopStock stock in state.ShopStock.OrderBy(stock => stock.Product.Value, StringComparer.Ordinal))

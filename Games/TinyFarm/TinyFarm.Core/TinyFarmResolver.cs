@@ -102,6 +102,14 @@ public sealed partial class TinyFarmResolver
             DisplayGiantIntent display => ResolveDisplay(state, actor, envelope, display),
             TableIntent table => ResolveTable(state, actor, envelope, table),
             SeedExchangeIntent exchange => ResolveSeedExchange(state, actor, envelope, exchange),
+            GrandIntent grand => ResolveGrand(state, actor, envelope, grand),
+            HostTastingIntent tasting => ResolveTasting(state, actor, envelope, tasting),
+            CookTogetherIntent cook => ResolveCollaboration(state, actor, envelope, cook),
+            MasterIntent master => ResolveMaster(state, actor, envelope, master),
+            VaultIntent vault => ResolveVault(state, actor, envelope, vault),
+            FruitIntent fruit => ResolveFruit(state, actor, envelope, fruit),
+            BrewIntent brew => ResolveBrew(state, actor, envelope, brew),
+            CellarIntent cellar => ResolveCellar(state, actor, envelope, cellar),
             FeastIntent feast => ResolveFeast(state, actor, envelope, feast),
             GlassIntent glass => ResolveGlass(state, actor, envelope, glass),
             HarbourIntent harbour => ResolveHarbour(state, actor, envelope, harbour),
@@ -1655,7 +1663,9 @@ public sealed partial class TinyFarmResolver
         {
             return Rejected(envelope, IntentReason.InventoryFull);
         }
-        SetProductCount(state, actor.Id, crop.HarvestItemId, state.ProductCount(actor.Id, crop.HarvestItemId) + yieldCount);
+        var grades = ProduceCounts.Harvest(state, plot.Id, plant, yieldCount);
+        SetProductCount(state, actor.Id, crop.HarvestItemId,
+            state.ProductCount(actor.Id, crop.HarvestItemId) + yieldCount, grades);
         if (state.Slice is TinyFarmSliceState slice && plant.PlantedByPlayer && actor.IsPlayer)
         {
             state.Slice = slice with { OwnHarvest = true };
@@ -1929,8 +1939,17 @@ public sealed partial class TinyFarmResolver
         }
     }
 
-    private static void SetProductCount(TinyFarmState state, ActorId actor, ProductId product, int count)
+    private static void SetProductCount(TinyFarmState state, ActorId actor, ProductId product, int count,
+        ProduceCounts added = default, bool bestFirst = false, ActorId? destination = null, bool labelsHandled = false)
     {
+        if (!labelsHandled && state.Slice?.Vault is not null && TinyFarmVault.IsDrink(product))
+        {
+            int removedCount = state.ProductCount(actor, product) - count;
+            if (removedCount > 0)
+            {
+                TinyFarmVault.Remove(state, actor, product, removedCount, destination);
+            }
+        }
         int index = state.MutableInventoryStacks.FindIndex(stack => stack.Actor == actor && stack.Product == product);
         if (count == 0)
         {
@@ -1941,7 +1960,16 @@ public sealed partial class TinyFarmResolver
             return;
         }
 
-        var replacement = new InventoryStack(actor, product, count);
+        int choice = added.Choice;
+        int prime = added.Prime;
+        if (index >= 0)
+        {
+            var previous = state.MutableInventoryStacks[index];
+            var removed = ProduceCounts.Select(previous, Math.Max(0, previous.Count - count), bestFirst);
+            choice += previous.Choice - removed.Choice;
+            prime += previous.Prime - removed.Prime;
+        }
+        var replacement = new InventoryStack(actor, product, count, choice, prime);
         if (index >= 0)
         {
             state.MutableInventoryStacks[index] = replacement;

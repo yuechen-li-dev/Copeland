@@ -90,7 +90,17 @@ internal static partial class TinyFarmMenuPresentation
             int y = actions.Length == 3 ? 398 + 55 * i : 462 + 52 * i;
             Button(action, caption, 459, y, 708, game.FestivalIndex == i);
         }
-        string hint = game.FairNotice.Length > 0 ? game.FairNotice : "Everyone is welcome until 22:00. No entry crop needed.";
+        string hint = "Everyone is welcome until 22:00. No entry crop needed.";
+        if (TinyFarmGrand.Enabled(state))
+        {
+            hint = day.Guest is not null && !TinyFarmGrand.Done(state, GrandPage.Toast)
+                ? "Close and press TAB to share an old vintage or a dish with your table guest."
+                : "Open until 22:00. No entry crop needed. Close and press TAB for the Garden and Cellar Cups.";
+        }
+        if (game.FairNotice.Length > 0)
+        {
+            hint = game.FairNotice;
+        }
         Label("hint", hint, 79, 603, 1116, true);
         Label("help", "LEFT / RIGHT   Activity     UP / DOWN   Choose     ENTER   Join     *   Completed", 79, 640, 1126);
 

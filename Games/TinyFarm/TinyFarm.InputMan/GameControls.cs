@@ -23,6 +23,13 @@ public static class GameControls
     public static readonly ActionId Pause = new("Pause");
     public static readonly ActionId ToggleInventory = new("ToggleInventory");
     public static readonly ActionId ToggleStats = new("ToggleStats");
+    public static readonly ActionId GrandPage = new("UI.GrandPage");
+    public static readonly ActionId CirclePage = new("UI.CirclePage");
+    public static readonly ActionId MasterPage = new("UI.MasterPage");
+    public static readonly ActionId VaultPage = new("UI.VaultPage");
+    public static readonly ActionId FruitPage = new("UI.FruitPage");
+    public static readonly ActionId BrewPage = new("UI.BrewPage");
+    public static readonly ActionId BrewStyle = new("UI.BrewStyle");
     public static readonly ActionId Kitchen = new("UI.Kitchen");
     public static readonly ActionId UiConfirm = new("UI.Confirm");
     public static readonly ActionId UiCancel = new("UI.Cancel");
@@ -38,6 +45,7 @@ public static class GameControls
     public static readonly ActionId UseSelected = new("UseSelected");
     public static readonly ActionId CycleCell = new("CycleCell");
     public static readonly ActionId Almanac = new("Almanac");
+    public static readonly ActionId Cellar = new("Cellar");
     public static readonly ActionId Feast = new("Feast");
     public static readonly ActionId Glass = new("Glass");
     public static readonly ActionId Ferry = new("Ferry");
@@ -76,6 +84,7 @@ public static class GameControls
             Bind.Action(Controls.Gamepad(GamepadButton.RightStick), CycleCell, name: "CycleCell.Gamepad"),
             Bind.Action(Controls.Key(KeyboardKey.Q), CycleCell, name: "CycleCell.Keyboard"),
             Bind.Action(Controls.Key(KeyboardKey.U), Almanac, name: "Almanac.Keyboard"),
+            Bind.Action(Controls.Key(KeyboardKey.Tab), Cellar, name: "Cellar.Keyboard"),
             Bind.Action(Controls.Key(KeyboardKey.Z), Feast, name: "Feast.Keyboard"),
             Bind.Action(Controls.Key(KeyboardKey.O), Glass, name: "Glass.Keyboard"),
             Bind.Action(Controls.Key(KeyboardKey.Y), Ferry, name: "Ferry.Keyboard"),
@@ -152,6 +161,18 @@ public static class GameControls
                     Ui,
                     100,
                     [
+                        Bind.Action(Controls.Key(KeyboardKey.G), GrandPage),
+                        Bind.Action(Controls.Key(KeyboardKey.T), CirclePage),
+                        Bind.Action(Controls.Key(KeyboardKey.H), MasterPage),
+                        Bind.Action(Controls.Gamepad(GamepadButton.LeftStick), MasterPage),
+                        Bind.Action(Controls.Key(KeyboardKey.B), VaultPage),
+                        Bind.Action(Controls.Gamepad(GamepadButton.RightStick), VaultPage),
+                        Bind.Action(Controls.Key(KeyboardKey.P), FruitPage),
+                        Bind.Action(Controls.Gamepad(GamepadButton.LeftShoulder), FruitPage),
+                        Bind.Action(Controls.Key(KeyboardKey.V), BrewPage),
+                        Bind.Action(Controls.Gamepad(GamepadButton.West), BrewPage),
+                        Bind.Action(Controls.Key(KeyboardKey.R), BrewStyle),
+                        Bind.Action(Controls.Gamepad(GamepadButton.RightShoulder), BrewStyle),
                         Bind.Action(Controls.Key(KeyboardKey.X), Kitchen),
                         Bind.Action(Controls.Gamepad(GamepadButton.North), Kitchen),
                         Bind.Action(Controls.Key(KeyboardKey.Enter), UiConfirm),

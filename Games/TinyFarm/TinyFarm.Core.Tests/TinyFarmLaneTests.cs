@@ -7,7 +7,7 @@ namespace TinyFarm.Core.Tests;
 public sealed class TinyFarmLaneTests
 {
     private static readonly ActorId Player = TinyFarmIds.Player;
-    private readonly TinyFarmDefinitions definitions = TinyFarmFeastContent.Load();
+    private readonly TinyFarmDefinitions definitions = TinyFarmGrandContent.Load();
 
     [Fact]
     public void PaymentIsAtomicAndOnlyTheChosenHouseOpensAfterTwoDawns()

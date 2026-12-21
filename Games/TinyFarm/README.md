@@ -209,6 +209,160 @@ The farm, ferry and village stay open.
 [Guest rules and playtest notes](EXCHANGE.md#e8--a-place-at-the-table) ·
 [Feast art](TinyFarm/Assets/art/feast/README.md) · [Native tour](Playtests/feast-native.json)
 
+## Beneath the Farmhouse
+
+The cellar is open from day one. Press **E** at the wooden hatch on the
+right side of the farmhouse. Walk up to a crock and press **E** or open
+the cellar book with **Tab**. Away from the cellar the book is read-only.
+
+Use **Left / Right** to select a crock, **Up / Down** to choose vegetables
+and **Enter** to pack or take one jar. You can also click the buttons.
+Brine is provided. Bubbles mean the batch is working, green means you can
+take a young pickle and a red wax seal marks full maturity. Each crock
+makes one jar. Leave mature jars as long as you like.
+
+[Cellar ladder, recipes and playtests](CELLAR.md) · [Art](TinyFarm/Assets/art/cellar/README.md) ·
+[Native tour](Playtests/cellar-native.json)
+
+## The Living Jar
+
+Press **X** in the cellar book to cycle between **Crocks**, **Cultures**
+and **Tastings**. Pick a recipe on an empty crock. In Cultures, compare
+starters with **Left / Right**, change method with **Up**, and toggle
+whether to save your best produce with **Down**. Press **Enter** to use
+the combination, then **Enter** at the crock to pack.
+
+Bram pays 3c for meeting both gold marks in either tasting window.
+Nell shares her starter after your first lift. Cellarmanship unlocks
+Quick at 4 XP and Slow at 10 XP. Check Tastings to see what worked.
+
+[Starter and flavour guide](CELLAR.md#c2--the-living-jar) ·
+[Art](TinyFarm/Assets/art/cultures/README.md) ·
+[Spring tour](Playtests/living-jar.json) · [Winter tour](Playtests/living-jar-winter.json)
+
+## Grain & Honey
+
+Take the wheat door on the right of the cellar. Use **E** at a vat
+or **Tab** anywhere inside the brewhouse. Elsewhere, **Tab** then **V**
+opens the brewing page for planning. Select a vat with **Left / Right**
+and a recipe or brew log with **Up / Down**. **X** changes starter,
+**R** changes method and **Enter** fills a vat or bottles a ready brew.
+
+Start with a wheat sack from Sela for Wheat Ale. Add stoneground flour
+for Brown Ale. Later, combine maize and cornmeal for Maize Beer or
+take Lale's blossom honey home for Blossom Mead. A green ribbon marks
+a ready vat. Ship bottles or use **M** to deliver orders to Ada at
+Willow Mill and Bram at the Copper Kettle.
+
+[Recipes, controls and balance](CELLAR.md#c3--grain--honey) ·
+[Artwork](TinyFarm/Assets/art/brewing/README.md) ·
+[Spring tour](Playtests/brewing-native.json) · [Summer tour](Playtests/brewing-summer.json)
+
+## Fruit of the Vine
+
+Walk through the vine-covered gate northeast of the farmhouse. Use **E**
+beside a fruit sign to plant a grapevine, apple tree or pear tree for 4c.
+Spend 2 SP at bloom for two Choice fruit or leave it to grow on its own.
+The roots stay after picking. Check bloom and picking dates in the cellar
+book with **Tab**, then **P**. In the orchard, **Tab** goes straight there.
+
+Take fruit to the wooden press on the left in the brewhouse. Fresh
+pineapple from the Glass Gardens works too. Use **E**, select with
+**Left / Right** and press **Enter**. Ship the juice, give it to a
+neighbour or press **V** for the matching cider or wine. Use **P** to
+return to Fruit, then **Up / Down** to find Vinegar. A bottle spends
+three dawns in the jar. Keep an apple for your first Orchard Slaw.
+
+[Harvest calendar and prices](CELLAR.md#c4--fruit-of-the-vine) ·
+[Artwork](TinyFarm/Assets/art/vine/README.md) ·
+[Spring tour](Playtests/vine-native.json) · [Winter tour](Playtests/vine-winter.json)
+
+## The Passing Years
+
+Leave a finished drink in its vat and take the purple door on the
+right of the brewhouse. Press **E** at the oak or mulberry barrel,
+choose a vat with **Left / Right** and confirm with **Enter**. This
+frees the vat. A week in wood gives a rested drink, a season makes
+a reserve and a year makes an heirloom. Bottle at any point to stop
+aging. Bottling straight from a vat still works for quick orders.
+
+**Tab** opens the vault book downstairs in the vault. Elsewhere use
+**Tab**, then **B** to check dates and labels. Use **Up / Down** to
+switch stations. Each wine rack stores nine bottles and the reserve
+cabinet stores twelve. **X** switches between your bag and the shelf.
+Retrieve two single vintages to try **Blend**. Select the first with
+**Left / Right**, change the partner with **X** and read both labels
+with **R**. Check the expected price before pressing **Enter**.
+
+[Barrels, blending and balance](CELLAR.md#c5--the-passing-years) ·
+[Artwork](TinyFarm/Assets/art/vault/README.md) ·
+[Two racks](Playtests/vault-native.json) · [Two vintages](Playtests/vault-years.json)
+
+## The Cellarmaster
+
+Open the snowflake door on the left of the cellar. **E** at the
+bench, scales or ice bath opens that page. **Tab** then **H** lets
+you check the workshop from home. Use **Up / Down** to switch pages,
+**Left / Right** to browse and **Enter** to confirm in the Cool Chamber.
+
+After your first jar or vat, found Goldfinch, Briar Rose or Green Glass.
+You keep this choice. Finish 2, 5 and 9 house batches to teach the
+culture new flavours. Stone weights give pickles body and a copper
+coil saves a dawn on new brews. At 10 XP, consult the tasting forecast
+and choose Pickler, Brewer or Vintner. You can change after a week for
+8c. The ice bath takes one unblended bottle from your bag. Stars over
+the ice mean the bottle is ready.
+
+[Progression and balance](CELLAR.md#c6--the-cellarmaster) ·
+[Artwork](TinyFarm/Assets/art/master/README.md) ·
+[Briar Rose](Playtests/master-native.json) · [Goldfinch](Playtests/master-return.json)
+
+## An Acquired Taste
+
+Bring a jar, juice or bottle to the Copper Kettle during Bram's shift.
+Press **Tab** and invite two neighbours with **X** and **R**. Choose
+one serving with **Left / Right** and share it with **Enter**. Watch
+how the same taste lands differently across the table. Try apple juice
+with Mara and Ada.
+
+Use **Tab** then **T** to open the table book elsewhere. **Up / Down**
+switches pages. Check **History** for the original verdicts and
+**Neighbours** for remembered gifts. Use **X / R** there to browse
+tastes. Two different samples, including at least one hosted tasting,
+give a neighbour an idea. An accepted gift with **P** can count too.
+
+Bring both ingredients to **Cook together** at the tavern. After
+the first collaboration you can repeat it from that page at home.
+All eight recipes are alcohol-free. Nell and Elias prefer an
+alcohol-free table. Bottle gifts use the cheapest matching lot in
+your bag. Store any keepsakes on a rack.
+
+[Preferences and recipes](CELLAR.md#c7--an-acquired-taste) ·
+[Artwork](TinyFarm/Assets/art/tastings/README.md) ·
+[Orchard tasting](Playtests/circle-native.json) · [Gift memories](Playtests/circle-return.json)
+
+## The Grand Vintage
+
+Press **Tab** then **G**. **Up / Down** changes pages, **Left / Right**
+browses the bag or album, and **Enter** confirms. The book opens here
+automatically at the fair, at a hosted feast and by the trading ferry.
+
+- On the **21st** of any season, enter one alcohol-free serving in the
+  **Garden Cup** and one bottle in the **Cellar Cup** in the square.
+  Preview the rival, score, medal and payout before giving it up.
+- In **Commissions**, use **X** to pick a port after the three seed
+  trials. Sign from anywhere. Bring a matching serving to the pier on
+  a ferry day between 09:00 and 17:00. Collect on a later crossing.
+- At noon at the fair, use **H** to sit with a neighbour, then open
+  **Raise a glass**. You can also toast your guest after hosting the
+  village feast. Share a bottle from a previous year, a reserve or a
+  dish from **Cook together**. Both halves of a blend must qualify.
+- The **Album** saves the last sixteen occasions. Use **X** on a blend
+  to read both labels, even after the last bottle is gone.
+
+See [The Grand Vintage](CELLAR.md#c8--the-grand-vintage) for scoring,
+trade terms and the cellar playtests.
+
 ## Tend the land
 
 Face a bed and open the **F** field journal. Rotate crops in each spot to build healthy soil.
@@ -465,6 +619,20 @@ The [kitchen art notes](TinyFarm/Assets/art/kitchen/README.md) cover the home re
 The [giant art notes](TinyFarm/Assets/art/giants/README.md) cover all 24 giant growth sprites.
 
 ## Saves
+
+Version 26 adds the Grand Vintage album, outstanding cellar commission
+and new labels recording the farm at filling. Earlier saves keep their
+original labels. Missing details stay unknown.
+
+Version 25 adds the last twelve tastings, each neighbour's familiarity
+and cellar gift, and the dates you first cooked together. Earlier saves
+keep existing friendships, discoveries and vintages. Start the new
+tasting book by inviting neighbours or making a cellar gift.
+
+Version 24 adds the Cool Chamber, house culture, equipment, trade and
+ice bath. Earlier farms keep their Cellarmanship XP, working batches,
+barrels, racks and tasting history. Choose the farm's own starter in
+the new room. Existing batches keep the culture used at filling.
 
 Version 15 adds Amaru's trial collections, the mill product, the farmhouse crock and
 first pickup dates. Older saves keep their crops, recipes and menu choices. A wheat

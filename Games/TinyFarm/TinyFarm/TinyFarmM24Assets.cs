@@ -74,7 +74,7 @@ internal sealed class TinyFarmM24Assets
     }
 
     internal static SpriteAtlasResource LoadResource(string id, string path, string approvedFileHash,
-        SpriteSampling sampling, byte alphaCutoff = 0)
+        SpriteSampling sampling, byte alphaCutoff = 0, bool whiteMatte = false)
     {
         string actualFileHash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
         if (!string.Equals(actualFileHash, approvedFileHash, StringComparison.Ordinal))
@@ -95,6 +95,12 @@ internal sealed class TinyFarmM24Assets
                 for (int i = 3; i < rgba.Length; i += 4)
                 {
                     int coverage = (rgba[i] - alphaCutoff) * 8;
+                    if (whiteMatte)
+                    {
+                        // A white backing can remain opaque between narrow leaves and branches.
+                        int minimumChannel = Math.Min(rgba[i - 3], Math.Min(rgba[i - 2], rgba[i - 1]));
+                        coverage = Math.Min(coverage, (212 - minimumChannel) * 8);
+                    }
                     rgba[i] = (byte)Math.Clamp(coverage, 0, rgba[i]);
                 }
             }

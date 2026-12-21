@@ -97,6 +97,22 @@ public sealed partial class TinyFarmResolver
             case TradeAction.Accept:
                 book = book with { AcceptedDay = trade.Day };
                 break;
+            case TradeAction.MillBrew:
+            case TradeAction.TavernBrew:
+                var brewery = TinyFarmBrewing.Progress(state);
+                if (trade.Action == TradeAction.MillBrew)
+                {
+                    client = TinyFarmFestival.Ada;
+                    brewery = brewery with { MillDay = trade.Day, MillOrders = brewery.MillOrders + 1 };
+                }
+                else
+                {
+                    client = TinyFarmFestival.Bram;
+                    brewery = brewery with { TavernDay = trade.Day, TavernOrders = brewery.TavernOrders + 1 };
+                }
+                state.Slice = state.Slice! with { Brewery = brewery };
+                TinyFarmFriendships.Store(state, TinyFarmFriendships.Get(state, client.Value), 2);
+                break;
             case TradeAction.Deliver:
                 client = TinyFarmCommerce.Commission(state, definitions).Client;
                 book = book with

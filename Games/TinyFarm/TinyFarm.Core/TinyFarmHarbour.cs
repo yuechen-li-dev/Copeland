@@ -84,12 +84,17 @@ public static class TinyFarmHarbour
     public static OverseasLetter Letter(TinyFarmState state, HarbourRoute route, int signed)
     {
         var letter = Letters[(int)TinyFarmCalendar.Date(signed).Season, (int)route];
+        return letter with { Price = letter.Price + OrderBonus(state, signed) };
+    }
+
+    public static int OrderBonus(TinyFarmState state, int signed)
+    {
         int extra = TinyFarmLane.Built(state, LaneProject.Post, signed) ? 3 : 0;
         if (state.Slice?.Harbour is { Charter: HarbourRoute.Merchants } log && log.Chartered <= signed)
         {
             extra += 6;
         }
-        return letter with { Price = letter.Price + extra };
+        return extra;
     }
 
     public static int Deadline(TinyFarmState state, int signed)
@@ -120,7 +125,8 @@ public static class TinyFarmHarbour
         {
             return 0;
         }
-        bool eligible = TinyFarmGlass.Sweets.Any(row => row.Output == product)
+        bool eligible = TinyFarmCellar.Enabled(state) && TinyFarmCellar.IsJar(product)
+            || TinyFarmGlass.Sweets.Any(row => row.Output == product)
             || product == Cake || product == TinyFarmProcessing.Bowl
             || TinyFarmProcessing.Find(product)?.Action == TradeAction.Pack;
         return eligible ? 5 : 0;

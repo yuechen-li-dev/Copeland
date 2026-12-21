@@ -126,6 +126,33 @@ internal sealed partial class TinyFarmWorldPresenter
 
     private void PresentSliceGround(NativeLayerFrameContext context, TinyFarmFrame frame, bool cave, bool house)
     {
+        if (frame.ActiveScene == TinyFarmCellar.Room || frame.ActiveScene == TinyFarmBrewing.Room
+            || frame.ActiveScene == TinyFarmVine.Room || frame.ActiveScene == TinyFarmVault.Room
+            || frame.ActiveScene == TinyFarmMaster.Room)
+        {
+            var bounds = new Native2DRect(left, top, frame.SceneWidth * scale, frame.SceneHeight * scale);
+            string room = "cellar-room";
+            if (frame.ActiveScene == TinyFarmBrewing.Room)
+            {
+                room = "brewhouse";
+            }
+            if (frame.ActiveScene == TinyFarmVine.Room)
+            {
+                room = "orchard";
+            }
+            if (frame.ActiveScene == TinyFarmVault.Room)
+            {
+                room = "vault-hall";
+            }
+            if (frame.ActiveScene == TinyFarmMaster.Room)
+            {
+                room = "ice-room";
+            }
+            var texture = painterlyResources.Get(village.Texture(room));
+            context.Present(painterly, pass => pass.SubmitQuad(new NativeQuadSubmission(
+                bounds, Native2DUvRect.Full, texture, Native2DTint.White)));
+            return;
+        }
         if (frame.ActiveScene == TinyFarmFerry.Landing)
         {
             PresentLanding(context);

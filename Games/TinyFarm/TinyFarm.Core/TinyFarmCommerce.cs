@@ -2,7 +2,7 @@ namespace TinyFarm.Core;
 
 // The first six values also index the painted shop sheet, left to right.
 public enum TradePage { Shelves, Scales, Mill, Forge, Tavern, Board, Crock }
-public enum TradeAction { Wheat, Bundle, Seed, Sell, Grind, Collect, Forge, Soup, Special, Bake, Accept, Deliver, Pepper, LocalSeed, HouseMeal, Pack, Unseal, HarvestBowl, Nursery, Parcel, HoneyCake }
+public enum TradeAction { Wheat, Bundle, Seed, Sell, Grind, Collect, Forge, Soup, Special, Bake, Accept, Deliver, Pepper, LocalSeed, HouseMeal, Pack, Unseal, HarvestBowl, Nursery, Parcel, HoneyCake, MillBrew, TavernBrew }
 
 public sealed record TradeIntent(TradeAction Action, int Day, ProductId? Product = null) : GameIntent;
 
@@ -88,9 +88,9 @@ public static class TinyFarmCommerce
     {
         TradeAction.Wheat or TradeAction.Bundle or TradeAction.Seed or TradeAction.Pepper or TradeAction.LocalSeed or TradeAction.Nursery => TradePage.Shelves,
         TradeAction.Sell or TradeAction.Parcel => TradePage.Scales,
-        TradeAction.Grind or TradeAction.Collect => TradePage.Mill,
+        TradeAction.Grind or TradeAction.Collect or TradeAction.MillBrew => TradePage.Mill,
         TradeAction.Forge => TradePage.Forge,
-        TradeAction.Soup or TradeAction.Special or TradeAction.Bake or TradeAction.HouseMeal or TradeAction.HarvestBowl or TradeAction.HoneyCake => TradePage.Tavern,
+        TradeAction.Soup or TradeAction.Special or TradeAction.Bake or TradeAction.HouseMeal or TradeAction.HarvestBowl or TradeAction.HoneyCake or TradeAction.TavernBrew => TradePage.Tavern,
         TradeAction.Pack or TradeAction.Unseal => TradePage.Crock,
         TradeAction.Accept or TradeAction.Deliver => TradePage.Board,
         _ => throw new ArgumentOutOfRangeException(nameof(action))
@@ -400,6 +400,7 @@ public static class TinyFarmCommerce
                     break;
             }
         }
+        TinyFarmBrewing.AddOrders(offers, state, page);
         return offers;
     }
 

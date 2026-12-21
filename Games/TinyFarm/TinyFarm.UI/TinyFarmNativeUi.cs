@@ -241,6 +241,10 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
                 _ => "Hoe the grass south or west of home"
             };
         }
+        if (!game.CapturesGameplay && game.NearbyCrock is int vessel)
+        {
+            prompt = $"E  Inspect crock {vessel + 1}";
+        }
         if (!game.CapturesGameplay && game.AtSupperTable)
         {
             prompt = "E  A Place at the Table";
@@ -340,7 +344,7 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
 
     private UiNode Build(TinyFarmFrame frame)
     {
-        if (game.Screen is TinyFarmScreen.Feast or TinyFarmScreen.Glass or TinyFarmScreen.Almanac or TinyFarmScreen.Ferry or TinyFarmScreen.Lane or TinyFarmScreen.Trade or TinyFarmScreen.Friends or TinyFarmScreen.Fair or TinyFarmScreen.Giants or TinyFarmScreen.Fields or TinyFarmScreen.Inventory or TinyFarmScreen.Stats or TinyFarmScreen.Crafting or TinyFarmScreen.Container or TinyFarmScreen.Paused or TinyFarmScreen.Title)
+        if (game.Screen is TinyFarmScreen.Cellar or TinyFarmScreen.Feast or TinyFarmScreen.Glass or TinyFarmScreen.Almanac or TinyFarmScreen.Ferry or TinyFarmScreen.Lane or TinyFarmScreen.Trade or TinyFarmScreen.Friends or TinyFarmScreen.Fair or TinyFarmScreen.Giants or TinyFarmScreen.Fields or TinyFarmScreen.Inventory or TinyFarmScreen.Stats or TinyFarmScreen.Crafting or TinyFarmScreen.Container or TinyFarmScreen.Paused or TinyFarmScreen.Title)
         {
             return TinyFarmMenuPresentation.Build(game, textMeasurer);
         }

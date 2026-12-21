@@ -65,8 +65,123 @@ internal sealed class TinyFarmVillageArt
         var cheers = FeastSheet("cheers", "134af6ebd4823a9a548cc717da61f4b673ebfe3f57b5dbc32f9f8f29655e1601", 0);
         var roots = FeastSheet("roots", "241ced1f5d165c2cef7a6e4688798b65b1e7c76ed8afc1183284ebe188b03eae", 100);
         var supper = FeastSheet("supper", "a1d81c9a951e86947124b99b18d2afe13f971c32d228cb1d253420c8f05fed4a", 100);
+        var cellar = CellarSheet("room", "81d1a7e4883764df0de1a1e91e34ba32edb13a1385a7417d10fde96e23db739d", 0);
+        var vessels = CellarSheet("vessels", "a77940f1a78cf757a19310dfc36f95587d20047b96461ecafb831f65cd4bd719", 100);
+        var pickles = CellarSheet("pickles", "a7848a8d3dd6910599626c962b4f6b8a258768dc011c0c2ad2a3f35f719ddd62", 100);
+        var shelf = CultureSheet("shelf", "da3b1633df8169a84e26fd9986f8ba301eaeb5da531d8608d0eb625a0a34fb04", 0);
+        var starters = CultureSheet("starters", "68fa1906ca3803451262b4a55f0d3f58a63a12aa0d2eb41393a4fbd5dd22d70a", 100);
+        var brewhouse = BrewingSheet("room", "f642327e239c7656c50b9909335eff8269b250170ac081aa744da1c33db83c7d", 0);
+        var vats = BrewingSheet("sheet", "a9562ce4fcd6c9e0762e914bf35ef1631cb96dc6f2c8ba85e3775a0ae1adca0f", 100);
+        var door = BrewingSheet("details", "625d8424de95b2499b4497ec1ad006372a116ce9c1fdd81fc189c96ecca8fa72", 100);
+        var pavilion = VintageSheet("pavilion", "8f0e537c287754ed2c1841a0c3220bc79029aee61958a160956a2c7d73fb87e8", 0);
+        var prizes = VintageSheet("prizes", "4d279ee560ee6f8c0e9a9587d0d193027362524630dcfda24c12c817e2123b9c", 92);
+        var tasting = TastingSheet("table", "bae59aea5ebff4414830363d0b1f4e53e6fc6f5ab75fa1b6463897dfa415baa7", 0);
+        var recipes = TastingSheet("recipes", "c1ced558c854908eaa7aa24cfe657c185bb801c6f6d67e686f82a85e734689ac", 104);
+        var chamber = MasterSheet("room", "ff984a5f380e1f4fe1e1b530f23965a6f05893bc57eceec6de1d3d119863033a", 0);
+        var tools = MasterSheet("sheet", "a0f0d3c63aa51df34a43b0c55d4945e36b04392387442c5f741057ca4c4cfaa9", 100);
+        var hall = VaultSheet("hall", "141014ddc2ca78c0ca821147f9862cd04a169209247d0df09b8424d5025dc653", 0);
+        var fittings = VaultSheet("sheet", "9c60f2e9209c0036ea9faf0315a01f295649c1c7925bff61ac0ee28d6496cc6d", 100);
+        var orchard = VineSheet("orchard", "6e6632e5bb2fc9824a15381763fc764d3ba513df32b5315c83e805a61c0ea179", 0);
+        var trees = VineSheet("trees", "f0c2e8a3716a794acbe0c9d071489dec8a3f47abec99d4fe165048ffcf0ff177", 100);
+        var regrowth = VineSheet("regrowth", "a142c64bf6c8fb77337a8e020210cf437924a6eef2ebd4393a90292e89ca6e41", 114, whiteMatte: true);
+        var fruit = VineSheet("fruit", "a8bab47f210db3bda458acc46426cba9daa2fcc3c4c963afb00feb5893c72ced", 100);
+        var juice = VineSheet("juice", "7e0e6e0f4751a702a245bea2204db709c9b90a48a126cc5bd31cc6ee32736c04", 100);
         Sprites = [facades, street, market, winter, roses, trim, feast, houses, works, winterHouses, winterWorks,
-            pier, visitors, amaru, pantry, passengers, quay, letters, canopy, botany, sweets, glasshouse, dusk, roots, supper, solstice, cheers];
+            pier, visitors, amaru, pantry, passengers, quay, letters, canopy, botany, sweets, glasshouse, dusk, roots, supper, solstice, cheers,
+            cellar, vessels, pickles, shelf, starters, brewhouse, vats, door, orchard, trees, regrowth, fruit, juice,
+            hall, fittings, chamber, tools, tasting, recipes, pavilion, prizes];
+        Piece("pavilion", pavilion, 0, 0, 1672, 941, 836, 1);
+        for (int i = 0; i < 6; i++)
+        {
+            int x = i % 3 * 512;
+            int y = i / 3 * 512;
+            Piece("prize-" + i, prizes, x, y, x + 512, y + 512, x + 256, 1);
+        }
+        Piece("tasting-table", tasting, 0, 0, 1672, 941, 836, 1);
+        Piece("joint-0", recipes, 0, 0, 414, 384, 207, 1);
+        Piece("joint-1", recipes, 414, 0, 825, 384, 620, 1);
+        Piece("joint-2", recipes, 825, 0, 1254, 396, 1040, 1);
+        Piece("joint-3", recipes, 0, 384, 401, 814, 201, 1);
+        Piece("joint-4", recipes, 401, 384, 822, 829, 611, 1);
+        Piece("joint-5", recipes, 822, 396, 1254, 813, 1038, 1);
+        Piece("joint-6", recipes, 0, 814, 398, 1254, 199, 1);
+        Piece("joint-7", recipes, 398, 829, 825, 1254, 611, 1);
+        Piece("invitation", recipes, 825, 813, 1254, 1254, 1040, 1);
+        Piece("ice-room", chamber, 0, 0, 1536, 1024, 768, 1);
+        for (int i = 0; i < 3; i++)
+        {
+            int left = i * 418;
+            Piece("line-" + i, tools, left, 0, left + 418, 395, left + 209, .69);
+        }
+        Piece("coil", tools, 10, 400, 402, 791, 206, 1.63);
+        Piece("weights", tools, 423, 403, 817, 793, 620, 1.54);
+        Piece("ice-scale", tools, 848, 401, 1236, 790, 1042, 1.65);
+        Piece("ice-door", tools, 0, 796, 395, 1254, 199, 2.59);
+        Piece("bath", tools, 399, 862, 800, 1254, 600, 1.88);
+        Piece("ice-bench", tools, 801, 801, 1254, 1254, 1028, 2.09);
+        Piece("vault-hall", hall, 0, 0, 1536, 1024, 768, 1);
+        for (int i = 0; i < 3; i++)
+        {
+            int x = i * 418;
+            Piece("cask-" + i, fittings, x, 0, x + 418, 406, x + 209, 1.97);
+        }
+        Piece("rack", fittings, 75, 413, 379, 784, 227, 2.38);
+        Piece("vault-door", fittings, 0, 790, 418, 1254, 228, 2.67);
+        Piece("cabinet", fittings, 418, 787, 836, 1254, 628, 2.55);
+        Piece("decanter", fittings, 836, 788, 1254, 1254, 1028, .92);
+        Piece("orchard", orchard, 0, 0, 1536, 1024, 768, 1);
+        Piece("tree-0-Regrowing", regrowth, 0, 0, 680, 677, 292, 2.65);
+        Piece("tree-1-Regrowing", regrowth, 681, 0, 1432, 677, 1059, 3.22);
+        Piece("tree-2-Regrowing", regrowth, 1433, 0, 2172, 704, 1804, 3.36);
+        Piece("tree-0-Young", trees, 65, 24, 357, 375, 211, 1.7);
+        Piece("tree-0-Bloom", trees, 375, 0, 770, 369, 573, 2.55);
+        Piece("tree-0-Ripe", trees, 791, 0, 1254, 368, 1023, 2.74);
+        Piece("tree-1-Young", trees, 38, 398, 311, 766, 174, 1.8);
+        Piece("tree-1-Bloom", trees, 316, 373, 766, 767, 541, 3.24);
+        Piece("tree-1-Ripe", trees, 771, 374, 1254, 767, 1012, 3.34);
+        Piece("tree-2-Young", trees, 0, 816, 254, 1224, 137, 1.8);
+        Piece("tree-2-Bloom", trees, 257, 771, 748, 1225, 501, 3.38);
+        Piece("tree-2-Ripe", trees, 749, 770, 1254, 1225, 1000, 3.44);
+        for (int i = 0; i < 3; i++)
+        {
+            int x = i * 418;
+            Piece("fresh-" + i, fruit, x, 0, x + 418, 354, x + 209, .72);
+            int start = i * 512;
+            Piece("juice-" + i, juice, start, 0, start + 512, 470, start + 256, .83);
+        }
+        Piece("juice-3", juice, 0, 483, 440, 1000, 220, .83);
+        Piece("slaw", juice, 450, 512, 958, 1024, 704, .8);
+        Piece("vine-gate", juice, 980, 478, 1536, 1004, 1258, 2.25);
+        Piece("bottle-Grape", fruit, 25, 356, 370, 755, 197, .77);
+        Piece("bottle-Cider", fruit, 427, 356, 768, 758, 598, .77);
+        Piece("bottle-Pear", fruit, 851, 356, 1215, 755, 1033, .77);
+        Piece("bottle-Pineapple", fruit, 44, 758, 398, 1254, 221, .77);
+        Piece("vinegar", fruit, 405, 790, 774, 1254, 590, .85);
+        Piece("fruit-press", fruit, 785, 758, 1254, 1254, 1019, 1.86);
+        Piece("brewhouse", brewhouse, 0, 0, 1536, 1024, 768, 1);
+        Piece("brew-door", door, 0, 0, 914, 887, 457, 2.65);
+        Piece("vat-Empty", vats, 0, 0, 512, 460, 256, 1.63);
+        Piece("vat-Brewing", vats, 512, 0, 1024, 460, 768, 1.63);
+        Piece("vat-Ready", vats, 1024, 0, 1536, 460, 1280, 1.63);
+        Piece("bottle-Wheat", vats, 0, 460, 512, 1024, 256, .77);
+        Piece("bottle-Brown", door, 919, 0, 1774, 887, 1346, .77);
+        Piece("bottle-Maize", vats, 512, 460, 1024, 1024, 768, .77);
+        Piece("bottle-Mead", vats, 1024, 460, 1536, 1024, 1280, .77);
+        Piece("culture-shelf", shelf, 0, 0, 1672, 941, 836, 1);
+        int[] edges = [0, 406, 826, 1254];
+        for (int i = 0; i < 9; i++)
+        {
+            int x = i % 3 * 418;
+            int row = i / 3;
+            Piece("culture-" + i, starters, x, edges[row], x + 418, edges[row + 1], x + 209, .57);
+        }
+        Piece("cellar-room", cellar, 0, 0, 1536, 1024, 768, 1);
+        Piece("crock-Empty", vessels, 0, 0, 512, 480, 256, 1.55);
+        Piece("crock-Working", vessels, 512, 0, 1024, 480, 768, 1.55);
+        Piece("crock-Young", vessels, 1024, 0, 1536, 480, 1280, 1.55);
+        Piece("crock-Mature", vessels, 0, 512, 508, 990, 254, 1.55);
+        Piece("hatch", vessels, 508, 482, 1024, 1000, 766, 1.56);
+        Piece("stand", vessels, 1024, 620, 1536, 950, 1280, 1.21);
         Piece("supper", supper, 0, 0, 1774, 840, 887, 1.94);
         Piece("solstice", solstice, 0, 0, 1672, 941, 836, 1);
         Piece("cheers", cheers, 0, 0, 1672, 941, 836, 1);
@@ -75,6 +190,7 @@ internal sealed class TinyFarmVillageArt
         {
             int x = i % 3 * 512;
             int y = i / 3 * 512;
+            Piece("pickle-" + i, pickles, x, y, x + 512, y + 512, x + 256, .69);
             int right = i == 1 ? 998 : x + 512;
             Piece("heritage-" + i, roots, x, y, right, y + 512, x + 256, 1);
         }
@@ -198,6 +314,54 @@ internal sealed class TinyFarmVillageArt
             (double)right / sheet.Width, (double)bottom / sheet.Height);
         var frame = new SpriteFrameMetadata(id, x, y, right - x, h, pivot - x, h, 0, 0, height * 48 / h, uv);
         pieces.Add(id, (sheet, frame));
+    }
+
+    private static SpriteAtlasResource VintageSheet(string id, string hash, byte cutoff)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "Assets", "art", "vintage", id + ".png");
+        return TinyFarmM24Assets.LoadResource("vintage-" + id, path, hash, SpriteSampling.Linear, cutoff);
+    }
+
+    private static SpriteAtlasResource TastingSheet(string id, string hash, byte cutoff)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "Assets", "art", "tastings", id + ".png");
+        return TinyFarmM24Assets.LoadResource("tastings-" + id, path, hash, SpriteSampling.Linear, cutoff);
+    }
+
+    private static SpriteAtlasResource MasterSheet(string id, string hash, byte cutoff)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "Assets", "art", "master", id + ".png");
+        return TinyFarmM24Assets.LoadResource("master-" + id, path, hash, SpriteSampling.Linear, cutoff);
+    }
+
+    private static SpriteAtlasResource VaultSheet(string id, string hash, byte cutoff)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "Assets", "art", "vault", id + ".png");
+        return TinyFarmM24Assets.LoadResource("vault-" + id, path, hash, SpriteSampling.Linear, cutoff);
+    }
+
+    private static SpriteAtlasResource VineSheet(string id, string hash, byte cutoff, bool whiteMatte = false)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "Assets", "art", "vine", id + ".png");
+        return TinyFarmM24Assets.LoadResource("vine-" + id, path, hash, SpriteSampling.Linear, cutoff, whiteMatte);
+    }
+
+    private static SpriteAtlasResource BrewingSheet(string id, string hash, byte cutoff)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "Assets", "art", "brewing", id + ".png");
+        return TinyFarmM24Assets.LoadResource("brew-" + id, path, hash, SpriteSampling.Linear, cutoff);
+    }
+
+    private static SpriteAtlasResource CultureSheet(string id, string hash, byte cutoff)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "Assets", "art", "cultures", id + ".png");
+        return TinyFarmM24Assets.LoadResource("culture-" + id, path, hash, SpriteSampling.Linear, cutoff);
+    }
+
+    private static SpriteAtlasResource CellarSheet(string id, string hash, byte cutoff)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "Assets", "art", "cellar", id + ".png");
+        return TinyFarmM24Assets.LoadResource("cellar-" + id, path, hash, SpriteSampling.Linear, cutoff);
     }
 
     private static SpriteAtlasResource FeastSheet(string id, string hash, byte cutoff)

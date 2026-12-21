@@ -31,7 +31,7 @@ internal static partial class TinyFarmMenuPresentation
         int row = 0;
         foreach (CookingRecipeDefinition recipe in game.StoveRecipes)
         {
-            int y = 202 + row * 57;
+            int y = 200 + row * 51;
             string name = game.Definitions.Item(recipe.OutputProduct).Name;
             bool known = profile.Crafting!.Knows(recipe.Id);
             bool selected = game.SelectedCraftRecipe == recipe.Id;
@@ -41,6 +41,10 @@ internal static partial class TinyFarmMenuPresentation
             {
                 string unlock = "Harvest " + string.Join(" or ", game.Definitions.Crops
                     .Where(crop => crop.HarvestRecipe == recipe.Id).Select(crop => crop.Id.Value));
+                if (recipe.Id == TinyFarmVine.Slaw)
+                {
+                    unlock = "Collect fruit vinegar";
+                }
                 if (recipe.Id == TinyFarmCraftingContent.Recipe)
                 {
                     unlock = "Read the card at home";
@@ -55,7 +59,7 @@ internal static partial class TinyFarmMenuPresentation
             row++;
         }
         string clear = TinyFarmKitchen.Open(game.State) ? "Clear home recipe" : "Experiment / clear";
-        nodes.Add(StandardUI.Button(clear, TinyFarmUiActions.Experiment, 72, 554, 312,
+        nodes.Add(StandardUI.Button(clear, TinyFarmUiActions.Experiment, 72, 564, 312,
             style: TinyFarmUiTheme.Button(selected: game.SelectedCraftRecipe is null)));
 
         ItemDefinition[] ingredients = game.StoveIngredients();

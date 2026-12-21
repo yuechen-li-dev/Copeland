@@ -63,6 +63,11 @@ public static class TinyFarmOpeningRoutes
             return TinyFarmLane.MovedIn(state, house);
         }
         if (target == TinyFarmSceneIds.Farm || target == TinyFarmSceneIds.Residence
+            || target == TinyFarmMaster.Room && TinyFarmMaster.Enabled(state)
+            || target == TinyFarmVault.Room && TinyFarmVault.Enabled(state)
+            || target == TinyFarmVine.Room && TinyFarmVine.Enabled(state)
+            || target == TinyFarmBrewing.Room && TinyFarmBrewing.Enabled(state)
+            || target == TinyFarmCellar.Room && TinyFarmCellar.Enabled(state)
             || target == TinyFarmFerry.Landing && TinyFarmFerry.Enabled(state)
             || target == TinyFarmSceneIds.Town || TinyFarmSceneIds.IsVillageInterior(target)
             || target == TinyFarmSceneIds.Overworld || target == TinyFarmSceneIds.DungeonEntrance)

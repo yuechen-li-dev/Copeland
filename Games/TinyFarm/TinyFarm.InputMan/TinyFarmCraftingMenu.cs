@@ -30,7 +30,7 @@ public sealed partial class TinyFarmGame
     private static readonly CookingRecipeId[] DishSprites =
     [
         TinyFarmCraftingContent.Recipe, TinyFarmIds.SauteedHenOfTheWoodsRecipe, TinyFarmEconomyContent.Pickles,
-        TinyFarmEconomyContent.Rolls, TinyFarmEconomyContent.Stew, TinyFarmEconomyContent.Roast
+        TinyFarmEconomyContent.Rolls, TinyFarmEconomyContent.Stew, TinyFarmEconomyContent.Roast, TinyFarmVine.Slaw
     ];
 
     public static int DishArt(CookingRecipeId id) => Array.IndexOf(DishSprites, id);

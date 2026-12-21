@@ -386,7 +386,8 @@ public static class TinyFarmScenes
 
     public static LocationId LocationForScene(SceneId scene)
     {
-        if (scene == TinyFarmSceneIds.Farm || scene == TinyFarmSceneIds.Residence)
+        if (scene == TinyFarmSceneIds.Farm || scene == TinyFarmSceneIds.Residence || scene == TinyFarmCellar.Room || scene == TinyFarmBrewing.Room
+                || scene == TinyFarmVine.Room || scene == TinyFarmVault.Room || scene == TinyFarmMaster.Room)
         {
             return TinyFarmIds.Farmhouse;
         }
@@ -407,7 +408,8 @@ public static class TinyFarmScenes
     public static bool SceneAgreesWithLocation(SceneId scene, LocationId location)
     {
         return SceneForLocation(location) == scene
-            || scene == TinyFarmSceneIds.Residence && location == TinyFarmIds.Farmhouse
+            || (scene == TinyFarmSceneIds.Residence || scene == TinyFarmCellar.Room || scene == TinyFarmBrewing.Room
+                || scene == TinyFarmVine.Room || scene == TinyFarmVault.Room || scene == TinyFarmMaster.Room) && location == TinyFarmIds.Farmhouse
             || TinyFarmSceneIds.IsTownRoom(scene) && location == TinyFarmIds.TownSquare
             || scene == TinyFarmFerry.Landing && location == TinyFarmIds.TownSquare
             || scene == TinyFarmSceneIds.Overworld && location == TinyFarmIds.TownSquare

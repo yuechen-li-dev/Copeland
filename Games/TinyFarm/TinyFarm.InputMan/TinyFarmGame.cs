@@ -28,7 +28,8 @@ public enum TinyFarmScreen
     Friends,
     Container,
     Glass,
-    Feast
+    Feast,
+    Cellar
 }
 
 /// <summary>
@@ -146,7 +147,7 @@ public sealed partial class TinyFarmGame : IDisposable
     }
 
     public bool IsAgentMenu => Screen is TinyFarmScreen.Inventory or TinyFarmScreen.Stats;
-    public bool IsModalMenu => IsAgentMenu || Screen is TinyFarmScreen.Crafting or TinyFarmScreen.Title or TinyFarmScreen.Container or TinyFarmScreen.Fields or TinyFarmScreen.Giants or TinyFarmScreen.Fair or TinyFarmScreen.Friends or TinyFarmScreen.Trade or TinyFarmScreen.Lane or TinyFarmScreen.Ferry or TinyFarmScreen.Almanac or TinyFarmScreen.Glass or TinyFarmScreen.Feast;
+    public bool IsModalMenu => IsAgentMenu || Screen is TinyFarmScreen.Crafting or TinyFarmScreen.Title or TinyFarmScreen.Container or TinyFarmScreen.Fields or TinyFarmScreen.Giants or TinyFarmScreen.Fair or TinyFarmScreen.Friends or TinyFarmScreen.Trade or TinyFarmScreen.Lane or TinyFarmScreen.Ferry or TinyFarmScreen.Almanac or TinyFarmScreen.Glass or TinyFarmScreen.Feast or TinyFarmScreen.Cellar;
 
     public void Start()
     {
@@ -223,6 +224,13 @@ public sealed partial class TinyFarmGame : IDisposable
         if (CapturesGameplay)
         {
             HandleMenuInput(input);
+            return;
+        }
+        if (TinyFarmCellar.Enabled(State) && (input.WasPressed(GameControls.Cellar)
+            || input.WasPressed(GameControls.Interact) && (NearbyCrock is not null || NearbyTree is not null || AtPress || VaultStation is not null
+                || NearbyWorkbench is not null)))
+        {
+            OpenCellar();
             return;
         }
         if (TinyFarmFeast.Enabled(State) && (input.WasPressed(GameControls.Feast)
@@ -412,14 +420,14 @@ public sealed partial class TinyFarmGame : IDisposable
         }
         if (State.Slice?.Lane is not LaneProgress lane)
         {
-            return null;
+            return CellarNews();
         }
         int today = TinyFarmCommerce.Today(State);
         bool iona = lane.Orchard?.Opens == today;
         bool corin = lane.Harbour?.Opens == today;
         if (!iona && !corin)
         {
-            return null;
+            return CellarNews();
         }
         string names = iona ? "Iona" : "Corin";
         if (iona && corin)
@@ -639,6 +647,30 @@ public sealed partial class TinyFarmGame : IDisposable
 
     private string OpeningSceneStatus()
     {
+        if (State.CurrentScene == TinyFarmVine.Room)
+        {
+            return "The Orchard   /   E beside a planting spot   /   TAB   Fruit book   /   Gate to farm";
+        }
+        if (State.CurrentScene == TinyFarmBrewing.Room)
+        {
+            return "E   Press on the left   /   Vats   /   Purple door on the right for barrels and racks";
+        }
+        if (State.CurrentScene == TinyFarmVault.Room)
+        {
+            return "Reserve vault   /   E beside a rack or barrel   /   TAB   Vault book   /   Stairs to vats";
+        }
+        if (State.CurrentScene == TinyFarmCellar.Room)
+        {
+            return "Cellar   /   Snowflake door on the left   /   E at a crock   /   Wheat door for brewing";
+        }
+        if (State.CurrentScene == TinyFarmMaster.Room)
+        {
+            return "Cool chamber   /   E at the bench, tools or bath   /   TAB   Cellarmaster   /   Stairs out";
+        }
+        if (State.CurrentScene == TinyFarmSceneIds.Residence && TinyFarmCellar.Enabled(State))
+        {
+            return "B by the bed   /   E at the stove or the east hatch   /   TAB   Cellar book";
+        }
         if (TinyFarmFeast.Ready(State) && State.Slice!.Feast is not { Hosted: > 0 }
             && (State.CurrentScene == TinyFarmSceneIds.Farm || State.CurrentScene == TinyFarmSceneIds.Town))
         {
@@ -658,6 +690,10 @@ public sealed partial class TinyFarmGame : IDisposable
             {
                 return "Willow Landing   /   A letter from Amaru is waiting. Press U at the pier.";
             }
+            if (TinyFarmFerry.AtPier(State) && TinyFarmHarbour.Unlocked(State))
+            {
+                return "Willow Landing   /   TAB   Cellar orders     U   Amaru     E   Ferry trade";
+            }
             if (TinyFarmExchange.Visiting(State))
             {
                 return "Willow Landing   /   U   Meet Amaru by the pier     E   Trade with Zora";
@@ -668,7 +704,7 @@ public sealed partial class TinyFarmGame : IDisposable
         {
             if (TinyFarmFestival.Playing(State))
             {
-                return $"{TinyFarmFestival.Season(State).Title}   /   H for the programme and giant entries. Open until 22:00.";
+                return $"{TinyFarmFestival.Season(State).Title}   /   H   Programme & giants     TAB   Grand Vintage     Until 22:00";
             }
             return "Willowmere   /   M  Jobs    L  East Lane    Y  Ferry beyond the cottages    Farm west";
         }
@@ -684,9 +720,9 @@ public sealed partial class TinyFarmGame : IDisposable
         {
             if (TinyFarmKitchen.Open(State))
             {
-                return "Copper Kettle   /   U   Table with Bram     M   Tavern menu     P   Give a dish";
+                return "Copper Kettle   /   TAB   Host tasting     U   Table with Bram     M   Menu     P   Gifts";
             }
-            return "Copper Kettle   /   M for Bram's menu. Bring flour and a turnip for pie.";
+            return "Copper Kettle   /   TAB   Host tasting     M   Tavern menu     P   Gifts";
         }
         if (State.CurrentScene == TinyFarmSceneIds.Chapel)
         {
@@ -915,7 +951,7 @@ public sealed partial class TinyFarmGame : IDisposable
         TinyFarmChapter.Fields => TinyFarmFieldContent.Load(),
         TinyFarmChapter.Giants => TinyFarmGiantContent.Load(),
         TinyFarmChapter.Fair => TinyFarmFairContent.Load(),
-        TinyFarmChapter.Village => TinyFarmFeastContent.Load(),
+        TinyFarmChapter.Village => TinyFarmGrandContent.Load(),
         _ => throw new ArgumentOutOfRangeException(nameof(chapter)),
     };
 

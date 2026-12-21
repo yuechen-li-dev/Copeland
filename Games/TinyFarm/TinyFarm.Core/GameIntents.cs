@@ -49,6 +49,14 @@ namespace TinyFarm.Core;
 [JsonDerivedType(typeof(DisplayGiantIntent), "display-giant")]
 [JsonDerivedType(typeof(TableIntent), "changing-table")]
 [JsonDerivedType(typeof(SeedExchangeIntent), "seed-exchange")]
+[JsonDerivedType(typeof(GrandIntent), "grand-vintage")]
+[JsonDerivedType(typeof(HostTastingIntent), "host-tasting")]
+[JsonDerivedType(typeof(CookTogetherIntent), "cook-together")]
+[JsonDerivedType(typeof(MasterIntent), "master")]
+[JsonDerivedType(typeof(VaultIntent), "vault")]
+[JsonDerivedType(typeof(FruitIntent), "fruit")]
+[JsonDerivedType(typeof(BrewIntent), "brew")]
+[JsonDerivedType(typeof(CellarIntent), "cellar")]
 [JsonDerivedType(typeof(FeastIntent), "feast")]
 [JsonDerivedType(typeof(GlassIntent), "glass-garden")]
 [JsonDerivedType(typeof(HarbourIntent), "harbour")]
@@ -233,7 +241,8 @@ public enum IntentReason
     TableUnavailable,
     HarbourUnavailable,
     GlassUnavailable,
-    FeastUnavailable
+    FeastUnavailable,
+    CellarUnavailable
 }
 
 public enum GameEventKind
@@ -307,7 +316,8 @@ public enum GameEventKind
     TableChanged,
     HarbourChanged,
     GlassChanged,
-    FeastChanged
+    FeastChanged,
+    CellarChanged
 }
 
 public enum DialogueTopic

@@ -73,6 +73,11 @@ public sealed partial class TinyFarmGame
             }
             return;
         }
+        if (Screen == TinyFarmScreen.Cellar)
+        {
+            HandleCellarInput(input);
+            return;
+        }
         if (Screen == TinyFarmScreen.Feast)
         {
             HandleFeastInput(input);
@@ -228,7 +233,7 @@ public sealed partial class TinyFarmGame
         {
             CancelProject();
         }
-        else if (Screen is TinyFarmScreen.Feast or TinyFarmScreen.Glass or TinyFarmScreen.Almanac or TinyFarmScreen.Ferry or TinyFarmScreen.Lane or TinyFarmScreen.Trade or TinyFarmScreen.Friends or TinyFarmScreen.Stats or TinyFarmScreen.Inventory or TinyFarmScreen.Fields or TinyFarmScreen.Giants or TinyFarmScreen.Fair)
+        else if (Screen is TinyFarmScreen.Cellar or TinyFarmScreen.Feast or TinyFarmScreen.Glass or TinyFarmScreen.Almanac or TinyFarmScreen.Ferry or TinyFarmScreen.Lane or TinyFarmScreen.Trade or TinyFarmScreen.Friends or TinyFarmScreen.Stats or TinyFarmScreen.Inventory or TinyFarmScreen.Fields or TinyFarmScreen.Giants or TinyFarmScreen.Fair)
         {
             uiFlow.Back();
         }
@@ -284,6 +289,14 @@ public sealed partial class TinyFarmGame
                 case Command(Kind.Quit):
                     ShouldQuit = true;
                     break;
+            }
+            return;
+        }
+        if (Screen == TinyFarmScreen.Cellar)
+        {
+            if (message is TinyFarmMenuMessage.Cellar cellar)
+            {
+                UseCellar(cellar.Button);
             }
             return;
         }

@@ -38,6 +38,9 @@ public static class TinyFarmUiActions
     public static readonly UiActionFamily<AlmanacButton, TinyFarmMenuMessage> Almanac = new(
         new UiActionId("almanac"), button => button.ToString().ToLowerInvariant(),
         button => new TinyFarmMenuMessage.Almanac(button));
+    public static readonly UiActionFamily<CellarButton, TinyFarmMenuMessage> Cellar = new(
+        new UiActionId("cellar"), button => button.ToString().ToLowerInvariant(),
+        button => new TinyFarmMenuMessage.Cellar(button));
     public static readonly UiActionFamily<FeastButton, TinyFarmMenuMessage> Feast = new(
         new UiActionId("feast"), button => button.ToString().ToLowerInvariant(),
         button => new TinyFarmMenuMessage.Feast(button));

@@ -387,6 +387,13 @@ public static class TinyFarmChunkedSaveCodec
 
         foreach (InventoryStack stack in state.InventoryStacks)
         {
+            if (stack.Choice < 0 || stack.Prime < 0 || (long)stack.Choice + stack.Prime > stack.Count
+                || (stack.Choice != 0 || stack.Prime != 0) && (!TinyFarmCultures.Enabled(state)
+                    || !definitions.Crops.Any(crop => crop.HarvestItemId == stack.Product)
+                        && !(TinyFarmVine.Enabled(state) && TinyFarmVine.Graded(stack.Product) && stack.Prime == 0)))
+            {
+                throw new InvalidDataException($"Invalid harvest grades for '{stack.Product}'.");
+            }
             if (!state.Actors.Any(actor => actor.Id == stack.Actor) || !definitions.Items.Any(item => item.Id == stack.Product) || stack.Count <= 0)
             {
                 throw new InvalidDataException($"Invalid inventory stack '{stack.Actor}/{stack.Product}'.");
@@ -649,6 +656,13 @@ public static class TinyFarmChunkedSaveCodec
         TinyFarmHarbour.Validate(state);
         TinyFarmGlass.Validate(state);
         TinyFarmFeast.Validate(state, definitions);
+        TinyFarmCellar.Validate(state);
+        TinyFarmBrewing.Validate(state);
+        TinyFarmVine.Validate(state);
+        TinyFarmVault.Validate(state);
+        TinyFarmMaster.Validate(state);
+        TinyFarmCircle.Validate(state);
+        TinyFarmGrand.Validate(state, definitions);
         FairProgress? fair = state.Slice?.Fair;
         if ((state.Version >= TinyFarmState.FairSaveVersion) != (fair is not null))
         {

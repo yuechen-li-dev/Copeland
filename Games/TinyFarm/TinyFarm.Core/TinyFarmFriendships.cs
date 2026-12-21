@@ -73,12 +73,20 @@ public static class TinyFarmFriendships
 
     public static bool CanOffer(TinyFarmDefinitions definitions, ProductId item)
     {
-        // Only regular harvests and cooked dishes. Reserve the mushrooms for Mara's supper.
+        if ((definitions.Identity.StartsWith(TinyFarmGrand.Prefix, StringComparison.Ordinal)
+            || definitions.Identity.StartsWith(TinyFarmCircle.Prefix, StringComparison.Ordinal))
+            && TinyFarmCircle.Sampleable(item))
+        {
+            return true;
+        }
+        // Reserve the mushrooms for Mara's supper.
         if (item == TinyFarmIds.SauteedHenOfTheWoods)
         {
             return false;
         }
-        if (TinyFarmTable.Specials.Any(special => special.Item == item) || TinyFarmProcessing.Find(item)?.Food is not null
+        if (TinyFarmVine.Fruits.Any(row => row.Raw.Id == item || row.Juice.Id == item)
+            || TinyFarmCellar.IsJar(item) || TinyFarmTable.Specials.Any(special => special.Item == item)
+            || TinyFarmProcessing.Find(item)?.Food is not null
             || TinyFarmGlass.Sweets.Any(row => row.Output == item) || TinyFarmGlass.Plants.Any(row => row.Raw == item))
         {
             return definitions.Items.Any(row => row.Id == item);
@@ -91,6 +99,10 @@ public static class TinyFarmFriendships
 
     public static GiftTaste Taste(TinyFarmState state, TinyFarmDefinitions definitions, ActorId id, ProductId product)
     {
+        if (TinyFarmCircle.Enabled(state) && TinyFarmCircle.Sampleable(product) && IsResident(state, id))
+        {
+            return TinyFarmCircle.GiftOpinion(state, id, product);
+        }
         if (id == TinyFarmFestival.Nell && product.Value == "tomato")
         {
             var gifts = Get(state, id).Discoveries;
@@ -102,6 +114,12 @@ public static class TinyFarmFriendships
 
     public static GiftTaste Taste(ActorId id, ProductId product) => (id.Value, product.Value) switch
     {
+        ("iona", "apple" or "apple-juice") or ("nell", "pear-juice") => GiftTaste.Loves,
+        ("ada", "grape-juice") or ("corin", "pineapple-juice") or ("bram", "orchard-slaw") => GiftTaste.Loves,
+        (_, "grapes" or "apple" or "pear" or "apple-juice" or "grape-juice"
+            or "pear-juice" or "pineapple-juice" or "orchard-slaw") => GiftTaste.Likes,
+        ("mara", "cellar-turnip") or ("ada", "rose-radish") or ("nell", "sunset-carrot") => GiftTaste.Loves,
+        ("bram", "sauerkraut") or ("elias", "jade-beans") or ("sela", "ember-pickle") => GiftTaste.Loves,
         ("bram" or "ada", "dark-chocolate") => GiftTaste.Loves,
         ("nell" or "iona", "vanilla-truffles") => GiftTaste.Loves,
         ("sela" or "corin", "dipped-rings") => GiftTaste.Loves,
@@ -219,7 +237,8 @@ public sealed partial class TinyFarmResolver
         {
             return Rejected(envelope, IntentReason.GiftAlreadyOffered);
         }
-        if (definitions is null || !TinyFarmFriendships.CanOffer(state, definitions, gift.Product))
+        if (definitions is null || !TinyFarmFriendships.CanOffer(state, definitions, gift.Product)
+            || TinyFarmCircle.Dry(gift.Villager) && TinyFarmVault.IsDrink(gift.Product))
         {
             return Rejected(envelope, IntentReason.UnsuitableGift);
         }
@@ -229,6 +248,11 @@ public sealed partial class TinyFarmResolver
             return Rejected(envelope, IntentReason.MissingIngredient);
         }
         var taste = TinyFarmFriendships.Taste(state, definitions, gift.Villager, gift.Product);
+        if (TinyFarmCircle.Enabled(state) && TinyFarmCircle.Sampleable(gift.Product))
+        {
+            var sample = TinyFarmCircle.Sample(state, gift.Product);
+            TinyFarmCircle.Remember(state, gift.Villager, sample, taste);
+        }
         if (taste != GiftTaste.Dislikes)
         {
             SetProductCount(state, actor.Id, gift.Product, count - 1);

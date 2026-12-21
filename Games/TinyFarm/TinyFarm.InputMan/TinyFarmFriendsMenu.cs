@@ -56,7 +56,8 @@ public sealed partial class TinyFarmGame
     {
         basket = State.InventoryStacks
             .Where(stack => stack.Actor == TinyFarmIds.Player && stack.Count > 0
-                && TinyFarmFriendships.CanOffer(State, Definitions, stack.Product))
+                && TinyFarmFriendships.CanOffer(State, Definitions, stack.Product)
+                && !(TinyFarmCircle.Dry(Story.Speaker) && TinyFarmVault.IsDrink(stack.Product)))
             .Select(stack => stack.Product)
             .OrderBy(item => item.Value, StringComparer.Ordinal)
             .ToArray();
@@ -225,6 +226,29 @@ public sealed partial class TinyFarmGame
             && TinyFarmStories.Echo(State, speaker) is string news)
         {
             return new VillageRemark(speaker, story.Role, news);
+        }
+        var toast = TinyFarmGrand.Progress(State).Album.FirstOrDefault(row => row.Guest == speaker && row.Day == yesterday);
+        if (toast is not null)
+        {
+            string name = toast.Entry.Bottle?.Name ?? Definitions.Item(toast.Entry.Sample.Product).Name;
+            string line = $"I found a flower from the table in my pocket. I can still taste that {name}.";
+            return new VillageRemark(speaker, story.Role, line);
+        }
+        var keepsake = TinyFarmCircle.Book(State, speaker).Gift;
+        if (keepsake is not null && keepsake.Day == yesterday)
+        {
+            string dish = Definitions.Item(keepsake.Sample.Product).Name;
+            string tag = keepsake.Sample.Lot > 0 ? $" from lot {keepsake.Sample.Lot}" : "";
+            string invitation = State.CurrentScene == TinyFarmSceneIds.Tavern
+                ? "Have a seat. Shall we compare notes?"
+                : "Meet me at the Kettle to compare notes?";
+            string thought = keepsake.Reaction switch
+            {
+                GiftTaste.Loves => $"I put the {dish}{tag} on the high shelf. I wanted a whole quiet hour for it.",
+                GiftTaste.Dislikes => $"Did anyone take the {dish}{tag}? I'd still sit down to try it with you.",
+                _ => $"I wrote down what I tasted in the {dish}{tag}. {invitation}"
+            };
+            return new VillageRemark(speaker, story.Role, thought);
         }
         if (TableGreeting(speaker) is { } supper)
         {

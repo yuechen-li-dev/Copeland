@@ -46,6 +46,26 @@ public sealed partial class TinyFarmGame
     {
         get
         {
+            if (State.CurrentScene == TinyFarmVine.Room)
+            {
+                return "THE ORCHARD";
+            }
+            if (State.CurrentScene == TinyFarmVault.Room)
+            {
+                return "THE PASSING YEARS";
+            }
+            if (State.CurrentScene == TinyFarmMaster.Room)
+            {
+                return "COOL CHAMBER";
+            }
+            if (State.CurrentScene == TinyFarmBrewing.Room)
+            {
+                return "GRAIN & HONEY";
+            }
+            if (State.CurrentScene == TinyFarmCellar.Room)
+            {
+                return "FARMHOUSE CELLAR";
+            }
             if (State.CurrentScene == TinyFarmFerry.Landing)
             {
                 return "WILLOW LANDING";
@@ -75,6 +95,82 @@ public sealed partial class TinyFarmGame
     /// <summary>Project the journal from the saved world. Deposits remain reversible until pickup.</summary>
     public JournalEntry[] JournalEntries()
     {
+        if (State.CurrentScene == TinyFarmMaster.Room)
+        {
+            var master = TinyFarmMaster.Progress(State);
+            string culture = master.Line is null ? "No starter" : TinyFarmMaster.Roots[master.Line.Root].Name;
+            string ice = master.Bath == 0 ? "Not installed" : "Empty";
+            if (master.Cooling is { } cold)
+            {
+                ice = TinyFarmCommerce.Today(State) >= cold.Due ? "Ready" : TinyFarmCalendar.Date(cold.Due).ToString();
+            }
+            return
+            [
+                new JournalEntry($"{culture}   /   {master.Batches} batches"),
+                new JournalEntry($"Trade   /   {master.Trade}"),
+                new JournalEntry($"Ice bath   /   {ice}"),
+                new JournalEntry("TAB   Cellarmaster")
+            ];
+        }
+        if (State.CurrentScene == TinyFarmVault.Room)
+        {
+            var vault = TinyFarmVault.Progress(State);
+            int today = TinyFarmCommerce.Today(State);
+            string Age(Vintage? wine) => wine is null ? "Empty" : $"{today - wine.Drawn} dawns";
+            return
+            [
+                new JournalEntry($"Oak   /   {Age(vault.Oak)}"),
+                new JournalEntry($"Mulberry   /   {Age(vault.Mulberry)}"),
+                new JournalEntry($"Racks   {vault.Count(BottleStore.West)} west   {vault.Count(BottleStore.East)} east"),
+                new JournalEntry($"Reserve   /   {vault.Count(BottleStore.Reserve)}")
+            ];
+        }
+        if (State.CurrentScene == TinyFarmVine.Room)
+        {
+            var rows = new List<JournalEntry>();
+            int day = TinyFarmCommerce.Today(State);
+            for (int i = 0; i < TinyFarmVine.Sites; i++)
+            {
+                var fruit = (Fruit)i;
+                var plant = TinyFarmVine.Progress(State).Get(fruit);
+                rows.Add(new JournalEntry($"{fruit}   /   {TinyFarmVine.Stage(fruit, plant, day)}"));
+            }
+            rows.Add(new JournalEntry("TAB   Fruit book"));
+            return rows.ToArray();
+        }
+        if (State.CurrentScene == TinyFarmBrewing.Room)
+        {
+            var brewing = TinyFarmBrewing.Progress(State);
+            var entries = new List<JournalEntry>();
+            for (int i = 0; i < TinyFarmBrewing.Capacity; i++)
+            {
+                var batch = brewing.Get(i);
+                var stage = TinyFarmBrewing.Stage(batch, TinyFarmCommerce.Today(State));
+                string name = batch is null ? "Vat" : TinyFarmBrewing.Recipes[(int)batch.Recipe].Drink.Name;
+                entries.Add(new JournalEntry($"{i + 1}   {name} / {stage}"));
+            }
+            entries.Add(new JournalEntry("TAB then B   Vault"));
+            return entries.ToArray();
+        }
+        if (State.CurrentScene == TinyFarmCellar.Room)
+        {
+            var cellar = TinyFarmCellar.Progress(State);
+            var rows = new List<JournalEntry>();
+            for (int i = 0; i < TinyFarmCellar.Capacity; i++)
+            {
+                var batch = cellar.Get(i);
+                string label = "Empty";
+                if (batch is not null)
+                {
+                    var recipe = TinyFarmCellar.Recipes[(int)batch.Recipe];
+                    var stage = TinyFarmCellar.Stage(batch, TinyFarmCommerce.Today(State));
+                    label = $"{recipe.Name}   /   {stage}";
+                }
+                rows.Add(new JournalEntry($"{i + 1}   {label}"));
+            }
+            rows.Add(new JournalEntry("TAB   Cellar book"));
+            return rows.ToArray();
+        }
         if (State.CurrentScene == TinyFarmFerry.Landing)
         {
             var stage = TinyFarmFerry.Stage(State);

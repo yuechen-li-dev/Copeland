@@ -55,6 +55,30 @@ public static class TinyFarmChapterUpgrade
     public static JsonNode AddCommerce(JsonNode node, TinyFarmDefinitions current) =>
         UpgradeVillage(node, current, TinyFarmCommerce.Prefix);
 
+    public static JsonNode AddGrand(JsonNode node, TinyFarmDefinitions current) =>
+        UpgradeVillage(node, current, TinyFarmGrand.Prefix);
+
+    public static JsonNode AddCircle(JsonNode node, TinyFarmDefinitions current) =>
+        UpgradeVillage(node, current, TinyFarmCircle.Prefix);
+
+    public static JsonNode AddMaster(JsonNode node, TinyFarmDefinitions current) =>
+        UpgradeVillage(node, current, TinyFarmMaster.Prefix);
+
+    public static JsonNode AddVault(JsonNode node, TinyFarmDefinitions current) =>
+        UpgradeVillage(node, current, TinyFarmVault.Prefix);
+
+    public static JsonNode AddVine(JsonNode node, TinyFarmDefinitions current) =>
+        UpgradeVillage(node, current, TinyFarmVine.Prefix);
+
+    public static JsonNode AddBrewing(JsonNode node, TinyFarmDefinitions current) =>
+        UpgradeVillage(node, current, TinyFarmBrewing.Prefix);
+
+    public static JsonNode AddCultures(JsonNode node, TinyFarmDefinitions current) =>
+        UpgradeVillage(node, current, TinyFarmCultures.Prefix);
+
+    public static JsonNode AddCellar(JsonNode node, TinyFarmDefinitions current) =>
+        UpgradeVillage(node, current, TinyFarmCellar.Prefix);
+
     public static JsonNode AddFeast(JsonNode node, TinyFarmDefinitions current) =>
         UpgradeVillage(node, current, TinyFarmFeast.Prefix);
 

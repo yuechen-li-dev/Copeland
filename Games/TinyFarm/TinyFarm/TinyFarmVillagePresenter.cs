@@ -73,6 +73,55 @@ internal sealed partial class TinyFarmWorldPresenter
 
     private void AddVillageSprites(TinyFarmFrame frame, TimeSpan elapsed)
     {
+        if (frame.ActiveScene == TinyFarmCellar.Room)
+        {
+            if (TinyFarmBrewing.Enabled(game.State))
+            {
+                VillageProp("brew-door", "brew-door", 12.5, 4.45, elapsed, depth: 3.5);
+            }
+            if (TinyFarmMaster.Enabled(game.State))
+            {
+                VillageProp("ice-door", "ice-door", 2.5, 4.45, elapsed, depth: 3.5);
+            }
+            AddCrocks(elapsed);
+            return;
+        }
+        if (frame.ActiveScene == TinyFarmMaster.Room)
+        {
+            AddWorkshop(elapsed);
+            return;
+        }
+        if (frame.ActiveScene == TinyFarmBrewing.Room)
+        {
+            if (TinyFarmVine.Enabled(game.State))
+            {
+                VillageProp("press", "fruit-press", 2.5, 4.77, elapsed, depth: 3.6);
+                if (TinyFarmVine.Progress(game.State).Jar is not null)
+                {
+                    VillageProp("souring", "vinegar", 3.33, 4.9, elapsed, depth: 3.7);
+                }
+            }
+            if (TinyFarmVault.Enabled(game.State))
+            {
+                VillageProp("vault-door", "vault-door", 12.5, 4.45, elapsed, depth: 3.5);
+            }
+            AddVats(elapsed);
+            return;
+        }
+        if (frame.ActiveScene == TinyFarmVault.Room)
+        {
+            AddVault(elapsed);
+            return;
+        }
+        if (frame.ActiveScene == TinyFarmSceneIds.Residence && TinyFarmCellar.Enabled(game.State))
+        {
+            VillageProp("cellar-hatch", "hatch", 9.5, 5.04, elapsed, depth: 3.5);
+        }
+        if (frame.ActiveScene == TinyFarmVine.Room)
+        {
+            AddOrchard(elapsed);
+            return;
+        }
         AddTableDecorations(frame.ActiveScene, elapsed);
         if (frame.ActiveScene == TinyFarmFerry.Landing)
         {
@@ -84,6 +133,10 @@ internal sealed partial class TinyFarmWorldPresenter
             if (TinyFarmGlass.Open(game.State))
             {
                 VillageProp("conservatory", "glasshouse", 12.63, 4.43, elapsed);
+            }
+            if (TinyFarmVine.Enabled(game.State))
+            {
+                VillageProp("vine-gate", "vine-gate", 16.35, 3.95, elapsed, depth: 3.48);
             }
             VillageProp("lane", "sign", 16.88, 8.75, elapsed);
             AddTuft("lane-flowers", 17.26, 8.8, elapsed, .83, false);
@@ -243,6 +296,7 @@ internal sealed partial class TinyFarmWorldPresenter
         if (TinyFarmFair.Open(game.State))
         {
             VillageProp("long-table", "feast", 4.22, 7.02, elapsed);
+            AddVintagePrizes(elapsed);
             if (game.State.Minute % 1440 >= TinyFarmFestival.Dusk)
             {
                 float time = game.State.Slice!.Tick / 60f;
@@ -256,6 +310,32 @@ internal sealed partial class TinyFarmWorldPresenter
         VillageProp("west-blooms", tub, 9.08, 8.22, elapsed, size: .81);
         VillageProp("east-blooms", tub, 10.92, 8.22, elapsed, mirror: true, size: .81);
         VillageProp("stall-blooms", tub, 3.28, 10.28, elapsed);
+    }
+
+    private void AddVintagePrizes(TimeSpan elapsed)
+    {
+        if (game.State.Slice?.Grand is not { } book)
+        {
+            return;
+        }
+        int today = TinyFarmFair.Today(game.State);
+        foreach (var row in book.Album)
+        {
+            if (row.Day != today)
+            {
+                break;
+            }
+            if (row.Page is GrandPage.Garden or GrandPage.Cellar)
+            {
+                int medal = (int)TinyFarmGrand.Medal(row.Entry, row.Day) - 1;
+                double x = row.Page == GrandPage.Garden ? 4.05 : 4.95;
+                VillageProp("ribbon-" + row.Page, "prize-" + medal, x, 9.17, elapsed, depth: 10.19, size: .73);
+            }
+            else if (row.Page == GrandPage.Toast)
+            {
+                VillageProp("raised-glasses", "prize-5", 4.22, 6.50, elapsed, depth: 7.05, size: .72);
+            }
+        }
     }
 
     private void VillageProp(string id, string pose, double x, double y, TimeSpan elapsed, bool mirror = false,
@@ -307,6 +387,26 @@ internal sealed partial class TinyFarmWorldPresenter
 
     private void VillageLights(VulkanOrderedQuadRenderer pass, TinyFarmFrame frame, float time)
     {
+        if (frame.ActiveScene == TinyFarmCellar.Room)
+        {
+            CellarLights(pass, time);
+            return;
+        }
+        if (frame.ActiveScene == TinyFarmBrewing.Room)
+        {
+            BrewhouseLights(pass, time);
+            return;
+        }
+        if (frame.ActiveScene == TinyFarmVault.Room)
+        {
+            VaultLights(pass, time);
+            return;
+        }
+        if (frame.ActiveScene == TinyFarmMaster.Room)
+        {
+            ChamberLights(pass, time);
+            return;
+        }
         if (frame.ActiveScene == TinyFarmSceneIds.Farm && TinyFarmGlass.Open(game.State))
         {
             float warmth = .045f + .33f * light.Night;

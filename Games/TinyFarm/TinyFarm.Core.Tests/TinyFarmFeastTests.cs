@@ -56,6 +56,23 @@ public sealed class TinyFarmFeastTests : TinyFarmTrialFarm
     }
 
     [Fact]
+    public void NellRaisesAnAlcoholFreeToastAtTheHostedFeast()
+    {
+        var state = Act(Winter(), new FeastIntent(Plan, 101, false));
+        state.Minute = 101 * 1440 + Opens;
+        var dish = TinyFarmCircle.Partner(Plan.Friend).Dish.Id;
+        state.MutableInventoryStacks.Add(new InventoryStack(Player, dish, 2));
+        var toast = new GrandIntent(GrandAction.Toast, 102, 0, 0, dish);
+        Act(state, toast, IntentReason.CellarUnavailable);
+        state = Act(state, new FeastIntent(Plan, 102, true));
+        Assert.Equal(Plan.Friend, TinyFarmGrand.Guest(state));
+        state = RoundTrip(Act(state, toast));
+        Assert.Equal(1, state.ProductCount(Player, dish));
+        Assert.Equal(Plan.Friend, TinyFarmGrand.Progress(state).Album[0].Guest);
+        Act(state, toast with { Revision = 1 }, IntentReason.CellarUnavailable);
+    }
+
+    [Fact]
     public void NoUnpickedCropsUnlearnedDishesStrangersOrUnvisitedPorts()
     {
         var state = Winter();

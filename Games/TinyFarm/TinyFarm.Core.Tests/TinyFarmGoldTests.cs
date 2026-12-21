@@ -151,17 +151,39 @@ public sealed class TinyFarmGoldTests : TinyFarmTrialFarm
 public abstract class TinyFarmTrialFarm
 {
     protected static readonly ActorId Player = TinyFarmIds.Player;
-    protected readonly TinyFarmDefinitions definitions = TinyFarmFeastContent.Load();
+    protected readonly TinyFarmDefinitions definitions = TinyFarmGrandContent.Load();
 
     protected TinyFarmState Farm(string location, int wave = 3)
     {
         using var game = new TinyFarmGame(new TinyFarmMemorySaveStore(), TinyFarmChapter.Village);
         game.Start();
-        game.Execute(new WaitIntent(180));
+        game.Execute(new WaitIntent(location == "tavern" ? 65 : 180));
         var walk = new TinyFarmWalkthrough(game);
-        if (location == "residence")
+        if (location == "orchard")
+        {
+            walk.Walk(new GridPosition(8, 7));
+            walk.Walk(new GridPosition(13, 8));
+            walk.Portal("orchard-gate");
+        }
+        else if (location is "residence" or "cellar" or "brewhouse" or "reserve-vault" or "cool-chamber")
         {
             walk.Portal("residence-entrance");
+            if (location is "cellar" or "brewhouse" or "reserve-vault" or "cool-chamber")
+            {
+                walk.Portal("cellar-hatch");
+            }
+            if (location == "cool-chamber")
+            {
+                walk.Portal("ice-door");
+            }
+            if (location is "brewhouse" or "reserve-vault")
+            {
+                walk.Portal("brew-door");
+                if (location == "reserve-vault")
+                {
+                    walk.Portal("vault-door");
+                }
+            }
         }
         else
         {
@@ -173,6 +195,10 @@ public abstract class TinyFarmTrialFarm
                 walk.Walk(new GridPosition(27, 7));
                 walk.Portal("ferry-path");
                 walk.Approach(ScenePosition.FromGrid(new GridPosition(8, 6)));
+            }
+            else if (location == "tavern")
+            {
+                walk.Portal("tavern-entrance");
             }
             else if (location != "square")
             {

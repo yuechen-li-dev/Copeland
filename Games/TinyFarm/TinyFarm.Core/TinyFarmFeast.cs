@@ -12,7 +12,8 @@ public static class TinyFarmFeast
     public const int Opens = 16 * 60;
     public const int Closes = 21 * 60;
 
-    public static bool Enabled(TinyFarmState state) => state.Slice?.Fair is not null
+    public static bool Enabled(TinyFarmState state) => TinyFarmCellar.Enabled(state)
+        || state.Slice?.Fair is not null
         && state.DefinitionSetId?.StartsWith(Prefix, StringComparison.Ordinal) == true;
 
     public static bool Ready(TinyFarmState state) => Enabled(state) && state.Slice!.Glass is { FirstSweet: > 0 };
