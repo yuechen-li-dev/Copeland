@@ -46,7 +46,7 @@ internal sealed unsafe class VulkanModel3DBatches : IDisposable
         get => previousVertexFrames[frames?.Slot ?? 0];
         set => previousVertexFrames[frames?.Slot ?? 0] = value;
     }
-    private NativeModel3DVertex[] previousPacked = [];
+    private NativeModel3DVertex[] packed = [];
     private string[] previousIdentities = [];
     private readonly bool temporal;
     private readonly int uniformBytes;
@@ -136,7 +136,9 @@ internal sealed unsafe class VulkanModel3DBatches : IDisposable
         }
     }
 
-    public void Upload(IReadOnlyList<NativeModel3DBatch> batches, Matrix4x4 clip, Vector3 eye, float[] lighting, Matrix4x4 previousClip, bool resetHistory, IReadOnlyList<ModelMaterial>? retainedMaterials = null, bool bindlessRetained = false)
+    public void Upload(IReadOnlyList<NativeModel3DBatch> batches, Matrix4x4 clip, Vector3 eye, float[] lighting,
+        Matrix4x4 previousClip, bool resetHistory, IReadOnlyList<ModelMaterial>? retainedMaterials = null,
+        bool bindlessRetained = false, FoliageWind3D wind = default, FoliageWind3D previousWind = default)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         retainedMaterials ??= [];
@@ -193,6 +195,12 @@ internal sealed unsafe class VulkanModel3DBatches : IDisposable
                     anisotropy.X, anisotropy.Y, anisotropy.Z, anisotropy.W } : []];
             if (surfaceOnly)
             {
+                // Deferred lighting runs later. Use the three forward lighting
+                // rows for the instanced surface and its previous-frame pose.
+                wind.Pack(data.AsSpan(36), m);
+                previousWind.Pack(data.AsSpan(40), m);
+                data[44] = m.WindLimit;
+                data[45] = m.TerrainBlend ? 1 : 0;
                 // SurfaceModel has an explicit profile in the same packed slot
                 // that forward-only shaders use for ground ambient radiance.
                 var profile = PackSurfaceProfile(m);
@@ -228,8 +236,9 @@ internal sealed unsafe class VulkanModel3DBatches : IDisposable
             vertices?.Dispose();
             vertices = candidate;
         }
-        NativeModel3DVertex[] packed = batches.SelectMany(item => item.Vertices).ToArray();
-        Require(vertices.Write(MemoryMarshal.AsBytes(packed.AsSpan())).Success, "Model vertex upload failed.");
+        // Upload the last pose to this slot before overwriting the CPU staging
+        // array. Mapped writes copy immediately, so the GPU never reads this array.
+        bool correspondence = false;
         if (temporal)
         {
             if (previousVertices is null || previousVertices.SizeBytes < bytes)
@@ -239,11 +248,25 @@ internal sealed unsafe class VulkanModel3DBatches : IDisposable
                     bytes, VulkanBufferUsage.Vertex, VulkanMemoryUsage.CpuToGpu, "static-model.previous");
             }
             string[] identities = batches.Select(batch => batch.TemporalIdentity ?? (batch.Material.Slot + ":" + batch.Vertices.Length)).ToArray();
-            bool correspondence = !resetHistory && previousPacked.Length == packed.Length && identities.SequenceEqual(previousIdentities);
-            var previous = correspondence ? previousPacked : packed;
-            Require(previousVertices.Write(MemoryMarshal.AsBytes(previous.AsSpan())).Success, "Previous model upload failed.");
-            previousPacked = packed;
+            correspondence = !resetHistory && packed.Length == count && identities.SequenceEqual(previousIdentities);
+            if (correspondence)
+            {
+                Require(previousVertices.Write(MemoryMarshal.AsBytes(packed.AsSpan())).Success, "Previous model upload failed.");
+            }
             previousIdentities = identities;
+        }
+        if (packed.Length != count) packed = GC.AllocateUninitializedArray<NativeModel3DVertex>(count);
+        int offset = 0;
+        foreach (var batch in batches)
+        {
+            batch.Vertices.CopyTo(packed, offset);
+            offset += batch.Vertices.Length;
+        }
+        var current = MemoryMarshal.AsBytes(packed.AsSpan());
+        Require(vertices.Write(current).Success, "Model vertex upload failed.");
+        if (temporal && !correspondence)
+        {
+            Require(previousVertices!.Write(current).Success, "Previous model upload failed.");
         }
     }
 
@@ -458,7 +481,13 @@ internal sealed unsafe class VulkanModel3DBatches : IDisposable
     {
         string[] fields = ["clipX", "clipY", "clipZ", "clipW", "eye", "baseColor", "factors", "emissiveAlpha", "flags", "light", "sun", "sky", "ground",
             "shadowX", "shadowY", "shadowZ", "shadowW", "shadowParameters"];
-        if (program.PixelTargets.Count == 7) fields[12] = "subsurfaceProfile";
+        if (program.PixelTargets.Count == 7)
+        {
+            fields[9] = "wind";
+            fields[10] = "previousWind";
+            fields[11] = "landscape";
+            fields[12] = "subsurfaceProfile";
+        }
         string[] inputs = ["float3", "float3", "float4", "float2", "float4"];
         bool temporal = program.VertexInputs.Count == 6;
         if (temporal)

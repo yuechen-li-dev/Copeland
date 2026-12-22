@@ -1,0 +1,27 @@
+{
+  "rally-lod1.glb": {
+    "url": "https://tevy.dev/models/rally-car/v1/lod1.glb",
+    "size": 347216,
+    "sha256": "40b963744bb7e3adc7e759b0e7146a21a1764237c8ac3506baba22afeff9b369"
+  },
+  "meshoptimizer.tgz": {
+    "url": "https://registry.npmjs.org/meshoptimizer/-/meshoptimizer-0.24.0.tgz",
+    "size": 63049,
+    "sha256": "27232044b498d45182ee1810b661d1c1d74fff5eb376f9a82febb80482ca3269"
+  },
+  "gravel_Diffuse.jpg": {
+    "size": 2871851,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/gravel_road/gravel_road_diff_2k.jpg",
+    "sha256": "6313bb65816f2890a247cb9a5bae003ddef98cf55099d5abaf543a88e0ab3180"
+  },
+  "gravel_nor_gl.jpg": {
+    "size": 3613956,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/gravel_road/gravel_road_nor_gl_2k.jpg",
+    "sha256": "4fc9dfc7ebfe58e531225dc55b9c89d89c1abb51670e62da086f2a8fa4fb71db"
+  },
+  "gravel_arm.jpg": {
+    "size": 1184014,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/gravel_road/gravel_road_arm_2k.jpg",
+    "sha256": "0ee75272a5fe1aec2f7f894fa1757bd69fb3a7baa88172383bf35af85b763fb7"
+  }
+}

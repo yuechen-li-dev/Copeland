@@ -1,5 +1,5 @@
 import { PackAnisotropy } from "./OpenPbrAnisotropy3D";
-import { SurfaceMaterial, SurfaceData, EvaluateSurfaceMaterial } from "./SurfaceMaterial3D";
+import { SurfaceMaterial, SurfaceData, EvaluateSurfaceMaterial, EvaluateSurfaceSamples } from "./SurfaceMaterial3D";
 import { TemporalProjection } from "./TemporalGeometry";
 import { Unit, Sub3, ShadowVisibility, Dot3, Scale3, Mul3, DirectLight, HemisphereLight, Add3, Cross3, LimitRadiance } from "./Lighting3D";
 
@@ -20,9 +20,9 @@ record StaticModelMaterial {
     factors: float4;
     emissiveAlpha: float4;
     flags: float4;
-    light: float4;
-    sun: float4;
-    sky: float4;
+    wind: float4;
+    previousWind: float4;
+    landscape: float4;
     // RGB diffusion weight, world-space support radius. Shared lighting owns ambient radiance.
     subsurfaceProfile: float4;
     shadowX: float4;
@@ -104,15 +104,45 @@ function VertexMain(input: VertexInput, uniforms: MaterialResources): ModelVaryi
     };
 }
 
-@pixel
-function PixelMain(input: ModelVaryings, uniforms: MaterialResources, resources: ModelResources, builtins: PixelBuiltins): ModelOutput {
+function BlendMap(first: float4, second: float4, t: f32): float4 {
+    return float4(first.x + (second.x - first.x) * t, first.y + (second.y - first.y) * t,
+        first.z + (second.z - first.z) * t, first.w + (second.w - first.w) * t);
+}
+
+// Both albedos are sampled through sRGB views. Blend normals in the same
+// tangent basis and let the surface evaluator normalize the filtered result.
+function TerrainSurface(input: ModelVaryings, material: SurfaceMaterial, maps: ModelResources, front: bool): SurfaceData {
+    if (!front && material.flags.z < 0.5) { Discard(); }
+    let cover: f32 = Clamp(input.color.w, 0.0, 1.0);
+    let ground: float4 = Sample(maps.baseMap, maps.baseSampler, input.uv);
+    let leaves: float4 = Sample(maps.emissiveMap, maps.emissiveSampler, input.uv);
+    let color: float4 = BlendMap(ground, leaves, cover) * input.color * material.baseColor;
+    let normal: float4 = BlendMap(Sample(maps.normalMap, maps.normalSampler, input.uv),
+        Sample(maps.occlusionMap, maps.occlusionSampler, input.uv), cover);
+    let pairs: float4 = Sample(maps.metalMap, maps.metalSampler, input.uv);
+    let rough: f32 = pairs.y + (pairs.w - pairs.y) * cover;
+    let ao: f32 = pairs.x + (pairs.z - pairs.x) * cover;
+    return EvaluateSurfaceSamples(input.normal, input.tangent, front, material,
+        float4(color.x, color.y, color.z, 1.0), float4(0.0, 0.0, 0.0, 0.0), normal,
+        float4(0.0, rough, 0.0, 1.0), float4(ao, ao, ao, 1.0));
+}
+
+function ModelSurface(input: ModelVaryings, uniforms: MaterialResources, resources: ModelResources, front: bool): SurfaceData {
     let material: SurfaceMaterial = { baseColor: uniforms.material.baseColor, factors: uniforms.material.factors,
         emissiveAlpha: uniforms.material.emissiveAlpha, flags: uniforms.material.flags,
         subsurfaceProfile: uniforms.material.subsurfaceProfile };
-    let surface: SurfaceData = EvaluateSurfaceMaterial(input.normal, input.color, input.uv, input.tangent, builtins.frontFace, material,
+    if (uniforms.material.landscape.y > 0.5) {
+        return TerrainSurface(input, material, resources, front);
+    }
+    return EvaluateSurfaceMaterial(input.normal, input.color, input.uv, input.tangent, front, material,
         resources.baseMap, resources.baseSampler, resources.metalMap, resources.metalSampler,
         resources.normalMap, resources.normalSampler, resources.occlusionMap, resources.occlusionSampler,
         resources.emissiveMap, resources.emissiveSampler);
+}
+
+@pixel
+function PixelMain(input: ModelVaryings, uniforms: MaterialResources, resources: ModelResources, builtins: PixelBuiltins): ModelOutput {
+    let surface: SurfaceData = ModelSurface(input, uniforms, resources, builtins.frontFace);
     return { color: surface.color, motion: TemporalProjection(input.currentClip, input.previousClip),
         normal: surface.normal, emission: surface.emission, subsurface: surface.subsurface, sheen: uniforms.material.sheen,
         anisotropy: PackAnisotropy(surface.normal, input.tangent, uniforms.material.anisotropy) };

@@ -26,6 +26,11 @@ public sealed record ModelMaterial(string Slot)
     public bool SpecularAntiAliasing { get; init; }
     /// <summary>Opaque vertex alpha is an authored wetness amount. Base opacity must remain one.</summary>
     public bool VertexWetness { get; init; }
+    /// <summary>Native terrain surface. Vertex alpha blends two packed, opaque dielectric materials.</summary>
+    public bool TerrainBlend { get; init; }
+    /// <summary>Horizontal bend per metre above the instance root. Zero keeps the mesh rigid.</summary>
+    public float WindFlexibility { get; init; }
+    public float WindLimit { get; init; } = .08f;
     public float PackedSurfaceFlags => (SpecularAntiAliasing ? 1 : 0) + (VertexWetness ? 2 : 0);
     public float NormalScale { get; init; } = 1;
     public float OcclusionStrength { get; init; } = 1;
@@ -56,6 +61,18 @@ public sealed record ModelMaterial(string Slot)
 
     public void Validate()
     {
+        if (!float.IsFinite(WindFlexibility) || WindFlexibility < 0
+            || !float.IsFinite(WindLimit) || WindLimit <= 0
+            || WindFlexibility > 0 && (AlphaBlend || Transmission > 0))
+        {
+            throw new InvalidDataException($"Invalid wind response for '{Slot}'.");
+        }
+        if (TerrainBlend && (AlphaMask || AlphaBlend || VertexWetness || Unlit || Transmission > 0
+            || WindFlexibility > 0 || Metallic != 0 || Emissive != Vector3.Zero
+            || Textures().Any(channel => channel is null)))
+        {
+            throw new InvalidDataException($"Terrain '{Slot}' requires five packed maps and opaque dielectric shading.");
+        }
         Water?.Validate();
         Clearcoat?.Validate();
         Sheen?.Validate();

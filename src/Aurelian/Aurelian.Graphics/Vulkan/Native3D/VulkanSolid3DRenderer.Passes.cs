@@ -5,6 +5,7 @@ using Aurelian.Graphics.Vulkan.Commanding.RenderPasses;
 using Aurelian.Graphics.Vulkan.Native2D;
 using Aurelian.Graphics.Vulkan.Resources.Textures;
 using Aurelian.Graphics.Vulkan.Resources.Buffers;
+using Aurelian.Rendering.Contracts.Lighting;
 using Aurelian.Rendering.Contracts.Models;
 using Silk.NET.Vulkan;
 
@@ -37,7 +38,7 @@ public sealed unsafe partial class VulkanSolid3DRenderer
                     shadowPass.Draw(command, shadowBegin.Scope!.Value, gpuGeometry.Buffer, gpuGeometry.VertexCount);
                 }
                 modelRenderer?.DrawShadows(command, shadowBegin.Scope!.Value, shadowPass, models);
-                retainedModels?.DrawShadows(command, shadowBegin.Scope!.Value, shadowPass);
+                retainedModels?.DrawShadows(command, shadowBegin.Scope!.Value, shadowPass, shadowCamera);
             }
             Require(encoder.End(plant, command, shadowBegin.Scope!.Value).Success, "Shadow pass end failed.");
             Vulkan3DPass.SampleAfterRendering(plant, command, shadowMap);
@@ -55,7 +56,7 @@ public sealed unsafe partial class VulkanSolid3DRenderer
                     if (state.VertexCount > 0) pass.Draw(command, cascadeBegin.Scope!.Value, vertices, (uint)state.VertexCount);
                     if (gpuGeometry is not null) pass.Draw(command, cascadeBegin.Scope!.Value, gpuGeometry.Buffer, gpuGeometry.VertexCount);
                     modelRenderer?.DrawShadows(command, cascadeBegin.Scope!.Value, pass, models);
-                    retainedModels?.DrawShadows(command, cascadeBegin.Scope!.Value, pass);
+                    retainedModels?.DrawShadows(command, cascadeBegin.Scope!.Value, pass, cascades.Cameras[index + 1]);
                 }
                 Require(encoder.End(plant, command, cascadeBegin.Scope!.Value).Success, "Directional cascade end failed.");
                 surfaceLighting.FinishCascade(command, index);
@@ -81,7 +82,7 @@ public sealed unsafe partial class VulkanSolid3DRenderer
                 if (state.VertexCount > 0) pass.Draw(command, spotBegin.Scope!.Value, vertices, (uint)state.VertexCount);
                 if (gpuGeometry is not null) pass.Draw(command, spotBegin.Scope!.Value, gpuGeometry.Buffer, gpuGeometry.VertexCount);
                 if (models.Count > 0) modelRenderer!.DrawShadows(command, spotBegin.Scope!.Value, pass, models);
-                retainedModels?.DrawShadows(command, spotBegin.Scope!.Value, pass);
+                retainedModels?.DrawShadows(command, spotBegin.Scope!.Value, pass, surfaceLighting.ShadowCamera(index));
                 Require(encoder.End(plant, command, spotBegin.Scope!.Value).Success, "Local shadow pass end failed.");
                 surfaceLighting.FinishShadow(command, index);
             }
@@ -199,8 +200,18 @@ public sealed unsafe partial class VulkanSolid3DRenderer
             {
                 historyWeight = Math.Min(historyWeight, .5f);
             }
+            bool staticCoverage = settings.StabilizeStaticCoverage && useTemporal && !ScaledOutput
+                && state.Instances is NativeInstanceSet3D { HasMotion: false }
+                && ReferenceEquals(state.Instances, previousResidentSet)
+                && state.VertexCount == 0 && state.GpuGeometry is null
+                && (state.Models.Count == 0 || state.Models.All(batch => !string.IsNullOrEmpty(batch.TemporalIdentity)))
+                && !state.HasParticles && !state.HasRefraction && !state.HasTransparency
+                && LocalLights.Count == 0 && DynamicDiffuse.Mode == DynamicDiffuseMode3D.Off
+                && !settings.SharpReflections
+                && settings.GlossyReflections == GlossyReflectionMode3D.Off;
             state.Resolved = temporal!.Resolve(command, outputVertices!, state.Resolved!, motion!, historyWeight,
-                surfaceLighting?.ReflectionOutput, accumulate: useTemporal);
+                surfaceLighting?.ReflectionOutput, accumulate: useTemporal, staticCoverage: staticCoverage,
+                animated: state.Models.Count > 0 || state.Instances is NativeInstanceSet3D { HasWind: true } && Wind != previousWind);
         }
         gpuTimings?.Mark(command, 5);
     }

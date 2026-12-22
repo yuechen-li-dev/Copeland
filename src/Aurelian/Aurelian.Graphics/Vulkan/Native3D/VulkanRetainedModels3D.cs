@@ -19,6 +19,7 @@ namespace Aurelian.Graphics.Vulkan.Native3D;
 
 public sealed record RetainedModel3DPrograms(CompiledGraphicsProgram Vertex, CompiledGraphicsProgram Shadow)
 {
+    public CompiledGraphicsProgram? CutoutShadow { get; init; }
     public ClusterVisibilityPrograms? Visibility { get; init; }
     public CompiledGraphicsProgram? Bindless { get; init; }
     public VisibilityBufferPrograms? VisibilityBuffer { get; init; }
@@ -41,6 +42,9 @@ internal sealed unsafe partial class VulkanRetainedModels3D : IDisposable
     private readonly AurelianVulkanGraphicsPipeline pipeline;
     private readonly Dictionary<NativeMesh3D, GpuMesh3D> meshes = new();
     private readonly Dictionary<Vulkan3DPass, AurelianVulkanGraphicsPipeline> shadows = new();
+    private readonly Dictionary<Vulkan3DPass, AurelianVulkanGraphicsPipeline> cutoutPipelines = new();
+    private readonly Dictionary<(Vulkan3DPass Pass, ModelMaterial Material), Vulkan3DFrameBindings> cutoutBindings = new();
+    private DescriptorSetLayout cutoutLayout;
     private readonly AurelianVulkanBuffer?[] instances = new AurelianVulkanBuffer?[VulkanFrameInFlightSet.Count];
     private Dictionary<string, (NativeMesh3D Mesh, Matrix4x4 Transform)> previous = new(StringComparer.Ordinal);
     private readonly List<DrawGroup> groups = [];
@@ -53,7 +57,11 @@ internal sealed unsafe partial class VulkanRetainedModels3D : IDisposable
     private int motionReuses;
     private readonly bool[] residentSlots = new bool[VulkanFrameInFlightSet.Count];
     private readonly List<VulkanClusterVisibility3D> visibility = [];
+    private VulkanClusterVisibility3D.Kernels? cullingKernels;
+    private VulkanClusterVisibility3D.Kernels? hzbKernels;
     public bool HasVisibility => visibility.Count > 0;
+    public bool SupportsWindShadows => programs.CutoutShadow is not null;
+    public FoliageWind3D Wind { get; set; }
 
     private sealed record DrawGroup(GpuMesh3D Mesh, ModelMaterial Material, uint First, uint Count);
 
@@ -85,7 +93,7 @@ internal sealed unsafe partial class VulkanRetainedModels3D : IDisposable
         pipeline = CreatePipeline(pass, linked, materials.DescriptorLayout, shadow: false);
     }
 
-    public void Prepare(NativeMesh3D mesh)
+    public void Prepare(NativeMesh3D mesh, bool streamed = false)
     {
         if (meshes.ContainsKey(mesh))
         {
@@ -96,7 +104,7 @@ internal sealed unsafe partial class VulkanRetainedModels3D : IDisposable
         {
             throw new InvalidOperationException("AUR-MESH-006: Retained mesh residency exceeds the declared 256 MiB budget.");
         }
-        var gpu = new GpuMesh3D(plant, allocator, commands, fences, mesh);
+        var gpu = new GpuMesh3D(plant, allocator, commands, fences, mesh, mapped: streamed && bytes <= 256 * 1024);
         meshes.Add(mesh, gpu);
         residentBytes += bytes;
         uploadedMeshes++;
@@ -116,7 +124,16 @@ internal sealed unsafe partial class VulkanRetainedModels3D : IDisposable
             throw new ArgumentOutOfRangeException(nameof(admissionMode));
         }
         var nextResident = source as NativeInstanceSet3D;
-        bool continuing = admissionMode == NativeRasterAdmissionMode3D.Automatic
+        if (nextResident?.StreamData is not null && !useBindless && !useVisibilityBuffer
+            && admissionMode == NativeRasterAdmissionMode3D.Automatic && programs.Visibility is not null
+            && (streaming || CanCull()))
+        {
+            UploadStream(nextResident);
+            return;
+        }
+        bool leavingStream = streaming;
+        streaming = false;
+        bool continuing = !leavingStream && admissionMode == NativeRasterAdmissionMode3D.Automatic
             && nextResident?.Continues(resident) == true
             && useBindless == BindlessActive && useVisibilityBuffer == VisibilityBufferActive;
         if (continuing)
@@ -126,18 +143,12 @@ internal sealed unsafe partial class VulkanRetainedModels3D : IDisposable
             motionReuses++;
         }
         HierarchicalZActive = useHierarchicalZ;
-        if (!ReferenceEquals(resident, source) || useBindless != BindlessActive || useVisibilityBuffer != VisibilityBufferActive)
+        if (leavingStream || !ReferenceEquals(resident, source) || useBindless != BindlessActive || useVisibilityBuffer != VisibilityBufferActive)
         {
             topologyAdmissions++;
-            foreach (var item in visibility) frames.Retire(item);
-            visibility.Clear();
-            if (visibilityBuffer is not null) frames.Retire(visibilityBuffer);
-            visibilityBuffer = null;
+            RetireTopology();
             resident = source as NativeInstanceSet3D;
             Array.Clear(residentSlots);
-            if (bindlessTable is not null) frames.Retire(bindlessTable);
-            bindlessTable = null;
-            bindlessRuns.Clear();
             BindlessActive = useBindless;
             VisibilityBufferActive = useVisibilityBuffer;
             HierarchicalZActive = useHierarchicalZ;
@@ -157,14 +168,7 @@ internal sealed unsafe partial class VulkanRetainedModels3D : IDisposable
         if (resident is not null && !resident.HasMotion) resetHistory = true;
         groups.Clear();
         TriangleCount = 0;
-        var activeMeshes = source.Select(instance => instance.Mesh).ToHashSet();
-        foreach (NativeMesh3D mesh in meshes.Keys.Where(mesh => !activeMeshes.Contains(mesh)).ToArray())
-        {
-            GpuMesh3D gpu = meshes[mesh];
-            residentBytes -= gpu.Bytes;
-            meshes.Remove(mesh);
-            frames.Retire(gpu);
-        }
+        TrimMeshes(source.Select(instance => instance.Mesh).ToHashSet());
         if (words.Length < source.Count * 9)
         {
             words = new Vector4[source.Count * 9];
@@ -198,29 +202,17 @@ internal sealed unsafe partial class VulkanRetainedModels3D : IDisposable
                     }
                 }
                 Matrix4x4.Invert(world, out var inverse);
-                Store(first * 9, world);
-                Store(first * 9 + 3, prior);
-                Store(first * 9 + 6, Matrix4x4.Transpose(inverse));
+                Store(words, first * 9, world);
+                Store(words, first * 9 + 3, prior);
+                Store(words, first * 9 + 6, Matrix4x4.Transpose(inverse));
                 first++;
             }
             var gpu = meshes[group.Key.Mesh];
             groups.Add(new(gpu, group.Key.Material, (uint)start, (uint)(first - start)));
             TriangleCount = checked(TriangleCount + (int)gpu.IndexCount / 3 * (first - start));
         }
-        if (source.Count > 0)
-        {
-            ulong bytes = (ulong)source.Count * InstanceBytes;
-            if (instances[frames.Slot] is not { } buffer || buffer.SizeBytes < bytes)
-            {
-                instances[frames.Slot]?.Dispose();
-                instances[frames.Slot] = VulkanNativeForwardTexturedRenderer.CreateMappedBuffer(plant, allocator,
-                    bytes, VulkanBufferUsage.Vertex, VulkanMemoryUsage.CpuToGpu, "retained.instances");
-            }
-            if (!instances[frames.Slot]!.Write(MemoryMarshal.AsBytes(words.AsSpan(0, source.Count * 9))).Success)
-            {
-                throw new InvalidOperationException("AUR-MESH-009: Instance upload failed.");
-            }
-        }
+        TrimCutoutBindings();
+        WriteTransforms(words, source.Count);
         previous = next;
         Statistics = new(source.Count, groups.Count, uploadedMeshes, uploadedBytes,
             (long)source.Count * InstanceBytes, residentBytes)
@@ -263,11 +255,13 @@ internal sealed unsafe partial class VulkanRetainedModels3D : IDisposable
                 try
                 {
                     uint firstInstance = 0;
+                    var kernels = HierarchicalZPrepared
+                        ? hzbKernels ??= new(plant, programs.Visibility, programs.HierarchicalZ!.Cull)
+                        : cullingKernels ??= new(plant, programs.Visibility, null);
                     var cullingGroups = BindlessActive ? bindlessRuns.Select(run => run.Source) : resident.Groups;
                     foreach (var group in cullingGroups)
                     {
-                        created.Add(new(plant, allocator, commands, fences, frames, programs.Visibility, group, firstInstance,
-                            HierarchicalZPrepared ? programs.HierarchicalZ!.Cull : null));
+                        created.Add(new(plant, allocator, commands, fences, frames, kernels, group, firstInstance));
                         firstInstance += (uint)group.Length;
                     }
                     visibility.AddRange(created);
@@ -322,7 +316,8 @@ internal sealed unsafe partial class VulkanRetainedModels3D : IDisposable
         Statistics = Statistics with { MaterialDescriptorBinds = groups.Count };
     }
 
-    public void DrawShadows(VulkanCommandBufferLease command, VulkanRenderPassScope scope, Vulkan3DPass pass)
+    public void DrawShadows(VulkanCommandBufferLease command, VulkanRenderPassScope scope, Vulkan3DPass pass,
+        Matrix4x4 camera)
     {
         if (groups.Count == 0)
         {
@@ -336,27 +331,88 @@ internal sealed unsafe partial class VulkanRetainedModels3D : IDisposable
         DescriptorSet set = pass.Descriptor;
         plant.Vk.CmdBindDescriptorSets(command.CommandBuffer, PipelineBindPoint.Graphics,
             shadow.NativePipelineLayout, 0, 1, &set, 0, null);
+        // Off-camera trees still cast onto the road. Test each light's own
+        // frustum, never the camera's visible-instance list.
+        ReadOnlySpan<Vector4> planes = streaming ? VulkanClusterVisibility3D.Planes(camera) : default;
         foreach (DrawGroup group in groups)
         {
-            if (!group.Material.AlphaMask)
+            if (!group.Material.AlphaMask && group.Material.WindFlexibility == 0)
             {
-                DrawGroupIndexed(command, scope, pass.Framebuffer, shadow, group);
+                DrawGroupIndexed(command, scope, pass.Framebuffer, shadow, group, shadowPlanes: planes);
             }
+        }
+        if (programs.CutoutShadow is { } program)
+        {
+            DrawCutouts(command, scope, pass, camera, program, planes);
+        }
+    }
+
+    private void DrawCutouts(VulkanCommandBufferLease command, VulkanRenderPassScope scope, Vulkan3DPass pass,
+        Matrix4x4 camera, CompiledGraphicsProgram program, ReadOnlySpan<Vector4> planes)
+    {
+        // Each cascade and spot has a different clip transform in the same command buffer.
+        Span<float> data = stackalloc float[24];
+        Lighting3DUniforms.Rows(camera).CopyTo(data);
+        foreach (var group in groups)
+        {
+            var material = group.Material;
+            if (!material.AlphaMask && material.WindFlexibility == 0) continue;
+            if (!cutoutPipelines.TryGetValue(pass, out var selected))
+            {
+                if (cutoutLayout.Handle == 0)
+                {
+                    cutoutLayout = VulkanNativeForwardTexturedRenderer.CreateDescriptorSetLayout(plant, program);
+                }
+                selected = CreatePipeline(pass.Pass, program.Shaders, cutoutLayout, shadow: true, cutout: true);
+                cutoutPipelines.Add(pass, selected);
+            }
+            var key = (pass, material);
+            if (!cutoutBindings.TryGetValue(key, out var bindings))
+            {
+                var (images, samplers) = materials.GetChannels(material);
+                bindings = new Vulkan3DFrameBindings(plant, allocator, cutoutLayout, 96, 1, frames);
+                cutoutBindings.Add(key, bindings);
+                foreach (var descriptor in bindings.Sets)
+                {
+                    Vulkan3DPass.WriteImage(plant, descriptor, 1, images[0], samplers[0]);
+                }
+            }
+            data[16] = material.BaseColor.W;
+            data[17] = material.AlphaMask ? material.AlphaCutoff : 0;
+            data[18] = material.DoubleSided ? 1 : 0;
+            data[19] = material.WindLimit;
+            Wind.Pack(data[20..], material);
+            if (!bindings.Uniform.Write(MemoryMarshal.AsBytes(data)).Success)
+            {
+                throw new InvalidOperationException("Cutout shadow uniform upload failed.");
+            }
+            var set = bindings.Set;
+            plant.Vk.CmdBindDescriptorSets(command.CommandBuffer, PipelineBindPoint.Graphics,
+                selected.NativePipelineLayout, 0, 1, &set, 0, null);
+            DrawGroupIndexed(command, scope, pass.Framebuffer, selected, group, shadowPlanes: planes);
         }
     }
 
     private void DrawGroupIndexed(VulkanCommandBufferLease command, VulkanRenderPassScope scope,
         AurelianVulkanFramebuffer framebuffer, AurelianVulkanGraphicsPipeline selected, DrawGroup group,
-        VulkanClusterVisibility3D? indirect = null)
+        VulkanClusterVisibility3D? indirect = null, ReadOnlySpan<Vector4> shadowPlanes = default)
     {
+        uint first = group.First;
+        uint count = group.Count;
+        if (!shadowPlanes.IsEmpty)
+        {
+            (first, count) = NativeStaticStream3D.Prepared.ShadowRange(
+                resident!.StreamData!.InstanceBounds, shadowPlanes, first, count);
+            if (count == 0) return;
+        }
         var result = new VulkanDrawCommandEncoder().DrawVertices(plant, command, scope,
             new(selected, group.Mesh.Vertices, group.Mesh.VertexCount, 0, VulkanViewportScissor.FromFramebuffer(framebuffer))
             {
                 IndexBuffer = group.Mesh.Indices,
                 IndexCount = group.Mesh.IndexCount,
                 InstanceBuffer = instances[frames.Slot],
-                InstanceCount = group.Count,
-                FirstInstance = group.First,
+                InstanceCount = count,
+                FirstInstance = first,
                 IndirectArguments = indirect?.Arguments,
                 IndirectCount = indirect?.Count,
                 MaximumIndirectDraws = indirect?.MaximumDrawCount ?? 0,
@@ -368,10 +424,15 @@ internal sealed unsafe partial class VulkanRetainedModels3D : IDisposable
     }
 
     private AurelianVulkanGraphicsPipeline CreatePipeline(AurelianVulkanRenderPass pass, CompiledShaderProgram shader,
-        DescriptorSetLayout layout, bool shadow)
+        DescriptorSetLayout layout, bool shadow, bool cutout = false)
     {
         var attributes = new List<VulkanVertexAttributeDescriptor> { new(0, 0, VulkanVertexAttributeFormat.Float3, 0) };
-        if (!shadow)
+        if (cutout)
+        {
+            attributes.Add(new(2, 0, VulkanVertexAttributeFormat.Float4, 24));
+            attributes.Add(new(3, 0, VulkanVertexAttributeFormat.Float2, 40));
+        }
+        else if (!shadow)
         {
             attributes.AddRange([new(1, 0, VulkanVertexAttributeFormat.Float3, 12),
                 new(2, 0, VulkanVertexAttributeFormat.Float4, 24), new(3, 0, VulkanVertexAttributeFormat.Float2, 40),
@@ -396,7 +457,65 @@ internal sealed unsafe partial class VulkanRetainedModels3D : IDisposable
         return created.Pipeline!;
     }
 
-    private void Store(int offset, Matrix4x4 matrix)
+    private void RetireTopology()
+    {
+        foreach (var item in visibility) frames.Retire(item);
+        visibility.Clear();
+        if (visibilityBuffer is not null) frames.Retire(visibilityBuffer);
+        visibilityBuffer = null;
+        if (bindlessTable is not null) frames.Retire(bindlessTable);
+        bindlessTable = null;
+        bindlessRuns.Clear();
+    }
+
+    private void TrimMeshes(HashSet<NativeMesh3D> active)
+    {
+        foreach (var mesh in meshes.Keys.Where(mesh => !active.Contains(mesh)).ToArray())
+        {
+            GpuMesh3D gpu = meshes[mesh];
+            residentBytes -= gpu.Bytes;
+            meshes.Remove(mesh);
+            frames.Retire(gpu);
+        }
+    }
+
+    private void TrimCutoutBindings()
+    {
+        if (cutoutBindings.Count > 0)
+        {
+            var active = groups.Select(group => group.Material).ToHashSet();
+            foreach (var key in cutoutBindings.Keys.Where(key => !active.Contains(key.Material)).ToArray())
+            {
+                frames.Retire(cutoutBindings[key]);
+                cutoutBindings.Remove(key);
+            }
+        }
+    }
+
+    private void WriteTransforms(ReadOnlySpan<Vector4> packed, int count)
+    {
+        if (count > 0)
+        {
+            ulong bytes = (ulong)count * InstanceBytes;
+            if (instances[frames.Slot] is not { } buffer || buffer.SizeBytes < bytes)
+            {
+                if (streaming)
+                {
+                    uint reserve = Math.Min((uint)(count + count / 2), MaximumInstances);
+                    bytes = (ulong)BitOperations.RoundUpToPowerOf2(reserve) * InstanceBytes;
+                }
+                instances[frames.Slot]?.Dispose();
+                instances[frames.Slot] = VulkanNativeForwardTexturedRenderer.CreateMappedBuffer(plant, allocator,
+                    bytes, VulkanBufferUsage.Vertex, VulkanMemoryUsage.CpuToGpu, "retained.instances");
+            }
+            if (!instances[frames.Slot]!.Write(MemoryMarshal.AsBytes(packed[..(count * 9)])).Success)
+            {
+                throw new InvalidOperationException("AUR-MESH-009: Instance upload failed.");
+            }
+        }
+    }
+
+    internal static void Store(Span<Vector4> words, int offset, Matrix4x4 matrix)
     {
         words[offset] = new(matrix.M11, matrix.M21, matrix.M31, matrix.M41);
         words[offset + 1] = new(matrix.M12, matrix.M22, matrix.M32, matrix.M42);
@@ -405,11 +524,17 @@ internal sealed unsafe partial class VulkanRetainedModels3D : IDisposable
 
     internal static void ValidateTransform(Matrix4x4 matrix, bool allowReflection = false)
     {
-        float[] values = Lighting3DUniforms.Rows(matrix);
-        if (values.Any(value => !float.IsFinite(value)) || matrix.M14 != 0 || matrix.M24 != 0
+        // Validate in place. Packing a temporary float array per plant causes avoidable GC pressure.
+        var values = MemoryMarshal.Cast<Matrix4x4, float>(MemoryMarshal.CreateReadOnlySpan(in matrix, 1));
+        foreach (float value in values)
+        {
+            if (!float.IsFinite(value))
+                throw new InvalidDataException("AUR-MESH-011: Instance transform contains a non-finite value.");
+        }
+        float determinant = matrix.GetDeterminant();
+        if (matrix.M14 != 0 || matrix.M24 != 0
             || matrix.M34 != 0 || matrix.M44 != 1 || !Matrix4x4.Invert(matrix, out _)
-            || !float.IsFinite(matrix.GetDeterminant()) || matrix.GetDeterminant() == 0
-            || !allowReflection && matrix.GetDeterminant() < 0)
+            || !float.IsFinite(determinant) || determinant == 0 || !allowReflection && determinant < 0)
         {
             throw new InvalidDataException("AUR-MESH-011: Instances require finite invertible affine transforms; triangle transforms must preserve orientation.");
         }
@@ -421,7 +546,15 @@ internal sealed unsafe partial class VulkanRetainedModels3D : IDisposable
         bindlessPipeline?.Dispose();
         bindlessTable?.Dispose();
         foreach (var item in visibility) item.Dispose();
+        cullingKernels?.Dispose();
+        hzbKernels?.Dispose();
         foreach (var item in shadows.Values) item.Dispose();
+        foreach (var item in cutoutBindings.Values) item.Dispose();
+        foreach (var item in cutoutPipelines.Values) item.Dispose();
+        if (cutoutLayout.Handle != 0)
+        {
+            plant.Vk.DestroyDescriptorSetLayout(plant.Device, cutoutLayout, null);
+        }
         foreach (var item in instances) item?.Dispose();
         foreach (var item in meshes.Values) item.Dispose();
         pipeline.Dispose();

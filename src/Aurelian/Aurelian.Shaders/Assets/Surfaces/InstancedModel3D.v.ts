@@ -1,4 +1,5 @@
 import { Unit, Dot3, Scale3, Sub3 } from "./Lighting3D";
+import { BendFoliage } from "./FoliageWind3D";
 
 @space(clip.position)
 type ClipPosition4 = float4;
@@ -16,9 +17,9 @@ record StaticModelMaterial {
     factors: float4;
     emissiveAlpha: float4;
     flags: float4;
-    light: float4;
-    sun: float4;
-    sky: float4;
+    wind: float4;
+    previousWind: float4;
+    landscape: float4;
     // RGB diffusion weight, world-space support radius. Shared lighting owns ambient radiance.
     subsurfaceProfile: float4;
     shadowX: float4;
@@ -70,10 +71,12 @@ function DirectionRow(row: float4, direction: float3): f32 {
 }
 @vertex
 function VertexMain(input: VertexInput, uniforms: MaterialResources): ModelVaryings {
-    let world: float3 = float3(PointRow(input.worldX, input.position), PointRow(input.worldY, input.position),
+    let rest: float3 = float3(PointRow(input.worldX, input.position), PointRow(input.worldY, input.position),
         PointRow(input.worldZ, input.position));
-    let previous: float3 = float3(PointRow(input.previousX, input.position), PointRow(input.previousY, input.position),
+    let priorRest: float3 = float3(PointRow(input.previousX, input.position), PointRow(input.previousY, input.position),
         PointRow(input.previousZ, input.position));
+    let world: float3 = BendFoliage(rest, input.worldY.w, uniforms.material.wind, uniforms.material.landscape.x);
+    let previous: float3 = BendFoliage(priorRest, input.previousY.w, uniforms.material.previousWind, uniforms.material.landscape.x);
     let normal: float3 = Unit(float3(DirectionRow(input.normalX, input.normal),
         DirectionRow(input.normalY, input.normal), DirectionRow(input.normalZ, input.normal)));
     let localTangent: float3 = float3(input.tangent.x, input.tangent.y, input.tangent.z);

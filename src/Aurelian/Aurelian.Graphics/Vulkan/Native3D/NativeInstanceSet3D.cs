@@ -13,12 +13,22 @@ public sealed class NativeInstanceSet3D : IReadOnlyList<SceneInstance3D>
     internal ModelMaterial[] Materials { get; }
     internal bool HasSubsurface { get; }
     internal bool HasAnalytic { get; }
+    internal bool HasWind { get; }
+    internal bool RequiresGroupedSurface { get; }
     internal ImmutableArray<ImmutableArray<SceneInstance3D>> Groups { get; }
     /// <summary>Shared packed order for raster instance IDs and TLAS custom indices.
     /// Enumeration of this set retains the original authoring order.</summary>
     public ImmutableArray<SceneInstance3D> PackedInstances { get; }
     internal object SnapshotIdentity { get; } = new();
     internal object? MotionPredecessor { get; }
+    internal NativeStaticStream3D.Prepared? StreamData { get; }
+
+    internal NativeInstanceSet3D(IEnumerable<SceneInstance3D> source, NativeStaticStream3D stream)
+        : this(source)
+    {
+        StreamData = new(stream, this);
+    }
+
     /// <summary>Predecessor-relative transform or ray-filter changes, computed once at publication.</summary>
     public bool HasRaySceneChanges { get; }
     public bool ContinuesFrom(NativeInstanceSet3D previous) => Continues(previous);
@@ -64,6 +74,8 @@ public sealed class NativeInstanceSet3D : IReadOnlyList<SceneInstance3D>
         }
         Keys = instances.Select(instance => (instance.Identity, instance.Mesh, instance.Material)).ToArray();
         Materials = instances.Select(instance => instance.Material).Distinct().ToArray();
+        HasWind = Materials.Any(material => material.WindFlexibility > 0);
+        RequiresGroupedSurface = HasWind || Materials.Any(material => material.TerrainBlend);
         HasSubsurface = Materials.Any(material => material.SubsurfaceStrength > 0);
         HasAnalytic = instances.Any(instance => instance.Mesh.PrimitiveKind != AnalyticPrimitiveKind3D.Triangles);
         Groups = instances.GroupBy(instance => (instance.Mesh, instance.Material))

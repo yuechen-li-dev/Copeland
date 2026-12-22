@@ -1,0 +1,21 @@
+{
+  "Name": "Silver Summit",
+  "Number": 1,
+  "Road": "summit-road.json",
+  "Surfaces": "summit-surfaces.json",
+  "Next": "amber.json",
+  "Seed": 728,
+  "Trees": ["cedar", "fir_far", "pine", "fir", "cedar", "pine"],
+  "Density": 0.82,
+  "Clearings": [[0, 232], [574, 856], [1430, 1690], [1930, 2210], [2800, 3130]],
+  "RockScale": 3.2,
+  "RidgeHeight": 302,
+  "SnowLine": 172,
+  "Sun": [-0.85, 0.96, 0.46],
+  "SunColor": [1.0, 0.94, 0.82],
+  "Sky": [0.37, 0.65, 0.94],
+  "LeafColor": [0.80, 0.98, 0.94],
+  "GrassColor": [0.58, 0.82, 0.54],
+  "Mist": 0.0021,
+  "Wind": 1.2
+}

@@ -1,12 +1,12 @@
 using System.Collections.Immutable;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Aurelian.Graphics.Vulkan.Commanding;
 using Aurelian.Graphics.Vulkan.Commanding.Submit;
 using Aurelian.Graphics.Vulkan.Device;
 using Aurelian.Graphics.Vulkan.Resources.Allocation;
 using Aurelian.Graphics.Vulkan.Resources.Buffers;
-using Aurelian.Graphics.Vulkan.Resources.Uploads;
 using Aurelian.Graphics.Vulkan.Sync;
 using Silk.NET.Core.Native;
 using Silk.NET.Vulkan;
@@ -27,10 +27,10 @@ public sealed record ClusterVisibilityReadback(int Candidates, uint DrawCount, u
 internal sealed unsafe class VulkanClusterVisibility3D : IDisposable
 {
     [StructLayout(LayoutKind.Sequential)]
-    private readonly record struct LodRange(float Error, uint FirstIndex, uint IndexCount, uint Reserved);
+    internal readonly record struct LodRange(float Error, uint FirstIndex, uint IndexCount, uint Reserved);
 
     [StructLayout(LayoutKind.Sequential)]
-    private readonly record struct Candidate(Vector4 InstanceSphere, Vector4 Sphere, Vector4 Cone,
+    internal readonly record struct Candidate(Vector4 InstanceSphere, Vector4 Sphere, Vector4 Cone,
         uint FirstIndex, uint IndexCount, uint FirstInstance, uint LodCount, LodRange Level1, LodRange Level2, LodRange Level3);
 
     private readonly AurelianVulkanPlant plant;
@@ -39,11 +39,11 @@ internal sealed unsafe class VulkanClusterVisibility3D : IDisposable
     private readonly VulkanCommandBufferPool commands;
     private readonly VulkanFenceBundle fences;
     private readonly List<AurelianVulkanBuffer> buffers = [];
-    private readonly Candidate[] candidates;
+    private Candidate[] candidates;
+    internal uint Capacity { get; }
     private readonly AurelianVulkanBuffer[] inputs = new AurelianVulkanBuffer[VulkanFrameInFlightSet.Count];
     private readonly NativeMesh3D sourceMesh;
     private readonly ImmutableArray<NativeMeshCluster3D> sourceClusters;
-    private readonly Vector4 sourceBounds;
     private readonly uint sourceFirstInstance;
     private readonly AurelianVulkanBuffer lodState;
     private Vector4 lodSettings;
@@ -56,11 +56,10 @@ internal sealed unsafe class VulkanClusterVisibility3D : IDisposable
     private readonly AurelianVulkanBuffer[] arguments = new AurelianVulkanBuffer[VulkanFrameInFlightSet.Count];
     private readonly AurelianVulkanBuffer[] counts = new AurelianVulkanBuffer[VulkanFrameInFlightSet.Count];
     private readonly DescriptorSet[,,] sets = new DescriptorSet[VulkanFrameInFlightSet.Count, 2, 3];
-    private readonly Pipeline[] pipelines = new Pipeline[4];
-    private DescriptorSetLayout setLayout;
+    private readonly Kernels kernels;
     private DescriptorPool pool;
-    private PipelineLayout layout;
-    private readonly uint blockCount;
+    private bool clearLod = true;
+    private uint BlockCount => (MaximumDrawCount + 63) / 64;
     private int lastSlot;
     private Matrix4x4 lastClip;
     private Vector3 lastEye;
@@ -71,75 +70,90 @@ internal sealed unsafe class VulkanClusterVisibility3D : IDisposable
     public AurelianVulkanBuffer Count => counts[frames.Slot];
     public uint MaximumDrawCount => (uint)candidates.Length;
 
+    // Section changes replace placements, but most species still use the same immutable mesh.
+    private sealed record Geometry(ImmutableArray<NativeMeshCluster3D> Clusters, Vector4 Bounds);
+    private static readonly ConditionalWeakTable<NativeMesh3D, Geometry> geometryCache = new();
+
+    private static Geometry Measure(NativeMesh3D mesh)
+    {
+        Vector3 minimum = new(float.PositiveInfinity);
+        Vector3 maximum = new(float.NegativeInfinity);
+        foreach (var vertex in mesh.Vertices)
+        {
+            minimum = Vector3.Min(minimum, vertex.Position);
+            maximum = Vector3.Max(maximum, vertex.Position);
+        }
+        Vector3 center = (minimum + maximum) * .5f;
+        float radius = 0;
+        foreach (var vertex in mesh.Vertices)
+            radius = Math.Max(radius, Vector3.Distance(center, vertex.Position));
+        var bounds = new Vector4(center, radius + 1e-4f);
+        if (mesh.PrimitiveKind != Aurelian.Rendering.Contracts.Models.AnalyticPrimitiveKind3D.Triangles)
+            bounds = NativeAnalyticPrimitives3D.Bounds(mesh.PrimitiveKind);
+        if (mesh.LodRanges.Length > 1)
+            return new([new(0, (uint)mesh.Indices.Length, bounds, new(0, 0, 0, -2))], bounds);
+        return new(NativeMeshClusters3D.Build(mesh), bounds);
+    }
+
     public VulkanClusterVisibility3D(AurelianVulkanPlant plant, RawVulkanMemoryAllocator allocator,
         VulkanCommandBufferPool commands, VulkanFenceBundle fences, VulkanFrameInFlightSet frames,
-        ClusterVisibilityPrograms programs, ImmutableArray<SceneInstance3D> instances, uint firstInstance, byte[]? hzbCull = null)
+        Kernels kernels, ImmutableArray<SceneInstance3D> instances, uint firstInstance, Candidate[]? prepared = null)
     {
         this.plant = plant;
         this.allocator = allocator;
         this.commands = commands;
         this.fences = fences;
         this.frames = frames;
-        hzbEnabled = hzbCull is not null;
+        this.kernels = kernels;
+        hzbEnabled = kernels.HasHzb;
         var mesh = instances[0].Mesh;
-        var clusters = NativeMeshClusters3D.Build(mesh);
-        bool hasLods = mesh.LodRanges.Length > 1;
-        if (hasLods)
-        {
-            Vector3 low = mesh.Vertices.Select(vertex => vertex.Position).Aggregate(Vector3.Min);
-            Vector3 high = mesh.Vertices.Select(vertex => vertex.Position).Aggregate(Vector3.Max);
-            Vector3 midpoint = (low + high) * .5f;
-            float extent = mesh.Vertices.Max(vertex => Vector3.Distance(midpoint, vertex.Position)) + 1e-4f;
-            clusters = [new(0, (uint)mesh.Indices.Length, new(midpoint, extent), new(0, 0, 0, -2))];
-        }
-        long total = (long)instances.Length * clusters.Length;
+        var geometry = geometryCache.GetValue(mesh, Measure);
+        long total = (long)instances.Length * geometry.Clusters.Length;
         plant.Vk.GetPhysicalDeviceProperties(plant.PhysicalDevice, out PhysicalDeviceProperties properties);
         if (total > 1_048_576 || total > properties.Limits.MaxDrawIndirectCount)
         {
             throw new InvalidDataException("AUR-VIS-003: A material/mesh group exceeds its cluster-command budget or device draw limit.");
         }
-        candidates = new Candidate[total];
-        Vector3 minimum = mesh.Vertices.Select(vertex => vertex.Position).Aggregate(Vector3.Min);
-        Vector3 maximum = mesh.Vertices.Select(vertex => vertex.Position).Aggregate(Vector3.Max);
-        Vector3 center = (minimum + maximum) * .5f;
-        float radius = mesh.Vertices.Max(vertex => Vector3.Distance(center, vertex.Position)) + 1e-4f;
-        if (mesh.PrimitiveKind != Aurelian.Rendering.Contracts.Models.AnalyticPrimitiveKind3D.Triangles)
-        {
-            center = Vector3.Zero;
-            radius = NativeAnalyticPrimitives3D.Bounds(mesh.PrimitiveKind).W;
-        }
+        candidates = prepared ?? new Candidate[total];
         sourceMesh = mesh;
-        sourceClusters = clusters;
-        sourceBounds = new(center, radius);
+        sourceClusters = geometry.Clusters;
         sourceFirstInstance = firstInstance;
-        FillCandidates(instances);
-        blockCount = ((uint)candidates.Length + 63) / 64;
+        Capacity = (uint)total;
+        if (prepared is null)
+        {
+            FillCandidates(instances, firstInstance, geometry, candidates);
+        }
+        else
+        {
+            // Allow the partial window at a track endpoint to fill without recreating
+            // its buffers on the first few turns. Dispatch still uses the live count.
+            uint reserve = Math.Clamp(Capacity + Capacity / 2, 64u, 1_048_576u);
+            Capacity = Math.Min(BitOperations.RoundUpToPowerOf2(reserve), properties.Limits.MaxDrawIndirectCount);
+        }
+        uint blocksRequired = (Capacity + 63) / 64;
         try
         {
             for (int slot = 0; slot < VulkanFrameInFlightSet.Count; slot++)
             {
-                inputs[slot] = Buffer((ulong)candidates.Length * 112, VulkanBufferUsage.Storage, VulkanMemoryUsage.CpuToGpu);
-                Require(inputs[slot].Write(MemoryMarshal.AsBytes(candidates.AsSpan())).Success, "Candidate upload failed.");
+                inputs[slot] = Buffer((ulong)Capacity * 112, VulkanBufferUsage.Storage, VulkanMemoryUsage.CpuToGpu);
+                if (prepared is null || slot == frames.Slot) WriteCandidates(slot);
             }
-            lodState = Buffer((ulong)candidates.Length * 4, VulkanBufferUsage.Storage | VulkanBufferUsage.TransferDestination);
-            using var uploader = new VulkanBufferUploader(plant, allocator, commands, fences);
-            Require(uploader.Upload(new(lodState, new byte[candidates.Length * 4], DebugName: "lod.history")).Success,
-                "LOD history initialization failed.");
+            lodState = Buffer((ulong)Capacity * 4, VulkanBufferUsage.Storage | VulkanBufferUsage.TransferDestination);
             for (int slot = 0; slot < VulkanFrameInFlightSet.Count; slot++)
             {
                 camera[slot, 0] = Buffer(192, VulkanBufferUsage.Storage, VulkanMemoryUsage.CpuToGpu);
                 if (hzbEnabled)
                 {
                     camera[slot, 1] = Buffer(192, VulkanBufferUsage.Storage, VulkanMemoryUsage.CpuToGpu);
-                    seeds[slot] = Buffer((ulong)candidates.Length * 4, VulkanBufferUsage.Storage | VulkanBufferUsage.TransferSource);
+                    seeds[slot] = Buffer((ulong)Capacity * 4, VulkanBufferUsage.Storage | VulkanBufferUsage.TransferSource);
                 }
-                ranks[slot] = Buffer(blockCount * 64UL * 4, VulkanBufferUsage.Storage | VulkanBufferUsage.TransferSource);
-                blocks[slot] = Buffer(blockCount * 4UL, VulkanBufferUsage.Storage);
-                offsets[slot] = Buffer(blockCount * 4UL, VulkanBufferUsage.Storage);
-                arguments[slot] = Buffer((ulong)candidates.Length * 20, VulkanBufferUsage.Storage | VulkanBufferUsage.Indirect | VulkanBufferUsage.TransferSource);
+                ranks[slot] = Buffer(blocksRequired * 64UL * 4, VulkanBufferUsage.Storage | VulkanBufferUsage.TransferSource);
+                blocks[slot] = Buffer(blocksRequired * 4UL, VulkanBufferUsage.Storage);
+                offsets[slot] = Buffer(blocksRequired * 4UL, VulkanBufferUsage.Storage);
+                arguments[slot] = Buffer((ulong)Capacity * 20, VulkanBufferUsage.Storage | VulkanBufferUsage.Indirect | VulkanBufferUsage.TransferSource);
                 counts[slot] = Buffer(4, VulkanBufferUsage.Storage | VulkanBufferUsage.Indirect | VulkanBufferUsage.TransferSource);
             }
-            CreatePipelines(programs, hzbCull);
+            CreateDescriptors();
         }
         catch
         {
@@ -155,17 +169,49 @@ internal sealed unsafe class VulkanClusterVisibility3D : IDisposable
         {
             throw new InvalidOperationException("AUR-VIS-005: Motion changed the admitted cluster topology.");
         }
-        FillCandidates(instances);
-        Require(inputs[frames.Slot].Write(MemoryMarshal.AsBytes(candidates.AsSpan())).Success, "Motion candidate upload failed.");
+        FillCandidates(instances, sourceFirstInstance, geometryCache.GetValue(sourceMesh, Measure), candidates);
+        WriteCandidates(frames.Slot);
     }
 
-    private void FillCandidates(ImmutableArray<SceneInstance3D> instances)
+    internal static Candidate[] Pack(ImmutableArray<SceneInstance3D> instances, uint firstInstance)
     {
+        var geometry = geometryCache.GetValue(instances[0].Mesh, Measure);
+        var packed = GC.AllocateUninitializedArray<Candidate>(checked(instances.Length * geometry.Clusters.Length));
+        FillCandidates(instances, firstInstance, geometry, packed);
+        return packed;
+    }
+
+    // Only the slot released by the frame fence can be written. Other slots are refreshed
+    // on first use. LOD history is indexed by candidate, so reset it once on replacement.
+    internal void ReplaceStatic(Candidate[] packed)
+    {
+        if (packed.Length > Capacity || hzbEnabled)
+            throw new InvalidOperationException("Incompatible static visibility buffer.");
+        candidates = packed;
+        clearLod = true;
+        WriteCandidates(frames.Slot);
+    }
+
+    internal void RefreshStaticSlot() => WriteCandidates(frames.Slot);
+
+    private void WriteCandidates(int slot)
+    {
+        Require(inputs[slot].Write(MemoryMarshal.AsBytes(candidates.AsSpan())).Success, "Candidate upload failed.");
+    }
+
+    private static void FillCandidates(ImmutableArray<SceneInstance3D> instances, uint sourceFirstInstance,
+        Geometry geometry, Candidate[] candidates)
+    {
+        var sourceMesh = instances[0].Mesh;
+        var sourceBounds = geometry.Bounds;
+        var sourceClusters = geometry.Clusters;
         int index = 0;
         for (int instanceIndex = 0; instanceIndex < instances.Length; instanceIndex++)
         {
             var instance = instances[instanceIndex];
             Vector4 instanceSphere = NativeMeshClusters3D.TransformSphere(sourceBounds, instance.Transform);
+            float margin = instance.Material.WindFlexibility > 0 ? instance.Material.WindLimit : 0;
+            instanceSphere.W += margin;
             float errorScale = NativeMeshClusters3D.TransformSphere(new(0, 0, 0, 1), instance.Transform).W;
             LodRange Range(int level)
             {
@@ -176,12 +222,14 @@ internal sealed unsafe class VulkanClusterVisibility3D : IDisposable
             foreach (var cluster in sourceClusters)
             {
                 Vector4 cone = new(0, 0, 0, -2);
-                if (!instance.Material.DoubleSided && cluster.Cone.W >= -1 && IsSimilarity(instance.Transform))
+                if (margin == 0 && !instance.Material.DoubleSided && cluster.Cone.W >= -1 && IsSimilarity(instance.Transform))
                 {
                     Vector3 axis = Vector3.Normalize(Vector3.TransformNormal(new(cluster.Cone.X, cluster.Cone.Y, cluster.Cone.Z), instance.Transform));
                     cone = new(axis, cluster.Cone.W);
                 }
-                candidates[index++] = new(instanceSphere, NativeMeshClusters3D.TransformSphere(cluster.Sphere, instance.Transform),
+                Vector4 clusterSphere = NativeMeshClusters3D.TransformSphere(cluster.Sphere, instance.Transform);
+                clusterSphere.W += margin;
+                candidates[index++] = new(instanceSphere, clusterSphere,
                     cone, cluster.FirstIndex, cluster.IndexCount, sourceFirstInstance + (uint)instanceIndex,
                     (uint)sourceMesh.LodRanges.Length - 1, Range(1), Range(2), Range(3));
             }
@@ -203,6 +251,16 @@ internal sealed unsafe class VulkanClusterVisibility3D : IDisposable
 
     private void RecordPhase(VulkanCommandBufferLease command, Matrix4x4 clip, Vector3 eye, ClusterVisibilityMode mode, uint hzbPhase)
     {
+        // Initialize the new group's history on the same queue as its first cull.
+        // The all-commands barrier below makes this fill visible to the compute shader.
+        if (clearLod)
+        {
+            // Reused LOD history can still be referenced by the previous submission.
+            Barrier(command, AccessFlags.ShaderReadBit | AccessFlags.ShaderWriteBit, AccessFlags.TransferWriteBit,
+                PipelineStageFlags.ComputeShaderBit, PipelineStageFlags.TransferBit);
+            plant.Vk.CmdFillBuffer(command.CommandBuffer, lodState.NativeBuffer, 0, lodState.SizeBytes, 0);
+            clearLod = false;
+        }
         Barrier(command, AccessFlags.HostWriteBit, AccessFlags.ShaderReadBit,
             PipelineStageFlags.HostBit, PipelineStageFlags.ComputeShaderBit);
         if (!Enum.IsDefined(mode)) throw new ArgumentOutOfRangeException(nameof(mode));
@@ -220,18 +278,18 @@ internal sealed unsafe class VulkanClusterVisibility3D : IDisposable
         Span<byte> parameterBytes = MemoryMarshal.AsBytes(parameters.AsSpan());
         Span<uint> metadata = MemoryMarshal.Cast<byte, uint>(parameterBytes[112..]);
         metadata[0] = (uint)candidates.Length;
-        metadata[1] = blockCount;
+        metadata[1] = BlockCount;
         metadata[2] = (uint)mode;
         metadata[3] = hzbPhase;
         Require(camera[frames.Slot, variant].Write(parameterBytes).Success, "Camera upload failed.");
-        plant.Vk.CmdBindPipeline(command.CommandBuffer, PipelineBindPoint.Compute, pipelines[0]);
-        Dispatch(0, blockCount);
+        plant.Vk.CmdBindPipeline(command.CommandBuffer, PipelineBindPoint.Compute, kernels.Pipelines[0]);
+        Dispatch(0, BlockCount);
         Barrier(command, AccessFlags.ShaderWriteBit, AccessFlags.ShaderReadBit | AccessFlags.ShaderWriteBit,
             PipelineStageFlags.ComputeShaderBit, PipelineStageFlags.ComputeShaderBit);
         Dispatch(1, 1);
         Barrier(command, AccessFlags.ShaderWriteBit, AccessFlags.ShaderReadBit | AccessFlags.ShaderWriteBit,
             PipelineStageFlags.ComputeShaderBit, PipelineStageFlags.ComputeShaderBit);
-        Dispatch(2, blockCount);
+        Dispatch(2, BlockCount);
         Barrier(command, AccessFlags.ShaderWriteBit, AccessFlags.IndirectCommandReadBit,
             PipelineStageFlags.ComputeShaderBit, PipelineStageFlags.DrawIndirectBit);
 
@@ -239,8 +297,8 @@ internal sealed unsafe class VulkanClusterVisibility3D : IDisposable
         {
             DescriptorSet set = sets[frames.Slot, variant, phase];
             int pipeline = phase == 0 && hzbPhase > 0 ? 3 : phase;
-            plant.Vk.CmdBindPipeline(command.CommandBuffer, PipelineBindPoint.Compute, pipelines[pipeline]);
-            plant.Vk.CmdBindDescriptorSets(command.CommandBuffer, PipelineBindPoint.Compute, layout, 0, 1, &set, 0, null);
+            plant.Vk.CmdBindPipeline(command.CommandBuffer, PipelineBindPoint.Compute, kernels.Pipelines[pipeline]);
+            plant.Vk.CmdBindDescriptorSets(command.CommandBuffer, PipelineBindPoint.Compute, kernels.Layout, 0, 1, &set, 0, null);
             plant.Vk.CmdDispatch(command.CommandBuffer, groups, 1, 1);
         }
     }
@@ -384,25 +442,16 @@ internal sealed unsafe class VulkanClusterVisibility3D : IDisposable
         plant.Vk.UpdateDescriptorSets(plant.Device, 1, &write, 0, null);
     }
 
-    private void CreatePipelines(ClusterVisibilityPrograms programs, byte[]? hzbCull)
+    private void CreateDescriptors()
     {
-        uint bindingCount = 8;
-        DescriptorSetLayoutBinding* bindings = stackalloc DescriptorSetLayoutBinding[(int)bindingCount];
-        for (uint index = 0; index < bindingCount; index++)
-            bindings[index] = new(index, DescriptorType.StorageBuffer, 1, ShaderStageFlags.ComputeBit);
-        DescriptorSetLayoutCreateInfo setInfo = new() { SType = StructureType.DescriptorSetLayoutCreateInfo,
-            BindingCount = bindingCount, PBindings = bindings };
-        Check(plant.Vk.CreateDescriptorSetLayout(plant.Device, &setInfo, null, out setLayout));
+        const uint bindingCount = 8;
         int variants = hzbEnabled ? 2 : 1;
         uint setCount = (uint)(VulkanFrameInFlightSet.Count * variants * 3);
         DescriptorPoolSize size = new(DescriptorType.StorageBuffer, setCount * bindingCount);
         DescriptorPoolCreateInfo poolInfo = new() { SType = StructureType.DescriptorPoolCreateInfo,
             MaxSets = setCount, PoolSizeCount = 1, PPoolSizes = &size };
         Check(plant.Vk.CreateDescriptorPool(plant.Device, &poolInfo, null, out pool));
-        DescriptorSetLayout nativeSetLayout = setLayout;
-        PipelineLayoutCreateInfo layoutInfo = new() { SType = StructureType.PipelineLayoutCreateInfo,
-            SetLayoutCount = 1, PSetLayouts = &nativeSetLayout };
-        Check(plant.Vk.CreatePipelineLayout(plant.Device, &layoutInfo, null, out layout));
+        DescriptorSetLayout nativeSetLayout = kernels.SetLayout;
         for (int slot = 0; slot < VulkanFrameInFlightSet.Count; slot++)
         {
             for (int variant = 0; variant < variants; variant++)
@@ -425,32 +474,86 @@ internal sealed unsafe class VulkanClusterVisibility3D : IDisposable
                 }
             }
         }
-        byte[][] sources = hzbCull is null
-            ? [programs.Cull, programs.Scan, programs.Scatter]
-            : [programs.Cull, programs.Scan, programs.Scatter, hzbCull];
-        string[] entries = ["VisibilityCullMain", "VisibilityScanMain", "VisibilityScatterMain", "HzbCullMain"];
-        for (int phase = 0; phase < sources.Length; phase++)
+    }
+
+    // Compute programs and their ABI are identical across all resident mesh groups.
+    // The renderer owns them for its lifetime. Buffers and descriptor pools remain per group.
+    internal sealed class Kernels : IDisposable
+    {
+        private readonly AurelianVulkanPlant plant;
+        internal readonly Pipeline[] Pipelines = new Pipeline[4];
+        internal readonly DescriptorSetLayout SetLayout;
+        internal readonly PipelineLayout Layout;
+        internal bool HasHzb { get; }
+
+        public Kernels(AurelianVulkanPlant plant, ClusterVisibilityPrograms programs, byte[]? hzbCull)
         {
-            ShaderModule module;
-            fixed (byte* bytes = sources[phase])
-            {
-                ShaderModuleCreateInfo moduleInfo = new() { SType = StructureType.ShaderModuleCreateInfo,
-                    CodeSize = (nuint)sources[phase].Length, PCode = (uint*)bytes };
-                Check(plant.Vk.CreateShaderModule(plant.Device, &moduleInfo, null, &module));
-            }
-            nint name = SilkMarshal.StringToPtr(entries[phase]);
+            this.plant = plant;
+            HasHzb = hzbCull is not null;
             try
             {
-                ComputePipelineCreateInfo info = new() { SType = StructureType.ComputePipelineCreateInfo, Layout = layout,
-                    Stage = new() { SType = StructureType.PipelineShaderStageCreateInfo, Stage = ShaderStageFlags.ComputeBit,
-                        Module = module, PName = (byte*)name } };
-                fixed (Pipeline* output = &pipelines[phase]) Check(plant.Vk.CreateComputePipelines(plant.Device, default, 1, &info, null, output));
+                uint bindingCount = 8;
+                DescriptorSetLayoutBinding* bindings = stackalloc DescriptorSetLayoutBinding[(int)bindingCount];
+                for (uint index = 0; index < bindingCount; index++)
+                    bindings[index] = new(index, DescriptorType.StorageBuffer, 1, ShaderStageFlags.ComputeBit);
+                DescriptorSetLayoutCreateInfo setInfo = new() { SType = StructureType.DescriptorSetLayoutCreateInfo,
+                    BindingCount = bindingCount, PBindings = bindings };
+                Check(plant.Vk.CreateDescriptorSetLayout(plant.Device, &setInfo, null, out SetLayout));
+                DescriptorSetLayout nativeSetLayout = SetLayout;
+                PipelineLayoutCreateInfo layoutInfo = new() { SType = StructureType.PipelineLayoutCreateInfo,
+                    SetLayoutCount = 1, PSetLayouts = &nativeSetLayout };
+                Check(plant.Vk.CreatePipelineLayout(plant.Device, &layoutInfo, null, out Layout));
+                Compile(programs, hzbCull);
             }
-            finally
+            catch
             {
-                SilkMarshal.Free(name);
-                plant.Vk.DestroyShaderModule(plant.Device, module, null);
+                Dispose();
+                throw;
             }
+        }
+
+        private void Compile(ClusterVisibilityPrograms programs, byte[]? hzbCull)
+        {
+            byte[][] sources = hzbCull is null
+                ? [programs.Cull, programs.Scan, programs.Scatter]
+                : [programs.Cull, programs.Scan, programs.Scatter, hzbCull];
+            string[] entries = ["VisibilityCullMain", "VisibilityScanMain", "VisibilityScatterMain", "HzbCullMain"];
+            for (int phase = 0; phase < sources.Length; phase++)
+            {
+                ShaderModule module;
+                fixed (byte* bytes = sources[phase])
+                {
+                    ShaderModuleCreateInfo moduleInfo = new() { SType = StructureType.ShaderModuleCreateInfo,
+                        CodeSize = (nuint)sources[phase].Length, PCode = (uint*)bytes };
+                    Check(plant.Vk.CreateShaderModule(plant.Device, &moduleInfo, null, &module));
+                }
+                nint name = SilkMarshal.StringToPtr(entries[phase]);
+                try
+                {
+                    ComputePipelineCreateInfo info = new() { SType = StructureType.ComputePipelineCreateInfo, Layout = Layout,
+                        Stage = new() { SType = StructureType.PipelineShaderStageCreateInfo, Stage = ShaderStageFlags.ComputeBit,
+                            Module = module, PName = (byte*)name } };
+                    fixed (Pipeline* output = &Pipelines[phase]) Check(plant.Vk.CreateComputePipelines(plant.Device, default, 1, &info, null, output));
+                }
+                finally
+                {
+                    SilkMarshal.Free(name);
+                    plant.Vk.DestroyShaderModule(plant.Device, module, null);
+                }
+            }
+        }
+
+        public void Dispose()
+        {
+            foreach (Pipeline pipeline in Pipelines)
+            {
+                if (pipeline.Handle != 0)
+                {
+                    plant.Vk.DestroyPipeline(plant.Device, pipeline, null);
+                }
+            }
+            if (Layout.Handle != 0) plant.Vk.DestroyPipelineLayout(plant.Device, Layout, null);
+            if (SetLayout.Handle != 0) plant.Vk.DestroyDescriptorSetLayout(plant.Device, SetLayout, null);
         }
     }
 
@@ -486,16 +589,7 @@ internal sealed unsafe class VulkanClusterVisibility3D : IDisposable
 
     public void Dispose()
     {
-        foreach (Pipeline pipeline in pipelines)
-        {
-            if (pipeline.Handle != 0)
-            {
-                plant.Vk.DestroyPipeline(plant.Device, pipeline, null);
-            }
-        }
-        if (layout.Handle != 0) plant.Vk.DestroyPipelineLayout(plant.Device, layout, null);
         if (pool.Handle != 0) plant.Vk.DestroyDescriptorPool(plant.Device, pool, null);
-        if (setLayout.Handle != 0) plant.Vk.DestroyDescriptorSetLayout(plant.Device, setLayout, null);
         foreach (var buffer in buffers)
         {
             buffer.Dispose();

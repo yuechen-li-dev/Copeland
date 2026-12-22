@@ -22,7 +22,8 @@ internal sealed unsafe partial class VulkanRetainedModels3D
     private sealed record BindlessRun(DrawGroup Draw, ImmutableArray<SceneInstance3D> Source);
 
     public bool CanUseBindless(IReadOnlyList<SceneInstance3D> source, bool enabled)
-        => enabled && source is NativeInstanceSet3D && programs.Bindless is not null && plant.Facts.BindlessMaterialsEnabled;
+        => enabled && source is NativeInstanceSet3D { RequiresGroupedSurface: false }
+            && programs.Bindless is not null && plant.Facts.BindlessMaterialsEnabled;
 
     private void PrepareBindless(NativeInstanceSet3D source)
     {

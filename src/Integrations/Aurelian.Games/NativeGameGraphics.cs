@@ -126,10 +126,14 @@ public sealed class NativeGameGraphics : IDisposable
     public LightingCompilationStatus? LightingStatus => hasLightingTarget ? lighting.Observe("scene.diffuse") : null;
     public Aurelian.Runtime.Dominatus.Inspection.DominatusInspector LightingInspector => lighting.Inspector;
 
+    private readonly bool enableCutoutShadows;
+
     public NativeGameGraphics(IWindow window, string title, bool visible, GameAssets? assets = null, bool enableRayQueries = false,
         bool vSync = true, bool enableFramesInFlight = true, RenderScale3D renderScale = RenderScale3D.Native,
-        double? dynamicGpuBudgetMilliseconds = null, bool enableEyeExposure = false, bool enableOcularGlare = false)
+        double? dynamicGpuBudgetMilliseconds = null, bool enableEyeExposure = false, bool enableOcularGlare = false,
+        bool enableCutoutShadows = false, bool enableValidation = true)
     {
+        this.enableCutoutShadows = enableCutoutShadows;
         assets ??= new();
         this.assets = assets;
         this.window = window ?? throw new ArgumentNullException(nameof(window));
@@ -161,14 +165,14 @@ public sealed class NativeGameGraphics : IDisposable
         try
         {
             var initialized = VulkanPlantInitializer.CreatePlant(PlantId.Zero, new VulkanPlantOptions(
-                EnableValidation: true, ApplicationName: title, EnablePresentation: true,
+                EnableValidation: enableValidation, ApplicationName: title, EnablePresentation: true,
                 RequiredPresentationInstanceExtensions: ReadRequiredExtensions(window), EnableRayQueries: enableRayQueries));
             if (!initialized.Success && enableRayQueries)
             {
                 Console.Error.WriteLine("Hardware ray queries unavailable; using CPU queries: "
                     + string.Join("; ", initialized.Diagnostics.Select(item => item.Message)));
                 initialized = VulkanPlantInitializer.CreatePlant(PlantId.Zero, new VulkanPlantOptions(
-                    EnableValidation: true, ApplicationName: title, EnablePresentation: true,
+                    EnableValidation: enableValidation, ApplicationName: title, EnablePresentation: true,
                     RequiredPresentationInstanceExtensions: ReadRequiredExtensions(window)));
             }
             if (!initialized.Success)
@@ -381,6 +385,17 @@ public sealed class NativeGameGraphics : IDisposable
         DiffusePolicy?.AfterFrame(result);
         if (EnableAdaptiveVisibility) VisibilityPolicy.AfterFrame(result);
         return result;
+    }
+
+    private GameHudPresenter? overlay;
+
+    /// <summary>Composite the same logical HUD used by the game shell after a standalone 3D render.</summary>
+    public VulkanNativeFrameResult RenderHud(Action<GameHud> build, bool capture = false)
+    {
+        overlay ??= new GameHudPresenter(Font);
+        var description = new GameHud(Menus.LogicalWidth, Menus.LogicalHeight);
+        build(description);
+        return Menus.RenderPrepared(overlay.Prepare(description), capture);
     }
 
     /// <summary>Load world color and draw a depth-tested foreground layer before HUD/menus.</summary>
@@ -635,6 +650,7 @@ public sealed class NativeGameGraphics : IDisposable
                 ParticleBillboards = assets.Shader("ParticleBillboard3D.v.ts"),
             }, retainedPrograms: new(assets.Shader("InstancedModel3D.v.ts"), assets.Shader("InstancedShadow3D.v.ts"))
             {
+                CutoutShadow = enableCutoutShadows ? assets.Shader("InstancedCutoutShadow3D.v.ts") : null,
                 Visibility = new(assets.ComputeShader("VisibilityCull3D.v.ts"), assets.ComputeShader("VisibilityScan3D.v.ts"),
                     assets.ComputeShader("VisibilityScatter3D.v.ts")),
                 Bindless = assets.Shader("BindlessModel3D.v.ts"),

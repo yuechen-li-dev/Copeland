@@ -1,0 +1,21 @@
+{
+  "Name": "Amber Hollow",
+  "Number": 2,
+  "Road": "amber-road.json",
+  "Surfaces": "amber-surfaces.json",
+  "Next": "summit.json",
+  "Seed": 814,
+  "Trees": ["maple", "maple", "cedar", "maple", "pine"],
+  "Density": 0.56,
+  "Clearings": [[100, 260], [460, 700], [1110, 1250], [1500, 1640]],
+  "RockScale": 1.5,
+  "RidgeHeight": 187,
+  "SnowLine": 500,
+  "Sun": [0.83, 0.54, -0.94],
+  "SunColor": [1.0, 0.65, 0.29],
+  "Sky": [0.96, 0.77, 0.57],
+  "LeafColor": [3.7, 0.54, 0.08],
+  "GrassColor": [1.03, 0.67, 0.26],
+  "Mist": 0.0045,
+  "Wind": 0.65
+}

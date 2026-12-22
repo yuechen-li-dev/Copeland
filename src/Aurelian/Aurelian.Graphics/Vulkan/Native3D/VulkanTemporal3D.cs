@@ -28,6 +28,8 @@ internal sealed class VulkanTemporal3D : IDisposable
     private Vector2 jitter;
     private Vector2 previousJitter;
     private bool rasterJitter;
+    private Matrix4x4 lastCamera;
+    private uint stationaryFrames;
     public bool SupportsReflectionMask { get; }
 
     public VulkanTemporal3D(AurelianVulkanPlant plant, RawVulkanMemoryAllocator allocator,
@@ -64,10 +66,13 @@ internal sealed class VulkanTemporal3D : IDisposable
     {
         valid = false;
         frame = 0;
+        stationaryFrames = 0;
     }
 
     public Matrix4x4 Begin(Matrix4x4 logicalCamera, bool jitterEnabled = true)
     {
+        stationaryFrames = valid && logicalCamera == lastCamera ? stationaryFrames + 1 : 0;
+        lastCamera = logicalCamera;
         previousJitter = jitter;
         uint sample = frame % (Scaled ? 32u : 8u) + 1;
         rasterJitter = jitterEnabled;
@@ -77,7 +82,8 @@ internal sealed class VulkanTemporal3D : IDisposable
 
     public AurelianVulkanTexture Resolve(VulkanCommandBufferLease command, AurelianVulkanBuffer triangle,
         AurelianVulkanTexture current, AurelianVulkanTexture motion, float historyWeight,
-        AurelianVulkanTexture? reflection = null, bool accumulate = true)
+        AurelianVulkanTexture? reflection = null, bool accumulate = true, bool staticCoverage = false,
+        bool animated = false)
     {
         var pass = passes[writeIndex];
         Vector2 sampleJitter = accumulate ? jitter : Vector2.Zero;
@@ -88,6 +94,17 @@ internal sealed class VulkanTemporal3D : IDisposable
         {
             mode = rasterJitter ? 1 : 3;
             if (!accumulate) mode = 2;
+        }
+        else if (staticCoverage)
+        {
+            // With a fixed camera and wind (-3) the shader can still integrate
+            // unchanged regions, but must reproject moving leaves and blades.
+            mode = -1;
+            if (stationaryFrames > 0)
+            {
+                mode = animated ? -3 : -2;
+                historyWeight = Math.Min(historyWeight, stationaryFrames / (stationaryFrames + 1f));
+            }
         }
         pass.Configure([1f / renderWidth, 1f / renderHeight, valid && accumulate ? 1 : 0, Math.Min(frame / (frame + 1f), historyWeight),
             delta.X / renderWidth, delta.Y / renderHeight, 1f / width, 1f / height,

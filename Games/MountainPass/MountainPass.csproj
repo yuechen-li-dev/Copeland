@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TieredCompilation>false</TieredCompilation>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Aurelian.Games.Tests" />
+    <ProjectReference Include="../../src/Integrations/Aurelian.Games/Aurelian.Games.csproj" />
+    <ProjectReference Include="../../src/Integrations/Aurelian.Physics3D.Bepu/Aurelian.Physics3D.Bepu.csproj" />
+    <Compile Include="../../tools/Aurelian.GraphicsProof/RenderingR0Validation.cs" Link="RenderingR0Validation.cs" />
+    <Compile Include="../../tools/Aurelian.GraphicsProof/ForestTexturePack.cs" Link="ForestTexturePack.cs" />
+    <Content Include="Routes/*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

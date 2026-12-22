@@ -20,6 +20,22 @@ using Silk.NET.Maths;
 using Silk.NET.Input;
 using Silk.NET.Windowing;
 
+if (args.Contains("--forest", StringComparer.Ordinal))
+{
+    MountainPassDemo.Run(Path.GetFullPath(Option("--assets") ?? "artifacts/local/forest/assets"),
+        Path.GetFullPath(Option("--output") ?? "artifacts/local/forest/captures"), args,
+        Option("--terrain") ?? "tools/aurelian-forest/clearing.json",
+        Option("--road") ?? (args.Contains("--stage") ? "tools/aurelian-forest/stage.json" : "tools/aurelian-forest/road.json"),
+        args.Contains("--mixed") ? Option("--surfaces") ?? "tools/aurelian-forest/mixed.json" : null);
+    return;
+}
+
+if (Option("--forest-pack") is { } sourceDirectory)
+{
+    ForestTexturePack.Pack(sourceDirectory);
+    return;
+}
+
 if (args.Contains("--bistro", StringComparer.Ordinal))
 {
     BistroDemo.Run(Path.GetFullPath(Option("--assets") ?? "artifacts/local/bistro/assets/assets.toml"),

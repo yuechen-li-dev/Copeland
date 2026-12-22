@@ -49,6 +49,11 @@ function ClipHistory(value: float4, minimum: float4, maximum: float4): float4 {
     return float4(Clamp(value.x, minimum.x, maximum.x), Clamp(value.y, minimum.y, maximum.y),
         Clamp(value.z, minimum.z, maximum.z), value.w);
 }
+function BlendCoverage(current: float4, history: float4, weight: f32, depth: f32): float4 {
+    return float4(current.x + (history.x - current.x) * weight,
+        current.y + (history.y - current.y) * weight,
+        current.z + (history.z - current.z) * weight, depth);
+}
 @pixel
 function PixelMain(input: Varyings, resources: TemporalResources): Output {
     if (resources.temporal.reconstruction.w > 0.5) {
@@ -73,21 +78,33 @@ function PixelMain(input: Varyings, resources: TemporalResources): Output {
     if (parameters.z < 0.5) {
         return { color: float4(current.x, current.y, current.z, motion.w) };
     }
+    // With a fixed camera and immutable geometry a depth change caused by
+    // jitter is a coverage sample, even if a blade vanishes from the entire quad.
+    let coverage: bool = resources.temporal.reconstruction.w < -0.5;
+    let fixedWithWind: bool = resources.temporal.reconstruction.w < -2.5;
+    if (resources.temporal.reconstruction.w < -1.5 && !fixedWithWind) {
+        let prior: float4 = Sample(resources.history, resources.historySampler, input.uv);
+        if (prior.w >= 0.0) {
+            return { color: BlendCoverage(current, prior, parameters.w, motion.w) };
+        }
+    }
     var previousUv: float2 = float2(motion.x - resources.temporal.jitter.x, motion.y - resources.temporal.jitter.y);
     var previousDepth: f32 = motion.z;
     if (motion.w >= 1.0) {
         previousUv = input.uv;
         previousDepth = 1.0;
     }
-    if (previousUv.x < 0.0 || previousUv.x > 1.0 || previousUv.y < 0.0 || previousUv.y > 1.0
-        || previousDepth < 0.0 || previousDepth > 1.0) {
-        return { color: float4(current.x, current.y, current.z, motion.w) };
-    }
     var minimum: float4 = current;
     var maximum: float4 = current;
     var minimumDepth: f32 = motion.w;
     var maximumDepth: f32 = motion.w;
     var coverageMotion: f32 = 0.0;
+    var lowVelocity: float2 = float2(1.0e6, 1.0e6);
+    var highVelocity: float2 = float2(-1.0e6, -1.0e6);
+    var lowPriorDepth: f32 = previousDepth;
+    var highPriorDepth: f32 = previousDepth;
+    var footprint: float4 = float4(0.0, 0.0, 0.0, 0.0);
+    var footprintWeight: f32 = 0.0;
     var slopeX: f32 = 1.0;
     var slopeY: f32 = 1.0;
     for (var y: u32 = 0; y < 3; y = y + 1) {
@@ -100,6 +117,15 @@ function PixelMain(input: Varyings, resources: TemporalResources): Output {
             maximum = Maximum(maximum, neighbor);
             minimumDepth = Min(minimumDepth, depth.w);
             maximumDepth = Max(maximumDepth, depth.w);
+            if (coverage) {
+                // A jitter-centered footprint for newly revealed pixels where
+                // history cannot provide the missing subpixel samples.
+                let sx: f32 = Convert<f32>(x) - 1.0 - resources.temporal.reconstruction.x / parameters.x;
+                let sy: f32 = Convert<f32>(y) - 1.0 - resources.temporal.reconstruction.y / parameters.y;
+                let w: f32 = Exp(-2.25 * (sx * sx + sy * sy));
+                footprint = Add4(footprint, neighbor * float4(w, w, w, w));
+                footprintWeight = footprintWeight + w;
+            }
             // Use the gentler side of each axis to estimate the current surface
             // slope. Quad derivatives can include the silhouette itself and
             // therefore erase the very discontinuity we need to recognize.
@@ -113,11 +139,35 @@ function PixelMain(input: Varyings, resources: TemporalResources): Output {
                 let dx: f32 = (depth.x - uv.x - resources.temporal.jitter.x) / parameters.x;
                 let dy: f32 = (depth.y - uv.y - resources.temporal.jitter.y) / parameters.y;
                 coverageMotion = Max(coverageMotion, Max(Abs(dx), Abs(dy)));
+                if (coverage) {
+                    lowVelocity = float2(Min(lowVelocity.x, dx), Min(lowVelocity.y, dy));
+                    highVelocity = float2(Max(highVelocity.x, dx), Max(highVelocity.y, dy));
+                    lowPriorDepth = Min(lowPriorDepth, depth.z);
+                    highPriorDepth = Max(highPriorDepth, depth.z);
+                }
+            } else if (coverage) {
+                highPriorDepth = 1.0;
             }
         }
     }
-    // Bilinear color with four independently qualified depth taps. A nearest depth
-    // cannot represent the fractional foreground coverage retained in the color.
+    // Integrate immobile regions just like the windless case. Check the
+    // whole footprint so newly exposed ground follows the blade past it.
+    if (fixedWithWind && coverageMotion < 0.025) {
+        let prior: float4 = Sample(resources.history, resources.historySampler, input.uv);
+        if (prior.w >= 0.0) {
+            return { color: BlendCoverage(current, prior, parameters.w, motion.w) };
+        }
+    }
+    // A pure pan moves the foreground and background together. Use adjacent
+    // surface motion to reproject the sky portion of a partially covered pixel.
+    if (coverage && motion.w >= 1.0 && lowVelocity.x <= highVelocity.x) {
+        previousUv = float2(input.uv.x + (lowVelocity.x + highVelocity.x) * 0.5 * parameters.x,
+            input.uv.y + (lowVelocity.y + highVelocity.y) * 0.5 * parameters.y);
+    }
+    if (previousUv.x < 0.0 || previousUv.x > 1.0 || previousUv.y < 0.0 || previousUv.y > 1.0
+        || previousDepth < 0.0 || previousDepth > 1.0) {
+        return { color: float4(current.x, current.y, current.z, motion.w) };
+    }
     let pixel: float2 = float2(previousUv.x / parameters.x - 0.5, previousUv.y / parameters.y - 0.5);
     let origin: float2 = float2(Floor(pixel.x), Floor(pixel.y));
     let fraction: float2 = float2(pixel.x - origin.x, pixel.y - origin.y);
@@ -125,6 +175,18 @@ function PixelMain(input: Varyings, resources: TemporalResources): Output {
         (previousUv.y - input.uv.y) / parameters.y);
     let speed: f32 = Max(Abs(movement.x), Abs(movement.y));
     let surfaceSlope: f32 = slopeX + slopeY;
+    let tolerance: f32 = Max(0.00002, Min(surfaceSlope * 2.0, 0.002));
+    if (coverage) {
+        let divergence: f32 = Max(highVelocity.x - lowVelocity.x, highVelocity.y - lowVelocity.y);
+        if (divergence >= 0.5) {
+            lowPriorDepth = previousDepth;
+            highPriorDepth = previousDepth;
+        }
+        let depthRange: float2 = float2(lowPriorDepth - tolerance, highPriorDepth + tolerance);
+        let aligned: float4 = Divide4(footprint, footprintWeight);
+        return { color: MovingCoverage(resources, aligned, current, motion.w, origin, fraction,
+            depthRange, divergence, minimum, maximum) };
+    }
     let edge: f32 = Clamp((maximumDepth - minimumDepth - 2.0 * surfaceSlope - 0.00002) * 10000.0, 0.0, 1.0);
     // A moving silhouette is reactive: previous coverage is no longer evidence
     // for the newly exposed background, even when its stored depth is background.
@@ -133,7 +195,8 @@ function PixelMain(input: Varyings, resources: TemporalResources): Output {
             input.uv.y + resources.temporal.reconstruction.y));
         return { color: float4(reactive.x, reactive.y, reactive.z, motion.w) };
     }
-    let tolerance: f32 = Max(0.00002, Min(surfaceSlope * 2.0, 0.002));
+    // Bilinear color with four independently qualified depth taps. A nearest depth
+    // cannot represent the fractional foreground coverage retained in the color.
     var accumulated: float4 = float4(0.0, 0.0, 0.0, 0.0);
     var total: f32 = 0.0;
     for (var y: u32 = 0; y < 2; y = y + 1) {
@@ -181,6 +244,42 @@ function CubicWeight(distance: f32): f32 {
     if (d < 1.0) { return ((1.5 * d - 2.5) * d) * d + 1.0; }
     if (d < 2.0) { return ((-0.5 * d + 2.5) * d - 4.0) * d + 2.0; }
     return 0.0;
+}
+
+// A slightly sharper cubic (Keys, a = -0.75) compensates for contrast lost
+// when repeatedly resampling history at fractional pixel positions.
+function CoverageWeight(distance: f32): f32 {
+    let d: f32 = Abs(distance);
+    if (d < 1.0) { return ((1.25 * d - 2.25) * d) * d + 1.0; }
+    return ((-0.75 * d + 3.75) * d - 6.0) * d + 3.0;
+}
+
+// At disocclusions require matching surface depth and fall back to the
+// jitter-corrected current image if too little of the kernel survives.
+function MovingCoverage(resources: TemporalResources, aligned: float4, current: float4, depth: f32,
+    origin: float2, fraction: float2, depthRange: float2, divergence: f32,
+    minimum: float4, maximum: float4): float4 {
+    let parameters: float4 = resources.temporal.parameters;
+    var accumulated: float4 = float4(0.0, 0.0, 0.0, 0.0);
+    var total: f32 = 0.0;
+    for (var y: u32 = 0; y < 4; y = y + 1) {
+        for (var x: u32 = 0; x < 4; x = x + 1) {
+            let offset: float2 = float2(Convert<f32>(x) - 1.0, Convert<f32>(y) - 1.0);
+            let tap: float2 = float2((origin.x + offset.x + 0.5) * parameters.x,
+                (origin.y + offset.y + 0.5) * parameters.y);
+            let history: float4 = Sample(resources.history, resources.historySampler, tap);
+            if (history.w >= 0.0 && history.w >= depthRange.x && history.w <= depthRange.y) {
+                let weight: f32 = CoverageWeight(offset.x - fraction.x) * CoverageWeight(offset.y - fraction.y);
+                accumulated = Add4(accumulated, history * float4(weight, weight, weight, weight));
+                total = total + weight;
+            }
+        }
+    }
+    let prior: float4 = ClipHistory(Divide4(accumulated, Max(total, 0.25)), minimum, maximum);
+    let support: f32 = Clamp((total - 0.25) * 2.0, 0.0, 1.0);
+    let coherence: f32 = Clamp(1.0 - divergence, 0.0, 1.0);
+    let sample: float4 = BlendCoverage(aligned, current, 0.8 * support * coherence, depth);
+    return BlendCoverage(sample, prior, Min(parameters.w, (0.25 + 0.57 * coherence) * support), depth);
 }
 
 function SpatialCubic(resources: TemporalResources, center: float2, inverse: float2): float4 {

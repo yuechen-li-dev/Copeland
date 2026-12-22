@@ -1,0 +1,12 @@
+[
+  { "Start": 0,    "Surface": "Asphalt" },
+  { "Start": 384,  "Surface": "Gravel" },
+  { "Start": 672,  "Surface": "Grass" },
+  { "Start": 816,  "Surface": "Dirt" },
+  { "Start": 1056, "Surface": "Gravel" },
+  { "Start": 1536, "Surface": "Asphalt" },
+  { "Start": 2112, "Surface": "Dirt" },
+  { "Start": 2400, "Surface": "Grass" },
+  { "Start": 2544, "Surface": "Gravel" },
+  { "Start": 3168, "Surface": "Asphalt" }
+]

@@ -4,6 +4,8 @@ This directory contains playable applications and game-owned domain code. Games 
 
 ## Start a new game
 
+For a terrain and driving project, start with [Mountain Pass](MountainPass/README.md). Run `mountain-pass.cmd` and press N to switch between the two routes. This sample uses a dedicated native driving loop.
+
 For a new C# game, implement the [shared game shell](../docs/Aurelian/game-shell.md) contract, or use the [composable game starter](../docs/Aurelian/game-starter.md) for a first/third-person shooter. Reference `src/Integrations/Aurelian.Games/Aurelian.Games.csproj` for the shell; the FPS/TPS starter adds `Aurelian.Games.Humanoid` and selects concepts with `GameStarter.Run`. The shell's `IGame`/`GameApp.Run` path supplies menus, settings, save integration, audio, input, and native or headless playtesting. The checked-in [starter application](Starter/Aurelian.Starter/Program.cs) is the runnable example; use `starter.cmd` to launch it.
 
 The concepts currently cover a first/third-person 3D shooter foundation. The starter guide lists supported fragments and their bounds. The applications below run on `IGame` and `GameApp`. Their normal launches share menus, persisted settings, resizable Vulkan windows, focus pause and playtesting. Specialized historical proof commands remain separate qualification tools.

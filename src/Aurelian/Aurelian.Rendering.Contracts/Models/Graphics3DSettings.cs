@@ -60,6 +60,10 @@ public sealed record Graphics3DSettings
 
     public AntiAliasing3D AntiAliasing { get; init; } = AntiAliasing3D.Temporal;
     public float TemporalHistoryWeight { get; init; } = .875f;
+    /// <summary>Integrate subpixel silhouettes over a static resident background at native resolution.
+    /// Additional opaque model batches require stable temporal identities and vertex correspondence.
+    /// Reset temporal history when changing lighting or other inputs outside these settings.</summary>
+    public bool StabilizeStaticCoverage { get; init; }
     public float BloomIntensity { get; init; } = .08f;
     public float BloomThreshold { get; init; } = 1;
     public float BloomKnee { get; init; } = .5f;

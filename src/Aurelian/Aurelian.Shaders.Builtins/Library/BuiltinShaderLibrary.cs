@@ -55,6 +55,7 @@ public static class BuiltinShaderLibrary
         new("SurfaceSolid3D.v.ts", ShaderFamily.Surfaces, ShaderSourceKind.Graphics),
         new("SurfaceModel3D.v.ts", ShaderFamily.Surfaces, ShaderSourceKind.Graphics),
         new("InstancedModel3D.v.ts", ShaderFamily.Surfaces, ShaderSourceKind.Graphics),
+        new("FoliageWind3D.v.ts", ShaderFamily.Surfaces, ShaderSourceKind.Module),
         new("BindlessModel3D.v.ts", ShaderFamily.Surfaces, ShaderSourceKind.Graphics),
         new("VisibilityRaster3D.v.ts", ShaderFamily.Surfaces, ShaderSourceKind.Graphics),
         new("VisibilityResolve3D.v.ts", ShaderFamily.Surfaces, ShaderSourceKind.Graphics),
@@ -95,6 +96,7 @@ public static class BuiltinShaderLibrary
 
         new("Shadow3D.v.ts", ShaderFamily.Shadows, ShaderSourceKind.Graphics),
         new("InstancedShadow3D.v.ts", ShaderFamily.Shadows, ShaderSourceKind.Graphics),
+        new("InstancedCutoutShadow3D.v.ts", ShaderFamily.Shadows, ShaderSourceKind.Graphics),
         new("ShadowDistanceField.v.ts", ShaderFamily.Shadows, ShaderSourceKind.Module),
 
         new("CompiledDiffuseLighting.v.ts", ShaderFamily.IndirectLighting, ShaderSourceKind.Module),

@@ -12,6 +12,11 @@ Aurelian owns engine lifecycle, world and game-object models, actuation, frame c
 - [Choose the runtime execution mode](runtime-execution-modes.md): native host, context-free frame loop, finite harness, and caller-owned diagnostic sinks.
 - [Compose document scenes and reusable fragments](scene-composition.md).
 - [Author Blender/GLB assets and typed materials](static-assets.md).
+- [Sculpt and paint a forest clearing with scanned ground layers, foliage LODs and wind](forest-clearing.md).
+- [Drive a rally car around a graded gravel loop with four-wheel suspension](forest-clearing.md#m3-forest-drive).
+- [Run the 3.5 km forest rally stage with switchbacks, kilometre splits and a timed finish](forest-clearing.md#m4-forest-rally).
+- [Drive the mixed rally on asphalt, gravel, grass and rutted dirt](forest-clearing.md#m5-mixed-surface-rally).
+- [Launch Mountain Pass and build a second outdoor environment from a route recipe](../../Games/MountainPass/README.md).
 - [Author game agents and body bindings](games/agent-authoring.md) and [humanoid animation](humanoid-animation.md).
 - [Browse the game projects and their launchers](../../Games/README.md).
 

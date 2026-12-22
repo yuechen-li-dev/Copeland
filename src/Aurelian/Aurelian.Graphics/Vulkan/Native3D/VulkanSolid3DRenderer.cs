@@ -72,6 +72,8 @@ public sealed unsafe partial class VulkanSolid3DRenderer : IDisposable
     private readonly VulkanRetainedModels3D? retainedModels;
     private (string Identity, NativeMesh3D Mesh, ModelMaterial Material)[] previousInstances = [];
     private NativeInstanceSet3D? previousResidentSet;
+    private FoliageWind3D previousWind;
+    public FoliageWind3D Wind { get; set; }
     private readonly AurelianVulkanTexture? hdr;
     private readonly AurelianVulkanTexture? motion;
     private readonly VulkanTemporal3D? temporal;
@@ -121,6 +123,8 @@ public sealed unsafe partial class VulkanSolid3DRenderer : IDisposable
     public Native3DFrameMode FrameMode { get; set; } = Native3DFrameMode.Capture;
     public bool ReplayOutputCommands { get; set; }
     public bool MeasureOutputRecording { get; set; }
+    /// <summary>Read per-pass timestamps from the completed frame slot without draining interactive rendering.</summary>
+    public bool ProfileCompletedPasses { get; set; }
     public double OutputRecordingMilliseconds { get; private set; }
     public long ReplayedOutputDraws { get; private set; }
 
@@ -492,6 +496,10 @@ public sealed unsafe partial class VulkanSolid3DRenderer : IDisposable
         frames.Begin();
         long frameReady = Stopwatch.GetTimestamp();
         Native3DCompletedGpuFrame? completedGpuFrame = gpuTimings?.ReadCompletedFrame();
+        if (ProfileCompletedPasses && completedGpuFrame is not null && FrameMode == Native3DFrameMode.Interactive && !capture)
+        {
+            completedGpuFrame = completedGpuFrame with { PassTimes = gpuTimings!.Read() };
+        }
         ReadQueueEvidence();
         FrameState state = PrepareFrame(geometry, worldToClip, clearColor, capture, models, eye, gpuGeometry,
             lightDirection, temporalRevision, lightingRevision, waterFrame, useWaterReflection, sourceInstances, decals);
@@ -526,6 +534,7 @@ public sealed unsafe partial class VulkanSolid3DRenderer : IDisposable
         previousModels = modelKeys;
         previousInstances = instanceKeys;
         previousResidentSet = state.Instances as NativeInstanceSet3D;
+        previousWind = Wind;
         previousClip = worldToClip;
         previousWaterTime = waterFrame.Time;
         previousOcean = state.Ocean;
@@ -645,6 +654,15 @@ public sealed unsafe partial class VulkanSolid3DRenderer : IDisposable
             throw new InvalidOperationException("Ocular glare requires OcularGlare3D at renderer creation.");
         var modelKeys = models.Select(model => (model.TemporalIdentity, model.Vertices.Length, model.Material)).ToArray();
         var resident = sourceInstances as NativeInstanceSet3D;
+        Wind.Validate();
+        if (resident?.RequiresGroupedSurface == true && (!surfaceOnly || EnableRayShadows))
+        {
+            throw new NotSupportedException("Wind and terrain layers require retained raster surfaces with raster shadows.");
+        }
+        if (resident?.HasWind == true && settings.Shadows && retainedModels?.SupportsWindShadows != true)
+        {
+            throw new NotSupportedException("Wind requires the instanced cutout shadow program when shadows are enabled.");
+        }
         bool useBindless = retainedModels?.CanUseBindless(sourceInstances, EnableBindlessMaterials) == true;
         if (!decals.IsEmpty && !useBindless)
             throw new NotSupportedException("AUR-DECAL-005: Surface projectors require bindless NativeInstanceSet3D receivers.");
@@ -656,12 +674,16 @@ public sealed unsafe partial class VulkanSolid3DRenderer : IDisposable
         var instanceKeys = resident?.Keys ?? sourceInstances.Select(instance => (instance.Identity, instance.Mesh, instance.Material)).ToArray();
         if (resident?.HasMotion == true && ReferenceEquals(resident, previousResidentSet))
             throw new InvalidOperationException("AUR-MOTION-002: A motion snapshot represents one frame. Advance it from the previous snapshot or publish a new static set.");
-        bool correspondenceChanged = !(ReferenceEquals(instanceKeys, previousInstances) || instanceKeys.SequenceEqual(previousInstances))
-            || !(ReferenceEquals(resident, previousResidentSet) || resident?.Continues(previousResidentSet) == true)
+        bool sameStream = resident?.StreamData is { } prepared
+            && ReferenceEquals(prepared.Owner, previousResidentSet?.StreamData?.Owner);
+        bool sameSnapshot = ReferenceEquals(resident, previousResidentSet) || resident?.Continues(previousResidentSet) == true;
+        bool instancesChanged = !sameStream && (!sameSnapshot
+            || !(ReferenceEquals(instanceKeys, previousInstances) || instanceKeys.SequenceEqual(previousInstances)));
+        bool correspondenceChanged = instancesChanged
             || !modelKeys.SequenceEqual(previousModels) || previousGeometry.Length != geometry.Length || previousRevision != temporalRevision
             || previousSettings != settings || previousStaticEmissionIntensity != StaticEmissionIntensity
             || lastGpuSource != gpuGeometry?.Buffer || decalsChanged;
-        if (settings.Volumetrics.Enabled && previousLightingRevision != lightingRevision)
+        if ((settings.Volumetrics.Enabled || settings.StabilizeStaticCoverage) && previousLightingRevision != lightingRevision)
             correspondenceChanged = true;
         if (!float.IsFinite(StaticEmissionIntensity) || StaticEmissionIntensity < 0)
             throw new ArgumentOutOfRangeException(nameof(StaticEmissionIntensity));
@@ -817,7 +839,10 @@ public sealed unsafe partial class VulkanSolid3DRenderer : IDisposable
                 + "Forward transparent/refractive batches may follow its resolved surface on an admitted device.");
         }
         modelRenderer?.Upload(models, worldToClip, eye, lighting, previousClip, resetHistory,
-            resident?.Materials ?? sourceInstances.Select(instance => instance.Material).ToArray(), bindlessRetained: useBindless);
+            resident?.StreamData?.RasterMaterials ?? resident?.Materials ?? sourceInstances.Select(instance => instance.Material).ToArray(),
+            bindlessRetained: useBindless,
+            wind: Wind, previousWind: resetHistory ? Wind : previousWind);
+        if (retainedModels is not null) retainedModels.Wind = Wind;
         retainedModels?.Upload(sourceInstances, resetHistory, useBindless, EnableVisibilityBuffer, EnableHierarchicalZ, RasterAdmissionMode);
         retainedModels?.UpdateBindlessFrame(worldToClip, eye, lighting, previousClip, decals);
         if (surfaceLighting is not null && (surfaceLighting.RayShadowsActive || surfaceLighting.ReflectionsActive))

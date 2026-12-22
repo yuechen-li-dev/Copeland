@@ -18,7 +18,7 @@ internal sealed class GpuMesh3D : IDisposable
     public ulong Bytes => Vertices.SizeBytes + Indices.SizeBytes;
 
     public GpuMesh3D(AurelianVulkanPlant plant, RawVulkanMemoryAllocator allocator,
-        VulkanCommandBufferPool commands, VulkanFenceBundle fences, NativeMesh3D mesh)
+        VulkanCommandBufferPool commands, VulkanFenceBundle fences, NativeMesh3D mesh, bool mapped = false)
     {
         VertexCount = (uint)mesh.Vertices.Length;
         IndexCount = (uint)mesh.Indices.Length;
@@ -36,7 +36,8 @@ internal sealed class GpuMesh3D : IDisposable
         AurelianVulkanBuffer Upload(byte[] bytes, VulkanBufferUsage usage)
         {
             var created = VulkanBufferFactory.Create(plant, allocator, new(plant.Context.Id, (ulong)bytes.Length,
-                usage | VulkanBufferUsage.TransferDestination, VulkanMemoryUsage.GpuOnly, mesh.Identity));
+                usage | VulkanBufferUsage.TransferDestination, mapped ? VulkanMemoryUsage.CpuToGpu : VulkanMemoryUsage.GpuOnly,
+                mesh.Identity, MapOnCreate: mapped));
             if (!created.Success)
             {
                 throw new InvalidOperationException("AUR-MESH-003: Device mesh allocation failed.");
@@ -44,6 +45,12 @@ internal sealed class GpuMesh3D : IDisposable
             var buffer = created.Buffer!;
             try
             {
+                // Small streamed strips must not drain the graphics queue for a staging copy.
+                if (mapped)
+                {
+                    if (!buffer.Write(bytes).Success) throw new InvalidOperationException("Streamed mesh write failed.");
+                    return buffer;
+                }
                 using var uploader = new VulkanBufferUploader(plant, allocator, commands, fences);
                 var result = uploader.Upload(new(buffer, bytes, DebugName: mesh.Identity));
                 if (!result.Success)

@@ -46,6 +46,7 @@ internal static class RenderingR2Proof
         };
         renderer.FrameMode = Native3DFrameMode.Interactive;
         CheckBoundaries(renderer, output);
+        CheckStaticStream(renderer);
         var mesh = Tree();
         var material = new ModelMaterial("forest") { BaseColor = Vector4.One, Metallic = 0, Roughness = .8f };
         var all = Enumerable.Range(0, 20_000).Select(index => new SceneInstance3D("tree-" + index, mesh, material,
@@ -147,6 +148,48 @@ internal static class RenderingR2Proof
             Comparisons = comparisons, Measurements = measurements,
         }, new JsonSerializerOptions { WriteIndented = true }));
         Console.WriteLine("AURELIAN_RENDERING_R2_PASSED " + evidence);
+    }
+
+    private static void CheckStaticStream(VulkanSolid3DRenderer renderer)
+    {
+        var stream = new NativeStaticStream3D();
+        var mesh = Tree();
+        var clear = new NativeFrameClearColor(.12f, .18f, .25f, 1);
+        var eye = new Vector3(0, 3, 8);
+        var camera = Camera(eye, new(0, 1, -10));
+        var red = new ModelMaterial("red") { BaseColor = new(1, .1f, .1f, 1), Metallic = 0 };
+        var blue = red with { Slot = "blue", BaseColor = new(.1f, .1f, 1, 1) };
+        SceneInstance3D[] Trees(int count, bool alternate)
+        {
+            var result = new SceneInstance3D[count];
+            for (int i = 0; i < count; i++)
+            {
+                float x = (i % 9 - 4) * 2;
+                var position = Matrix4x4.CreateTranslation(x, 0, -3 * (i / 9));
+                result[i] = new($"tree-{i}", mesh, alternate && i % 3 == 0 ? blue : red, position);
+            }
+            return result;
+        }
+        var windows = new[] { Trees(110, true), Trees(11, false), Trees(65, true), Trees(131, true) };
+        var expected = windows.Select(trees => renderer.Render(new Native3DScene([], []) { Instances = trees },
+            camera, eye, clear, capture: true).PixelSha256).ToArray();
+        var scenes = windows.Select(trees => new Native3DScene([], []) { Instances = stream.Prepare(trees) }).ToArray();
+        // Switch before both frame slots have drawn, shrink/grow groups and reverse.
+        foreach (int index in new[] { 0, 1, 2, 3, 2, 1, 0 })
+        {
+            renderer.Render(scenes[(index + 1) % scenes.Length], camera, eye, clear);
+            renderer.Render(scenes[index], camera, eye, clear);
+            for (int repeat = 0; repeat < 2; repeat++)
+            {
+                var actual = renderer.Render(scenes[index], camera, eye, clear, capture: true);
+                Require(actual.PixelSha256 == expected[index], "Stream replacement changed direct-draw pixels.");
+                if (repeat == 1)
+                    Require(actual.Retained is { InstanceUploadBytes: 0 }, "A warm stream slot uploaded transforms again.");
+            }
+            foreach (var group in renderer.ReadVisibilityForQualification())
+                Require(group.DrawCount == group.CpuVisible.Count(visible => visible), "Stale visibility after a stream change.");
+        }
+        Console.WriteLine("R2 streamed windows passed");
     }
 
     private static Matrix4x4 Camera(Vector3 eye, Vector3 target)

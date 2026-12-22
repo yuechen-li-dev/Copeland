@@ -8,6 +8,7 @@ public sealed record Native3DGpuPassTime(string Pass, double Milliseconds);
 public sealed record Native3DCompletedGpuFrame(long Sequence, ulong StartTicks, ulong EndTicks, float NanosecondsPerTick)
 {
     public uint TimestampValidBits { get; init; } = 64;
+    public IReadOnlyList<Native3DGpuPassTime> PassTimes { get; init; } = [];
 
     public double ElapsedMilliseconds
     {
