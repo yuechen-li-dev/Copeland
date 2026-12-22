@@ -49,13 +49,15 @@ internal static partial class ForestClearing
         if (option >= 0)
         {
             if (play || pack is null || option + 1 >= args.Length)
-                throw new ArgumentException("Use --capture --playtest keyboard or gamepad on Mountain Pass.");
+                throw new ArgumentException("Use --capture --playtest with a Mountain Pass pilot.");
             driver = args[option + 1] switch
             {
                 "keyboard" => Pilot.Keyboard,
                 "gamepad" => Pilot.Gamepad,
                 "variable" => Pilot.Variable,
-                _ => throw new ArgumentException("Expected keyboard, variable or gamepad."),
+                "piper" => Pilot.Piper,
+                "piper-pad" => Pilot.PiperPad,
+                _ => throw new ArgumentException("Expected keyboard, variable, gamepad, piper or piper-pad."),
             };
         }
         using var session = new DriveSession(directory, cutouts, driver);

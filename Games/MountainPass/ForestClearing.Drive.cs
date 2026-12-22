@@ -187,6 +187,7 @@ internal static partial class ForestClearing
             body = world.GetBody("car");
             car.Reset();
             controls.Reset();
+            ResetPiper();
             command = default;
             if (stage is not null) Scene = stage.Window(station);
             if (recover) return;
@@ -289,6 +290,7 @@ internal static partial class ForestClearing
         public void VerifyLap(string output, Action<int>? draw = null)
         {
             Reset(0);
+            if (UsesPiper) decisions = [];
             float maximumError = 0;
             float peak = 0;
             int contacts = 0;
@@ -328,19 +330,27 @@ internal static partial class ForestClearing
             if (stage is { Mixed: true }) stopTicks = 480;
             for (int i = 0; i < stopTicks; i++)
             {
-                var brake = new RallyInput(0, 0, 0, true, false, Driver == Pilot.Gamepad);
-                Step(Driver == Pilot.Auto ? new(0, 0, 1) : controls.Update(brake, car.Speed, Dt));
+                if (UsesPiper && completed)
+                {
+                    Step(PiperCommand(Driver == Pilot.PiperPad));
+                }
+                else
+                {
+                    var brake = new RallyInput(0, 0, 0, true, false, Driver == Pilot.Gamepad);
+                    Step(Driver == Pilot.Auto ? new(0, 0, 1) : controls.Update(brake, car.Speed, Dt));
+                }
                 if (stage is not null) draw?.Invoke(ticks + i + 1);
             }
             float stopped = body.Velocity.Linear.Length();
             finished = false;
             for (int i = 0; i < 96; i++)
             {
-                var back = new RallyInput(0, 0, 1, false, false, Driver == Pilot.Gamepad);
+                var back = new RallyInput(0, 0, 1, false, false, Driver is Pilot.Gamepad or Pilot.PiperPad);
                 Step(Driver == Pilot.Auto ? new(-.6f, 0) : controls.Update(back, car.Speed, Dt));
             }
             float reverse = car.Speed;
             Directory.CreateDirectory(output);
+            if (decisions is not null) WriteDecisions(output);
             var elevation = stage is null ? null : StageProfile.Write(road, output, ticks * Dt, splits, stage);
             var report = new { Stage = pack?.Name, Length = road.Length, lapDistance, Seconds = ticks * Dt, maximumError,
                 PeakKmh = peak * 3.6f, contacts, airborne, stopped, reverse, completed,

@@ -35,6 +35,8 @@ internal sealed class RallyControls
     private float throttle;
     private float reverseHold;
 
+    public static float SteeringDivisor(float speed) => 1 + .014f * speed * speed;
+
     public void Reset()
     {
         wheel = 0;
@@ -48,7 +50,7 @@ internal sealed class RallyControls
         float rate = input.Analog ? 12 : 2.8f;
         if (returning) rate = 18;
         wheel += Math.Clamp(input.Turn - wheel, -rate * dt, rate * dt);
-        float turn = wheel / (1 + .014f * speed * speed);
+        float turn = wheel / SteeringDivisor(speed);
         if (!input.Analog) turn *= .42f + .58f * Abs(wheel);
         // Unwind the front wheels as the rear steps out. Keep deliberate
         // handbrake slides and low-speed manoeuvres fully under driver control.

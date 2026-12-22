@@ -105,14 +105,18 @@ internal static partial class ForestClearing
         {
             var sample = road.Nearest(point.X, point.Z);
             var kind = Kind(sample.Station);
-            var surface = kind switch
+            return TireSurface3D.Blend(Surface(kind), TireSurface3D.Grass, VergeBlend(kind, sample, point));
+        }
+
+        public static TireSurface3D Surface(SurfaceKind kind)
+        {
+            return kind switch
             {
                 SurfaceKind.Asphalt => TireSurface3D.Asphalt,
                 SurfaceKind.Gravel => TireSurface3D.Gravel,
                 SurfaceKind.Dirt => TireSurface3D.Dirt,
                 _ => TireSurface3D.Grass,
             };
-            return TireSurface3D.Blend(surface, TireSurface3D.Grass, VergeBlend(kind, sample, point));
         }
 
         private float Ruts(float station, float offset)

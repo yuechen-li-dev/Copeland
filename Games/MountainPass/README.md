@@ -9,6 +9,7 @@ Launch [mountain-pass.cmd](../../mountain-pass.cmd) from the Copeland root on Wi
 | Space / Left Shift | Brake all wheels / lock rear wheels |
 | M | Toggle sound. Launch with `--mute` to skip opening the audio device |
 | C / H | Switch chase and hood cameras / hide the HUD |
+| P | Toggle Piper, the Dominatus keyboard driver. Steer or use a pedal to take over |
 | Tab | Toggle the automatic driver. Any driving input takes control |
 | R / Home | Recover with the clock running / restart the stage |
 | N | Load the linked stage and reset its clock |
@@ -81,6 +82,28 @@ python -B tools/aurelian-forest/replay.py artifacts/local/forest/clips/stage-2
 Put `--capture` first. Add `--route path/to/copy.json` to start from a different recipe. Omit `--tour` to run just that stage. The tour follows one link and writes separate `stage-1` and `stage-2` directories. The automatic driver uses steering and pedals at 120 Hz. The check requires a finish, a stop and reverse, with no chassis hits or fully airborne ticks.
 
 Look at `profile.png` and `lap.json` first. The standard capture adds launch and finish cards, a hood view, chase images and telemetry. The timing study samples at 60 Hz without chase readbacks. Highlights records four real-time excerpts per stage at 30 fps, keeping only their rows in `stage.csv`. Allow about 14 GB for the two raw clips. Replace `--highlights` with `--sequence` for complete runs, which need about 85 GB before encoding. Both modes write `lap.wav` with 1,600 stereo frames per video frame. The replay script checks the length and includes AAC audio in `stage.mp4`. Judge timing separately from recording.
+
+### Playtest with Piper
+
+Press **P** at the start or mid-stage. The top right panel shows Piper's current action and target speed. To test both stages unattended, run either command from the repo root.
+
+```powershell
+.\mountain-pass.cmd --capture --physics-only --tour --playtest piper --output artifacts/local/forest/piper
+.\mountain-pass.cmd --capture --physics-only --tour --playtest piper-pad --output artifacts/local/forest/piper-pad
+```
+
+Replace `--physics-only` with `--highlights` and use the replay commands above to watch the decisions. Add `--route` to test a new road. There is no input recording to author.
+
+The [road observer](ForestClearing.Piper.cs) aims along the centerline and estimates braking distance from the bends, grade and surface grip ahead. Each car has its own [Dominatus state machine](PiperDriver.cs). Eight times a second it scores Accelerate, Lift, Brake, Stabilize and Stop. A small preference for the current state and a bias toward coasting near target speed limit pedal oscillation. The chosen state issues keys or simulated stick and trigger inputs through the same controls as the player. The game retains its finish brake lock. The harness checks reverse separately after stopping.
+
+Open `stage-1/piper.csv` or `stage-2/piper.csv` beside the corresponding `lap.json`. Each row gives the simulation tick (120 Hz), road position, lateral offset, speed, target, rear slip, action, controls and all five scores. The active state can stay within 0.035 of the best score. Analog braking uses the left trigger while moving and the brake button at the finish.
+
+| Control path | Silver Summit | Peak offset | Amber Hollow | Peak offset |
+| --- | ---: | ---: | ---: | ---: |
+| Piper, digital keys | 208.25 s | 1.13 m | 104.85 s | 1.15 m |
+| Piper, simulated gamepad | 211.82 s | 0.42 m | 105.80 s | 0.39 m |
+
+All four solo runs finished without recovery, chassis hits or fully airborne ticks. Compare with the fixed 125 ms M7 pilots below. Piper has access to the route geometry and car telemetry. Traffic, overtaking and human comfort remain untested.
 
 ### M7 handling playtests
 

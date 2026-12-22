@@ -18,6 +18,17 @@ internal static partial class ForestClearing
             string gear = car.Gear < 0 ? "R" : car.Gear.ToString();
             int speed = (int)Math.Round(Math.Abs(car.Speed) * 3.6f);
 
+            if (piper is not null && !finished)
+            {
+                int left = hud.Width - 263;
+                hud.Panel(left, 24, 239, 64, panel);
+                hud.Panel(left, 24, 3, 64, mint);
+                string device = Driver == Pilot.PiperPad ? "PAD" : "KEYS";
+                hud.Text($"PIPER   /   {device}", left + 14, 30, 190, 20, mint);
+                hud.Text(piper.Intent.ToString().ToUpperInvariant(), left + 14, 54, 127, 22, light);
+                hud.Text($"{piper.Observation.TargetSpeed * 3.6f:F0} km/h", left + 153, 54, 82, 22, amber);
+            }
+
             hud.Panel(24, y, 215, 76, panel);
             hud.Panel(24, y, 3, 76, amber);
             hud.Text($"{speed}", 38, y + 8, 68, 38, light, GameHudTextSize.Large);
@@ -126,7 +137,7 @@ internal static partial class ForestClearing
             if (!finished)
                 hud.Text("WASD  Drive     SPACE  Brake     R  Recover", 44, 125, 320, 22, paper);
             hud.Panel(44, height - 8, 318, 1, 0xFFFFFF42);
-            string prompt = finished ? "HOME  Restart" : "M  Sound     TAB  Auto";
+            string prompt = finished ? "HOME  Restart" : "P  Piper    TAB  Auto";
             if (route.Next is not null) prompt += "     N  Next stage";
             hud.Text(prompt, 44, height + 1, 326, 20, paper);
         }

@@ -72,8 +72,8 @@ internal static partial class ForestClearing
             {
                 // Exercise the first vehicle solve during loading, then restore the start grid.
                 WarmChassisCollision();
-                Step(TestDriver());
-                Step(TestDriver());
+                Step(UsesPiper ? PlaytestCommand(0) : TestDriver());
+                Step(UsesPiper ? PlaytestCommand(1) : TestDriver());
                 Reset(0);
             }
             var startTick = world.Tick;
@@ -254,14 +254,17 @@ internal static partial class ForestClearing
             }
 
             using var input = window.CreateInput();
-            bool auto = false;
+            Pilot? assist = null;
+            void SetAssist(Pilot? pilot)
+            {
+                assist = pilot;
+                controls.Reset();
+                ResetPiper();
+            }
             void ActionKey(Key key)
             {
-                if (key == Key.Tab)
-                {
-                    auto = !auto;
-                    controls.Reset();
-                }
+                if (key == Key.Tab) SetAssist(assist == Pilot.Auto ? null : Pilot.Auto);
+                if (key == Key.P && pack is not null) SetAssist(assist == Pilot.Piper ? null : Pilot.Piper);
                 if (key == Key.N && pack?.Next is not null) ChangeRoute = true;
                 if (key == Key.C) hood = !hood;
                 if (key == Key.H) hideHud = !hideHud;
@@ -322,10 +325,16 @@ internal static partial class ForestClearing
                     var pad = ReadPad(input, ref lastButtons, ActionKey);
                     if (!keys.Active) manual = pad;
                 }
-                if (manual.Active) auto = false;
+                if (manual.Active && assist.HasValue) SetAssist(null);
                 while (pending >= Dt)
                 {
-                    Step(auto ? TestDriver() : ManualCommand(manual));
+                    var inputCommand = assist switch
+                    {
+                        Pilot.Auto => TestDriver(),
+                        Pilot.Piper => PiperCommand(analog: false),
+                        _ => ManualCommand(manual),
+                    };
+                    Step(inputCommand);
                     var position = body.Pose.Position;
                     bool outside = stage is null
                         ? Math.Abs(position.X) > 38 || Math.Abs(position.Z) > 38 || position.Y < -3
@@ -341,7 +350,7 @@ internal static partial class ForestClearing
                 titleDelay -= dt;
                 if (titleDelay <= 0)
                 {
-                    window.Title = DrivingTitle(auto);
+                    window.Title = DrivingTitle(assist);
                     titleDelay = .25;
                 }
                 Draw(dt, false);
@@ -379,9 +388,9 @@ internal static partial class ForestClearing
             return RallyInput.Pad(stick, left, right, HeldButton(ButtonName.B), HeldButton(ButtonName.A));
         }
 
-        private string DrivingTitle(bool auto)
+        private string DrivingTitle(Pilot? assist)
         {
-            string mode = auto ? "Auto" : "Manual";
+            string mode = assist?.ToString() ?? "Manual";
             if (stage is not null)
             {
                 if (finished) mode = "FINISH";

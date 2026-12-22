@@ -2,7 +2,7 @@ using Aurelian.Physics3D;
 
 internal static partial class ForestClearing
 {
-    private enum Pilot { Auto, Keyboard, Gamepad, Variable }
+    private enum Pilot { Auto, Keyboard, Gamepad, Variable, Piper, PiperPad }
 
     private sealed partial class ForestDrive
     {
@@ -19,12 +19,13 @@ internal static partial class ForestClearing
         private CarInput3D PlaytestCommand(int tick)
         {
             if (Driver == Pilot.Auto) return TestDriver();
+            if (UsesPiper) return PiperCommand(Driver == Pilot.PiperPad);
             if (tick == 0 || tick >= nextDecision)
             {
                 int duration = Driver == Pilot.Variable ? Intervals[interval++ % Intervals.Length] : 15;
                 nextDecision = tick + duration;
                 var aim = TestDriver();
-                float turn = aim.Steering * (1 + .014f * car.Speed * car.Speed);
+                float turn = aim.Steering * RallyControls.SteeringDivisor(car.Speed);
                 if (Driver == Pilot.Gamepad)
                 {
                     float stick = Math.Clamp(turn * 1.25f, -1, 1);
