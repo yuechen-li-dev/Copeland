@@ -63,6 +63,11 @@ On the remote side, construct `new RemoteAgent<View, Intent, Result>(endpoint, i
 
 ## Delivery boundaries
 
+The defaults below describe the JSON session. [N6](network-fleets.md) also exercises two optional controls.
+
+- Pass matching `ISessionCodec<TView, TIntent>` instances to both endpoints to pack view and intent bodies. Packet kinds distinguish the formats. The authenticated binding supplies the seat, and the session still carries the revision, observation tick and intent sequence. Receipts and lifecycle packets keep their JSON encoding. There is no codec negotiation.
+- Set `host.ViewByteBudget` to cap the total signed remote view bytes per publication. The default is unlimited. The next publication starts allocating at the first missed seat whose view could fit the entire budget. A zero budget suspends remote views. Local observations and command receipts continue. `ScheduledViewBytes` counts admitted bytes before socket sends and `ThrottledViews` counts intentionally omitted observations. Projection and encoding still run for omitted views.
+
 - **Authority.** The host assigns participant, controller kind and actor. A random binding and signing key are unique to one invitation. Only the first authenticated hello pins the endpoint. Frames have a version marker, kind, binding, typed JSON and HMAC-SHA256. A separate host-only key binds each issued observation to its actor index, generation and tick. The controller cannot select another seat, delivery class or age limit. `Describe` is a pure schema check on both ends. Mutable gameplay rules belong in `Resolve`.
 - **Input.** One replaceable input per seat. A higher sequence wins. Gaps are allowed. On resolution [AgentSeat](../../src/Aurelian/Aurelian.World/Agents/AgentSeat.cs) rechecks the lease, sequence and age. Mountain Pass accepts the current or preceding observation. Without a fresh sample it clears the actuator and brakes.
 - **Commands.** Each controller has one outstanding ordered command. The remote client retries the exact original bytes every 50 ms while pumped. A duplicate of the most recently completed sequence gets its cached result. A stale command consumes its position with terminal rejection. There is no persistent transaction log across reconnects.

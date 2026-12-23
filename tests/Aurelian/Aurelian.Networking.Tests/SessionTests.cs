@@ -47,6 +47,54 @@ public sealed class SessionTests
     }
 
     [Fact]
+    public void ViewBudgetRotatesSeatsAndDoesNotBlockCommandsOrLocalViews()
+    {
+        var game = new Game();
+        using var host = new AgentSession<View, Action, int>(game, ["a", "b", "c"], Loopback);
+        var local = host.AttachLocal("c", "human", ControllerKind.Human);
+        var a = host.Invite("a", "one", ControllerKind.Dominatus);
+        var b = host.Invite("b", "two", ControllerKind.Dominatus);
+        using var first = new RemoteAgent<View, Action, int>(host.EndPoint!, a, game.Describe);
+        using var second = new RemoteAgent<View, Action, int>(host.EndPoint!, b, game.Describe);
+        Until(() =>
+        {
+            host.Pump();
+            return host.Connected(a.Seat) && host.Connected(b.Seat);
+        });
+        host.Publish();
+        Until(() =>
+        {
+            first.Pump();
+            second.Pump();
+            return first.Channel.Latest.HasValue && second.Channel.Latest.HasValue;
+        });
+        long pair = host.ScheduledViewBytes;
+        host.ViewByteBudget = pair - 1;
+        host.Advance();
+        Until(() =>
+        {
+            first.Pump();
+            return first.Channel.Latest?.Tick == 1;
+        });
+        Assert.True(first.Channel.TrySubmit(first.Channel.Latest!.Value, new(3, true)));
+        host.Advance();
+        Until(() =>
+        {
+            first.Pump();
+            second.Pump();
+            return !first.Channel.CommandPending && second.Channel.Latest?.Tick == 2;
+        });
+        Assert.Equal(1, first.Channel.Latest?.Tick);
+        Assert.Equal(3, second.Channel.Latest?.View.Total);
+        Assert.Equal(2, host.ThrottledViews);
+        host.ViewByteBudget = 0;
+        host.Advance();
+        Assert.Equal(3, local.Latest?.Tick);
+        Assert.Equal(4, host.ThrottledViews);
+        Assert.Throws<ArgumentOutOfRangeException>(() => host.ViewByteBudget = -1);
+    }
+
+    [Fact]
     public void LocalAndRemoteShareOneOrderedSimulationAndSeatSpecificViews()
     {
         var game = new Game();

@@ -13,9 +13,9 @@ public sealed record SeatInvitation(SeatLease Seat, Guid Binding, byte[] Secret)
     public override string ToString() => $"Seat invitation for {Seat.ActorId} generation {Seat.Generation}";
 }
 
-internal enum PacketKind : byte { Hello = 1, View, Intent, Receipt, Leave }
+internal enum PacketKind : byte { Hello = 1, View, Intent, Receipt, Leave, PackedView, PackedIntent }
 
-internal static class SessionWire
+internal static partial class SessionWire
 {
     public const int Limit = 1200;
     private const int Header = 21;
@@ -31,13 +31,18 @@ internal static class SessionWire
     public static byte[] Encode<T>(SeatInvitation ticket, PacketKind kind, T value)
     {
         byte[] payload = JsonSerializer.SerializeToUtf8Bytes(value, Json);
+        return Sign(ticket, kind, payload);
+    }
+
+    private static byte[] Sign(SeatInvitation ticket, PacketKind kind, ReadOnlySpan<byte> payload)
+    {
         if (payload.Length > Limit - Header - Tag)
             throw new InvalidDataException("Session message exceeds the 1,200-byte datagram budget.");
         var result = new byte[Header + payload.Length + Tag];
         "AUN3"u8.CopyTo(result);
         result[4] = (byte)kind;
         ticket.Binding.TryWriteBytes(result.AsSpan(5));
-        payload.CopyTo(result, Header);
+        payload.CopyTo(result.AsSpan(Header));
         HMACSHA256.HashData(ticket.Secret, result.AsSpan(0, result.Length - Tag), result.AsSpan(result.Length - Tag));
         return result;
     }

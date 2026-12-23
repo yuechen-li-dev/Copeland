@@ -57,6 +57,7 @@ public sealed class AgentSession<TView, TIntent, TResult> : IDisposable
     }
 
     private readonly ISessionGame<TView, TIntent, TResult> game;
+    private readonly ISessionCodec<TView, TIntent>? codec;
     private readonly Slot[] slots;
     private readonly Dictionary<string, Slot> actors;
     private readonly Dictionary<Guid, Slot> connections = [];
@@ -67,15 +68,18 @@ public sealed class AgentSession<TView, TIntent, TResult> : IDisposable
     private readonly Outbound? outbound;
     private readonly PublicationBatches? batches;
     private readonly byte[] revisionKey = RandomNumberGenerator.GetBytes(32);
+    private int nextView;
     private bool disposed;
 
     public AgentSession(ISessionGame<TView, TIntent, TResult> game, IEnumerable<string> actorIds,
-        IPEndPoint? listen = null, int timeoutTicks = 120, int batchSize = 64)
+        IPEndPoint? listen = null, int timeoutTicks = 120, int batchSize = 64,
+        ISessionCodec<TView, TIntent>? codec = null)
     {
         ArgumentNullException.ThrowIfNull(game);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(timeoutTicks);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(batchSize);
         this.game = game;
+        this.codec = codec;
         timeout = timeoutTicks;
         slots = AgentAuthoring.OrderDeclarations(actorIds, id => id)
             .Select((id, index) => new Slot(id, index)).ToArray();
@@ -98,6 +102,18 @@ public sealed class AgentSession<TView, TIntent, TResult> : IDisposable
     public int DroppedSends => outbound?.Dropped ?? 0;
     public long RejectedPackets { get; private set; }
     public long ReplayedReceipts { get; private set; }
+    /// <summary>Application datagrams per publication, in bytes. Local views and reliable receipts are exempt.</summary>
+    public long ViewByteBudget
+    {
+        get;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            field = value;
+        }
+    } = long.MaxValue;
+    public long ScheduledViewBytes { get; private set; }
+    public long ThrottledViews { get; private set; }
     public event Action<Resolution<TIntent, TResult>>? Resolved;
 
     public bool Connected(SeatLease lease) =>
@@ -245,8 +261,7 @@ public sealed class AgentSession<TView, TIntent, TResult> : IDisposable
             slot.LastHeard = Tick;
             return true;
         }
-        return kind == PacketKind.Intent && SessionWire.TryRead(packet, out Submission<TIntent> submission)
-            && Stage(slot, submission);
+        return SessionWire.ReadIntent(slot.Ticket!, kind, packet, codec, out var submission) && Stage(slot, submission);
     }
 
     /// <summary>Project once on the simulation thread, then send independent full views.</summary>
@@ -260,15 +275,57 @@ public sealed class AgentSession<TView, TIntent, TResult> : IDisposable
             var observation = slot.Seat.Observe(slot.Seat.Owner!, Tick, actor => game.Project(actor, priority));
             var view = new IssuedView<TView>(observation, Revision(slot, Tick));
             if (slot.Local != null) slot.Local.Observe(view);
-            else slot.Snapshot = SessionWire.Encode(slot.Ticket!, PacketKind.View, view);
+            else slot.Snapshot = SessionWire.View(slot.Ticket!, view, codec);
         }
-        if (connections.Count > 0) batches!.Publish(Tick);
+        if (connections.Count == 0) return;
+        BudgetViews();
+        batches!.Publish(Tick);
+    }
+
+    // Rotate at the first unsent view. Keep no backlog of stale observations.
+    private void BudgetViews()
+    {
+        long remaining = ViewByteBudget;
+        int firstMiss = -1;
+        int index = nextView;
+        for (int i = 0; i < slots.Length; i++)
+        {
+            var slot = slots[index];
+            if (slot.Snapshot is { } packet)
+            {
+                if (packet.Length <= remaining)
+                {
+                    remaining -= packet.Length;
+                    ScheduledViewBytes += packet.Length;
+                }
+                else
+                {
+                    // An oversize packet can never use the first slot. Do not
+                    // let it pin the cursor and starve later eligible seats.
+                    if (firstMiss < 0 && packet.Length <= ViewByteBudget)
+                        firstMiss = index;
+                    slot.Snapshot = null;
+                    ThrottledViews++;
+                }
+            }
+            if (++index == slots.Length) index = 0;
+        }
+        if (firstMiss >= 0) nextView = firstMiss;
     }
 
     /// <summary>Resolve commands then latest controls in ordinal actor order. Never wait for a peer.</summary>
     public void Advance()
     {
-        Pump();
+        ResolvePending(1024);
+        game.Step(Tick);
+        PublishNextTick();
+    }
+
+    // NetworkLab can join disjoint input buffers before a shared world step.
+    // A session still has exactly one owner at each phase boundary.
+    internal void ResolvePending(int packetBudget)
+    {
+        Pump(packetBudget);
         foreach (var slot in slots)
         {
             if (slot.Leaving || (slot.Ticket != null && Tick - slot.LastHeard >= timeout))
@@ -283,7 +340,10 @@ public sealed class AgentSession<TView, TIntent, TResult> : IDisposable
                 slot.ClearAt = null;
             }
         }
-        game.Step(Tick);
+    }
+
+    internal void PublishNextTick()
+    {
         Tick = checked(Tick + 1);
         Publish();
     }

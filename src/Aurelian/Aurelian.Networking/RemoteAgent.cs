@@ -10,18 +10,21 @@ public sealed class RemoteAgent<TView, TIntent, TResult> : IDisposable
 {
     private readonly Socket socket;
     private readonly SeatInvitation ticket;
+    private readonly ISessionCodec<TView, TIntent>? codec;
     private byte[]? command;
     private long lastSend;
     private long lastHello;
     private long hello;
     private bool disposed;
 
-    public RemoteAgent(IPEndPoint server, SeatInvitation ticket, Func<TIntent, IntentRule?> describe)
+    public RemoteAgent(IPEndPoint server, SeatInvitation ticket, Func<TIntent, IntentRule?> describe,
+        ISessionCodec<TView, TIntent>? codec = null)
     {
         ArgumentNullException.ThrowIfNull(describe);
         if (ticket.Binding == Guid.Empty || ticket.Secret is not { Length: 32 })
             throw new ArgumentException("Invalid seat invitation.", nameof(ticket));
         this.ticket = ticket with { Secret = ticket.Secret.ToArray() };
+        this.codec = codec;
         Channel = new(ticket.Seat, describe, Submit);
         socket = new Socket(server.AddressFamily, SocketType.Dgram, ProtocolType.Udp) { Blocking = false };
         try
@@ -48,7 +51,7 @@ public sealed class RemoteAgent<TView, TIntent, TResult> : IDisposable
 
     private void Submit(Submission<TIntent> intent, IntentDelivery delivery)
     {
-        byte[] packet = SessionWire.Encode(ticket, PacketKind.Intent, intent);
+        byte[] packet = SessionWire.Intent(ticket, intent, codec);
         Send(packet);
         if (delivery == IntentDelivery.OrderedCommand)
         {
@@ -68,7 +71,7 @@ public sealed class RemoteAgent<TView, TIntent, TResult> : IDisposable
             if (error != SocketError.Success) throw new SocketException((int)error);
             var packet = buffer[..size];
             if (!SessionWire.Authenticate(ticket, packet, out var kind)) continue;
-            if (kind == PacketKind.View && SessionWire.TryRead(packet, out IssuedView<TView> view))
+            if (SessionWire.ReadView(ticket, kind, packet, codec, out var view))
                 Channel.Observe(view);
             if (kind == PacketKind.Receipt && SessionWire.TryRead(packet, out CommandReceipt<TResult> receipt))
             {

@@ -2,6 +2,9 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using Aurelian.NetworkLab;
 
+if (args is ["fleets", ..])
+    return FleetTrial.Run(args);
+
 if (args is ["replicate", ..])
     return ReplicationLab.Run(args);
 
