@@ -40,6 +40,17 @@ internal sealed class RallyDrive3D
     private float shiftTime;
     public int Gear { get; private set; } = 1;
     public float Rpm { get; private set; } = 950;
+    public float ShiftTime => shiftTime;
+
+    public void Restore(int gear, float rpm, float remaining)
+    {
+        if (gear == 0 || gear < -1 || gear >= Ratios.Length || !float.IsFinite(rpm + remaining)
+            || rpm < 0 || remaining < 0)
+            throw new ArgumentException("Invalid automatic transmission state.");
+        Gear = gear;
+        Rpm = rpm;
+        shiftTime = remaining;
+    }
 
     public void Reset()
     {

@@ -8,6 +8,36 @@ namespace Aurelian.Graphics.Tests;
 public sealed class DirectionalShadowCascadesTests
 {
     [Fact]
+    public void SpeedZoomKeepsShadowTexelsOnTheSameWorldGrid()
+    {
+        var eye = new Vector3(487, 91, -316);
+        var view = Matrix4x4.CreateLookAt(eye, eye + new Vector3(.48f, -.22f, -.86f), Vector3.UnitY);
+        var settings = Graphics3DSettings.Default with { ShadowDistance = 53, ShadowFitVerticalFov = 1.025f };
+        DirectionalShadowCascades3D Fit(float fov)
+        {
+            var lens = Matrix4x4.CreatePerspectiveFieldOfView(fov, 16f / 9, .75f, 3200);
+            lens.M22 *= -1;
+            return DirectionalShadowCascades3D.Create(settings, view * lens, eye);
+        }
+
+        var cruise = Fit(.94f);
+        foreach (float lens in new[] { .975f, 1f, 1.00008f, 1.025f })
+        {
+            var zoom = Fit(lens);
+            for (int i = 0; i < 3; i++)
+            {
+                var a = Vector3.Transform(eye, cruise.Cameras[i]);
+                var b = Vector3.Transform(eye, zoom.Cameras[i]);
+                Assert.Equal(a.X, b.X, 5);
+                Assert.Equal(a.Y, b.Y, 5);
+                Assert.Equal(cruise.Cameras[i].M11, zoom.Cameras[i].M11, 6);
+            }
+        }
+        // A wider lens must still grow the fit instead of clipping its edges.
+        Assert.True(MathF.Abs(Fit(1.15f).Cameras[2].M11) < MathF.Abs(cruise.Cameras[2].M11));
+    }
+
+    [Fact]
     public void LongAndInfiniteProjectionsDoNotImposeAnArtificialOneKilometreCap()
     {
         var settings = Graphics3DSettings.Default with { ShadowDistance = 5000 };

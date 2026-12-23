@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Aurelian.Rendering.Contracts.Shaders;
 using Aurelian.Shaders.Graphics;
+using Aurelian.Shaders.Language.External.Dxc;
 using Aurelian.Shaders.Library;
 using Copeland.TS.Gpu;
 using Copeland.TS.Gpu.VdMir;
@@ -32,6 +33,11 @@ public sealed class GameAssets
     private readonly BuiltinComputeShaderCache computePrograms = new();
     private readonly string? graphicsPackDirectory;
     private readonly bool bakeGraphicsPack;
+    private bool CacheOnDemand { get; init; }
+    private readonly Dictionary<string, byte[]> cachedCompute = new(StringComparer.Ordinal);
+    public Action<string>? ShaderProgress { get; set; }
+    public int ShaderCacheHits { get; private set; }
+    public int ShaderCompilations { get; private set; }
 
     public GameAssets() { }
 
@@ -46,9 +52,74 @@ public sealed class GameAssets
         }
     }
 
+    /// <summary>Opt-in, rebuildable local cache. Explicit deployment packs remain strict.</summary>
+    public static GameAssets WithShaderCache(string root)
+    {
+        // Built-in sources (including imports) are embedded. A rebuild of any
+        // shader/compiler module invalidates the pack, gameplay edits do not.
+        var compiler = DxcExecutableResolver.Resolve();
+        if (!compiler.Success) return new GameAssets();
+        var dxc = new FileInfo(compiler.ExecutablePath!);
+        string identity = string.Join('|', typeof(BuiltinShaderLibrary).Module.ModuleVersionId,
+            typeof(GpuGraphicsBinder).Module.ModuleVersionId, typeof(VdMirGraphicsBackend).Module.ModuleVersionId,
+            typeof(CompiledGraphicsProgram).Module.ModuleVersionId, typeof(GameAssets).Module.ModuleVersionId,
+            dxc.FullName, dxc.Length, dxc.LastWriteTimeUtc.Ticks);
+        string key = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(identity)));
+        string directory = Path.Combine(root, key);
+        try
+        {
+            Directory.CreateDirectory(directory);
+            return new GameAssets(directory) { CacheOnDemand = true };
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"Shader cache unavailable: {error.Message}");
+            return new GameAssets();
+        }
+    }
+
+    private sealed record ComputeEntry(string Name, byte[] Spirv, string Sha256);
+
     public byte[] ComputeShader(string name)
     {
-        return computePrograms.Get(name);
+        // Closed variant names are private to the compute compiler.
+        if (!CacheOnDemand || !BuiltinShaderLibrary.Sources.Any(s => s.Name == name && s.Kind == ShaderSourceKind.Compute))
+            return computePrograms.Get(name);
+        if (cachedCompute.TryGetValue(name, out var cached)) return cached;
+        ShaderProgress?.Invoke(name);
+        string path = Path.Combine(graphicsPackDirectory!, name + ".compute.json");
+        var entry = ReadProgram<ComputeEntry>(path);
+        if (entry?.Name == name && entry.Spirv is { Length: >= 20 } &&
+            entry.Sha256 == Convert.ToHexString(SHA256.HashData(entry.Spirv)))
+        {
+            ShaderCacheHits++;
+            cachedCompute.Add(name, entry.Spirv);
+            return entry.Spirv;
+        }
+        byte[] bytes = computePrograms.Get(name);
+        ShaderCompilations++;
+        WriteProgram(path, new ComputeEntry(name, bytes, Convert.ToHexString(SHA256.HashData(bytes))));
+        cachedCompute.Add(name, bytes);
+        return bytes;
+    }
+
+    private T? ReadProgram<T>(string path, Action<T, string>? validate = null) where T : class
+    {
+        if (CacheOnDemand && !File.Exists(path)) return null;
+        try
+        {
+            using var stream = File.OpenRead(path);
+            var program = JsonSerializer.Deserialize<T>(stream)
+                ?? throw new InvalidDataException($"Empty shader program in '{path}'.");
+            validate?.Invoke(program, path);
+            return program;
+        }
+        catch (Exception error) when (CacheOnDemand &&
+            error is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
+        {
+            Console.Error.WriteLine($"Rebuilding shader cache entry {path}: {error.Message}");
+            return null;
+        }
     }
 
     public CompiledGraphicsProgram Shader(string name)
@@ -58,25 +129,17 @@ public sealed class GameAssets
         {
             return cached;
         }
+        ShaderProgress?.Invoke(name);
         string? packPath = graphicsPackDirectory is null ? null : Path.Combine(graphicsPackDirectory, name + ".json");
         if (packPath is not null && !bakeGraphicsPack)
         {
-            using FileStream stream = File.OpenRead(packPath);
-            var packed = JsonSerializer.Deserialize<CompiledGraphicsProgram>(stream);
-            if (packed?.FormatVersion != CompiledGraphicsProgram.CurrentFormatVersion || packed.Shaders?.Stages is not { Count: 2 } stages)
+            var packed = ReadProgram<CompiledGraphicsProgram>(packPath, ValidateProgram);
+            if (packed != null)
             {
-                throw new InvalidDataException($"Unsupported compiled graphics program in '{packPath}'.");
+                programs.Add(name, packed);
+                ShaderCacheHits++;
+                return packed;
             }
-            foreach (CompiledShaderStage stage in stages)
-            {
-                if (stage.SpirvBytes is not { Length: > 0 } bytes
-                    || !string.Equals(Convert.ToHexString(SHA256.HashData(bytes)), stage.SpirvSha256, StringComparison.OrdinalIgnoreCase))
-                {
-                    throw new InvalidDataException($"SPIR-V content hash does not match '{packPath}' ({stage.Stage}).");
-                }
-            }
-            programs.Add(name, packed);
-            return packed;
         }
         IReadOnlyList<GpuSourceFile> sources = BuiltinShaderLibrary.LoadSources(name);
         var module = GpuGraphicsBinder.Compile(new GpuCompilationRequest(sources));
@@ -93,7 +156,28 @@ public sealed class GameAssets
                 + backend.Pixel.DxcOutput + backend.Pixel.SpirvValidationOutput);
         }
         CompiledGraphicsProgram program = CompiledGraphicsProgramExporter.Export(module, backend);
-        if (packPath is not null)
+        ShaderCompilations++;
+        if (packPath is not null) WriteProgram(packPath, program);
+        programs.Add(name, program);
+        return program;
+    }
+
+    private static void ValidateProgram(CompiledGraphicsProgram packed, string path)
+    {
+        if (packed.FormatVersion != CompiledGraphicsProgram.CurrentFormatVersion ||
+            packed.Shaders?.Stages is not { Count: 2 } stages)
+            throw new InvalidDataException($"Unsupported compiled graphics program in '{path}'.");
+        foreach (CompiledShaderStage stage in stages)
+        {
+            if (stage?.SpirvBytes is not { Length: > 0 } bytes ||
+                !string.Equals(Convert.ToHexString(SHA256.HashData(bytes)), stage.SpirvSha256, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException($"SPIR-V content hash does not match '{path}' ({stage?.Stage}).");
+        }
+    }
+
+    private void WriteProgram<T>(string packPath, T program)
+    {
+        try
         {
             string temporary = packPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
@@ -109,8 +193,10 @@ public sealed class GameAssets
                 File.Delete(temporary);
             }
         }
-        programs.Add(name, program);
-        return program;
+        catch (Exception error) when (CacheOnDemand && error is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"Could not cache shader: {error.Message}");
+        }
     }
 
     public string FontDirectory()

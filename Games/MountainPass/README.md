@@ -15,7 +15,34 @@ Launch [mountain-pass.cmd](../../mountain-pass.cmd) from the Copeland root on Wi
 | N | Load the linked stage and reset its clock |
 | Escape | Exit |
 
-### Driving Mountain Pass
+## Development and loading
+
+Run from the Copeland root on Windows. These commands use .NET Hot Reload for the running game.
+
+```powershell
+.\mountain-pass.cmd --dev
+.\mountain-race.cmd --dev
+```
+
+Save a method-body change in `Games/MountainPass`, for example a label in [RallyHud](ForestClearing.RallyHud.cs). The next call uses the updated method. The window title increments from `DEV 0` and the terminal reports the same host process ID and the current stage tick. Ctrl+R restarts the watched game, Ctrl+C stops the watcher. The SDK may request a restart for structural changes. Restart for initialization logic, assets and the separate remote Piper process. The watcher targets the host. Existing objects keep their state, including the cars' positions.
+
+Dev mode builds the host with editable IL and local source paths in `bin/Dev`. Engine dependencies stay optimized. Normal launches still use `bin/Release` and have no watcher. As before, rebuild the normal launcher with `dotnet build Games/MountainPass -c Release` to pick up C# changes after leaving dev mode.
+
+The Windows loading card paints directly into the game window before the Vulkan swapchain takes over. The stage name, elapsed time and current task come from the live loader. The moving stripe indicates activity. It can pause during a synchronous operation. Other platforms get title and console updates. Initial builds and downloads by the command script happen before the game window opens.
+
+The game saves compiled shaders under `artifacts/local/forest/shader-cache`. The cache varies with the embedded shader library, compiler and graphics contract assemblies, game asset loader and DXC executable identity. Changing gameplay alone reuses it. Missing or damaged shader entries can be rebuilt individually. `--no-shader-cache` bypasses the local cache. Explicit deployment packs still fail on invalid programs.
+
+## Race another Piper
+
+Double-click [mountain-race.cmd](../../mountain-race.cmd) or run `.\mountain-pass.cmd --race`. The game starts a second Piper process on this PC. White **03** starts on the left, orange **07** on the right. Wait for the three-second countdown and watch them race, or hold **W** during the countdown to drive from the start.
+
+Steering, throttle or braking takes over 03 at any time. Release the controls and press **P** to hand it back. **P** also lets you take the wheel without moving a pedal. The position and speed of both cars carry through the switch. The top right shows the running order, 07's signed distance ahead of you and each finish time. Both cars can push each other off line.
+
+**R** recovers just your car. **Home** or **Backspace** restarts both Pipers. **N** takes both to the next stage. The race keeps running when focus changes and applies your brake while you're away. Tab is reserved for solo play. See the [shared race notes](../../docs/Aurelian/network-racing.md) for repeatable collision and handoff checks.
+
+Run `.\mountain-race.cmd --prediction` to start in control of 03 with 80 ms of simulated round-trip delay. Press **P** to hand the car back to Piper. The [N5 guide](../../docs/Aurelian/network-prediction.md) covers prediction, jitter, packet loss and the automated driving study.
+
+### Driving solo
 
 Start with short taps of A and D. Let go as the car lines up with the exit. The steering recenters faster than it turns in. Space will hold the car stopped without engaging reverse. The start card stays up until you apply throttle. Losing window focus pauses driving.
 
@@ -148,13 +175,118 @@ Occasional long frames remain unresolved. The repeat added `gc_pause_ms` to meas
 
 ### Measuring frame time
 
-Play and `--stream-study` use the same native rendering settings. Play requests VSync. The study runs uncapped and renders after each pair of physics steps, including the braking run. It measures throughput on the local GPU. It cannot measure monitor delivery or input latency. Vulkan validation is enabled for normal captures. Add `--validate` to enable it in play or the timing study.
+Play and `--stream-study` use the same native rendering settings. Play requests VSync and targets 60 Hz. The default hidden study runs uncapped and renders after each pair of physics steps, including the braking run. See [Pacing at 60 Hz](#pacing-at-60-hz) for the visible comparison. Vulkan validation is enabled for normal captures. Add `--validate` to enable it in play or the timing study.
 
-Use `simulation_ms + draw_ms` in `frames.csv` to compare against 16.67 ms. The clock starts after loading, collision warmup and lap setup, before the first pair of driving ticks. `draw_ms` includes waiting for a free frame slot, recording commands, the HUD and presentation. The optional GPU columns report an earlier submission from a completed slot, keyed by `gpu_sequence`. They overlap CPU work and should never be added to the frame time. Screenshot encoding and CSV output are outside the measurements.
+Use `simulation_ms + draw_ms` in `frames.csv` to measure uncapped work. The clock starts after loading, collision warmup and lap setup, before the first pair of driving ticks. `draw_ms` includes waiting for a free frame slot, recording commands, the HUD and presentation. It excludes the intentional `buffer_ms` hold. For paced runs use `interval_ms`, which includes both waits and measures successive returns from presentation. The optional GPU columns report an earlier submission from a completed slot, keyed by `gpu_sequence`. They overlap CPU work and should never be added to the frame time. The stream study writes the timing CSV after the run.
 
 ## World bounds
 
 [Landscape](ForestClearing.Landscape.cs) builds at least 2,048 m by 2,048 m of distant scenery from a seeded elevation field and a recessed road mesh. The [stage](ForestClearing.Stage.cs) streams the detailed 64 m wide corridor, with matching collision geometry over the full course. The car recovers beyond 12 m from the centerline. The mountain backdrop has no collision. The [handling model](../../docs/Aurelian/forest-clearing.md#handling-and-verification) remains arcade-style.
+
+## Moving shadows and tree detail
+
+The old 6.5 cm near plane covered both the forest clearing and a 3.2 km mountain view. On the long projection, tiny lens changes were enough to make reconstructed receivers on the car and rocks fail the shadow depth test. The mountain chase camera now starts at 75 cm and the hood camera at 35 cm. Short views retain the original near plane. Directional shadows fit the widest chase angle throughout speed zoom, so changing the lens no longer changes the world size of each shadow texel. The fit still expands for a wider view.
+
+On a moving camera, flattening an entire fir's leaf fans together moved the needle texture across the crown. Stage trees now retain their authored fans. Built-in Midori trees use two lighter levels of bark geometry, which discard whole disconnected strips below 0.10 and 0.36 square metres of surface area. The renderer selects those levels by estimated projected error. Custom tree catalogs keep their authored levels.
+
+The [stage](ForestClearing.Stage.cs) streams three sections of small plants, five of trees and ten of road banks on either side of the current 48 m section. This lets the cheap skyline extend beyond the trees without expanding the dense verge. The tree horizon still has a finite edge, especially across open slopes.
+
+### Reproduce the camera comparison
+
+Run from the repository root after preparing the normal driving assets. The measurement script uses Python, Pillow and NumPy. Use a fresh output directory per route and version.
+
+```powershell
+dotnet build Games/MountainPass -c Release
+.\mountain-pass.cmd --capture --camera-study --output artifacts/local/forest/camera
+python tools/aurelian-forest/measure-camera.py artifacts/local/forest/camera
+```
+
+The study holds the pose and wind time fixed and restarts temporal history for each image. At seven Silver Summit section boundaries it compares the normal view to full detail, then advances only the resident window. At 244 m and 3,028 m it also takes 25 single-frame samples with the vertical field of view increasing by 0.00008 radians per sample. This deliberately exposes instability before temporal accumulation can hide it.
+
+The counts below use absolute differences over 20 levels in 8-bit grayscale PNGs at 1920 × 1080. Zoom rows give the largest count between consecutive samples. The detail and streaming rows sum the upper 460 rows at each site, which include the skyline and other scenery as well as trees.
+
+| Comparison | Before | Updated |
+| --- | ---: | ---: |
+| Zoom at 244 m, whole frame | 48,114 | 19,915 |
+| Zoom at 244 m, rear hatch region | 4,557 | 75 |
+| Zoom at 3,028 m, whole frame | 118,355 | 19,531 |
+| Zoom at 3,028 m, rear hatch region | 3,345 | 92 |
+| Automatic versus full detail, seven sites | 206,376 | 55,630 |
+| Adjacent windows, seven sites | 31,687 | 6,592 |
+
+The section change at 100 m fell from 10,046 to 1,612 changed pixels. At 52 m the new tree horizon crossed a more visible patch of hillside and the count went from 1,001 to 2,212. These are sensitivity measurements. They include real silhouette motion during zoom and do not measure the frequency of pops in ordinary play.
+
+The updated Silver Summit `--capture --stream-study` run completed 13,379 frames and 72 window changes. Median simulation plus draw was 17.71 ms, p95 was 36.30 ms and 9,069 frames exceeded 16.67 ms. The RTX 3070 graphics clock varied between 780 and 2,010 MHz during sampling. A sustained low-clock interval coincided with slow frames. This run missed the 60 Hz target. A matched-clock comparison would be needed to separate the additional rendering cost from machine load and clock variation. The timing results below predate these changes.
+
+## Pacing at 60 Hz
+
+Mountain Pass solo and two-Piper play use a 60 Hz deadline grid. The game waits before polling input, requests a swapchain image without blocking, then runs physics and submits the scene and HUD through the existing two frame slots. When CPU work finishes early, the just-in-time buffer holds the swapchain copy until 5.56 ms after the scheduled start. On Silver Summit this hold took a median 2.22 ms while the GPU was already working. Late frames skip the hold. A full period late resets the grid. This adds no queued frame of controls. Windows uses a per-instance high-resolution timer. No system timer resolution, driver profile or power setting changes.
+
+Use `--unpaced` to disable the limiter while keeping VSync. The ordinary hidden `--capture --stream-study` remains uncapped. Add `--visible` to replay it with the live game's swapchain and limiter. For a short live comparison, the race study runs 1,800 frames with both drivers, audio and controls active, then closes. The local CSV includes the countdown, remote readiness and contact indicator.
+
+```powershell
+dotnet build Games/MountainPass -c Release
+.\mountain-pass.cmd --capture --pacing-study --switch-visibility --output artifacts/local/pacing/fifo
+.\mountain-pass.cmd --capture --stream-study --visible --output artifacts/local/pacing/summit
+.\mountain-race.cmd --pacing-study --output artifacts/local/pacing/race
+python tools/aurelian-forest/measure-pacing.py artifacts/local/pacing/fifo/pacing.csv --skip 30
+python tools/aurelian-forest/measure-pacing.py artifacts/local/pacing/summit/frames.csv
+python tools/aurelian-forest/measure-pacing.py artifacts/local/pacing/race/race-frames.csv
+```
+
+For optional clock correlation, start this in a second terminal before the run, stop it with Ctrl+C afterward, then pass `--clocks artifacts/local/pacing/clocks.csv` to the summary script. Use a separate file for each run. The script assumes a single GPU and matches each host UTC timestamp to the nearest local sample within 250 ms. GPU pass timestamps arrive from an earlier slot, so clock bands are approximate.
+
+```powershell
+nvidia-smi --query-gpu=timestamp,pstate,clocks.gr,clocks.mem,power.draw,temperature.gpu,utilization.gpu,clocks_event_reasons.sw_power_cap,clocks_event_reasons.sw_thermal_slowdown,clocks_event_reasons.hw_slowdown,clocks_event_reasons.gpu_idle --format=csv,nounits --loop-ms=100 -f artifacts/local/pacing/clocks.csv
+```
+
+### What changed on the RTX 3070
+
+The short replay runs the same 214–314 m stretch six times, testing the three modes in forward and reverse order. Each pass starts from the same pose and wind phase and takes two physics steps per frame. `--switch-visibility` repeats all six passes visible, hidden, then visible on the same three-image FIFO swapchain. Use `--visible` instead for just the first six. The following comparison uses the last visible block at a median 1,995 MHz, 780 samples per mode after dropping the first 30 of each pass. Each interval ends when the host returns from presentation. These measurements do not establish monitor scanout timing or input latency.
+
+| Mode | Mean FPS | p95 ms | p99 ms | Within 1 ms of 60 Hz | Median GPU ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Normal VSync | 70.15 | 16.02 | 16.10 | 18.21% | 13.23 |
+| Pace frame starts | 60.00 | 17.17 | 17.99 | 96.41% | 13.08 |
+| Pace starts, request image early and buffer the copy | 60.00 | 16.94 | 17.12 | 100% | 13.11 |
+
+Across all three blocks, the buffered passes within the 1,900 MHz and higher band landed within 1 ms **99.44%** of the time. That fell to **81.39%** at 1,200–1,899 MHz. Both visible and hidden passes slowed down. In an earlier hidden mailbox run the card spent time at 780 MHz and 91% utilization, drawing about 65 W with no sampled power-cap or thermal slowdown. The driver also reported the idle reason in fast and slow live frames. Window visibility and that flag alone are poor predictors. The trigger for the clock policy remains unresolved. Buffering can absorb variation in submission time while the GPU has headroom. It cannot make a 29 ms GPU frame fit into 16.67 ms.
+
+The **full visible Silver Summit** run used native 1920×1080, wind, the stabilized shadow fit and the extended tree and terrain windows. All 13,379 frames averaged **59.92 FPS**, p95 **16.93 ms**, p99 **17.27 ms**, with **98.88%** within 1 ms. The p95 interval between completed GPU timestamps was 17.40 ms. Of 47 host intervals over 20 ms, 44 occurred during the first 150 frames. Two exceeded 25 ms, one on launch and one at the first of 72 section changes (52 m). The lap JSON and hood PNG matched the preceding visual build byte for byte.
+
+### Two live Pipers
+
+Before warming the dynamic chassis pair, unpaced and buffered races both stalled around 35–40 m. The buffered run saw three 28–36 ms intervals there. The GPU slot wait was under 0.03 ms on all three. The existing warmup covered only a box hitting terrain. The race now runs box-to-box sideswipes in that same throwaway physics world before play.
+
+| Race after green | Frames | Mean FPS | p95 ms | p99 ms | Worst ms | Over 25 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Unpaced, terrain warmup | 1,652 | 77.19 | 14.82 | 16.00 | 33.28 | 2 |
+| Buffered, terrain warmup | 1,654 | 59.98 | 17.08 | 18.24 | 35.47 | 3 |
+| Buffered, both warmups | 1,654 | 60.01 | 16.97 | 18.06 | 22.90 | 0 |
+| Buffered, both warmups, repeat | 1,658 | 60.03 | 17.12 | 18.28 | 22.06 | 0 |
+
+Each recording covered 1,800 live frames including link and countdown. The table starts at the first positive race tick. The contact indicator was lit for 136 and 139 frames in the last two runs, with maxima of 18.57 and 18.63 ms during those windows. Neither recorded the remote lag indicator. With startup included those runs averaged **58.64 and 58.54 FPS**, with worst intervals of **69.37 and 67.73 ms**. The first frame and remote handshake can stall on the CPU, and the GPU also took over 25 ms per frame early in the countdown. These were short races on loopback with audio enabled. Only the solo replay covered a full stage.
+
+### Startup and the countdown
+
+The previous two-Piper runs included 69.37 and 67.73 ms starting frames. The longest two stalls occurred with the race clock stopped, on entry and when the peer became ready. For the 69.37 ms frame the GPU slot wait was 0.02 ms and presentation took 0.11 ms. The GPU also ran slowly for the first part of the countdown. The normal pacing buffer had no time left to absorb either kind of delay.
+
+The loading phase now pumps the real session until Piper 07 has acknowledged readiness and supplied driving input. The world renders offscreen with the HUD and wind. The game looks for six consecutive GPU samples below 16.67 ms, with a 2.5 second limit on GPU warmup. The link has its own timeout. The first swapchain copy shows the stationary grid, then the frame pacer schedules the next copy one period later. The physics tick stays at zero with all 360 countdown ticks intact during preparation.
+
+Each row covers 1,800 live 1080p frames on the RTX 3070, including every countdown frame. Timings start after the stationary grid is presented. The load times below account for that presentation separately.
+
+| Silver Summit run | First interval | Mean FPS | p95 | Worst | Over 25 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Before grid preparation | 69.37 ms | 58.64 | 19.51 ms | 69.37 ms | 28 |
+| Release, cold cache | 19.32 ms | 60.00 | 17.10 ms | 23.38 ms | 0 |
+| Release, cached | 18.91 ms | 60.00 | 16.96 ms | 23.79 ms | 0 |
+| Dev, two edits during the race | 17.43 ms | 60.00 | 17.14 ms | 21.90 ms | 0 |
+
+With stage assets already installed, elapsed wall time from launch to the first timed frame went from **28.57 s to 7.43 s**. The cold run compiled 37 shaders. The repeat reused all 37. The cold and cached initial swapchain copies took 16.80 and 16.70 ms. Each run recorded 180 frames before the first positive race tick. These are host measurements on loopback with audio, not display scanout times.
+
+The fully unoptimized dev build averaged 27.20 FPS. Keeping the engine optimized brought it to 46.57 FPS. Moving the per-vertex rigid transform to [NativeModel3DBatch](../../src/Aurelian/Aurelian.Graphics/Vulkan/Native3D/Native3DContracts.cs) brought it to 60.00 FPS with the car poses and steering logic still editable. The host title changed from `DEV 0` to `LIVE 1` at stage tick 271 and back to `DEV 2` at tick 871 under the same PID. The SDK reported 541 ms and 67 ms to apply the two edits. Those durations overlap the running game.
+
+Run `.\mountain-race.cmd --pacing-study` twice with distinct `--output` directories to compare launch timings. The log reports shader hits and first present cost. Check `loading.png` for the Windows card and `race-frames.csv` for the countdown and race.
 
 ## M6 reference run before frame-time tuning
 

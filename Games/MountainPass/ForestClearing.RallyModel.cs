@@ -12,19 +12,22 @@ internal static partial class ForestClearing
         private readonly List<Part> parts = [];
         public NativeModel3DBatch[] Batches { get; }
 
-        public RallyModel(StaticModel source)
+        public RallyModel(StaticModel source, bool rival = false)
         {
             // tevy v1 faces +Z and the axle midpoint lies 45 mm behind its origin.
             var align = Matrix4x4.CreateRotationY(MathF.PI) * Matrix4x4.CreateTranslation(0, 0, -.045f);
-            var tail = Finish("rally.hatch", glass: false);
-            var window = Finish("rally.window", glass: true);
+            string identity = rival ? "rival" : "rally";
+            var tail = Finish(identity + ".hatch", glass: false, rival);
+            var window = Finish(identity + ".window", glass: true, rival);
             foreach (var occurrence in source.Occurrences)
             {
                 var primitive = occurrence.Primitive;
                 var material = primitive.Material;
                 bool hatch = occurrence.Id.StartsWith("node-5/", StringComparison.Ordinal);
+                if (rival && material.Slot == "paint_body")
+                    material = material with { BaseColor = new(1f, .135f, .018f, 1), BaseColorTexture = null };
                 if (hatch && material.Slot == "paint_body")
-                    material = material with { Slot = "hatch", BaseColorTexture = tail };
+                    material = material with { Slot = "hatch", BaseColorTexture = tail, BaseColor = Vector4.One };
                 if (hatch && material.Slot == "backlight_body")
                     material = material with { BaseColorTexture = window, BaseColor = Vector4.One, Roughness = .27f, Metallic = .34f };
                 var frame = occurrence.Transform * align;
@@ -53,7 +56,7 @@ internal static partial class ForestClearing
                 }
                 var batch = new NativeModel3DBatch(new NativeModel3DVertex[local.Length], material)
                 {
-                    TemporalIdentity = "rally/" + occurrence.Id,
+                    TemporalIdentity = identity + "/" + occurrence.Id,
                 };
                 parts.Add(new(wheel, local, batch));
             }
@@ -63,7 +66,7 @@ internal static partial class ForestClearing
         }
 
         // Project artwork onto the imported tailgate in body space, at 800 texels per metre.
-        private static ModelTextureBinding Finish(string name, bool glass)
+        private static ModelTextureBinding Finish(string name, bool glass, bool rival)
         {
             using var bitmap = new SKBitmap(new SKImageInfo(1024, 800, SKColorType.Rgba8888, SKAlphaType.Opaque));
             using var canvas = new SKCanvas(bitmap);
@@ -76,11 +79,11 @@ internal static partial class ForestClearing
                 paint.Color = new SKColor(62, 77, 82);
                 for (int y = 89; y < 345; y += 24) canvas.DrawRect(0, y, 1024, 2, paint);
                 paint.Color = new SKColor(255, 183, 34);
-                canvas.DrawText("03", 750, 192, font, paint);
+                canvas.DrawText(rival ? "07" : "03", 750, 192, font, paint);
             }
             else
             {
-                canvas.Clear(SKColors.White);
+                canvas.Clear(rival ? new SKColor(255, 88, 20) : SKColors.White);
                 paint.Color = new SKColor(19, 48, 132);
                 canvas.DrawRect(0, 405, 1024, 87, paint);
                 paint.Color = new SKColor(246, 150, 32);
@@ -90,7 +93,7 @@ internal static partial class ForestClearing
                 paint.Color = new SKColor(253, 194, 66);
                 canvas.DrawRoundRect(new SKRect(314, 478, 710, 573), 6, 6, paint);
                 paint.Color = new SKColor(14, 24, 39);
-                canvas.DrawText("AUR  003", 366, 550, font, paint);
+                canvas.DrawText(rival ? "AUR  007" : "AUR  003", 366, 550, font, paint);
             }
             return new(new(name, bitmap.Width, bitmap.Height, [.. bitmap.Bytes]), new());
         }
@@ -107,17 +110,7 @@ internal static partial class ForestClearing
                     matrix = Matrix4x4.CreateRotationX(wheel.Spin) * Matrix4x4.CreateRotationY(wheel.Steering)
                         * Matrix4x4.CreateTranslation(wheel.Center) * pose.Matrix;
                 }
-                for (int i = 0; i < part.Local.Length; i++)
-                {
-                    var point = part.Local[i];
-                    var tangent = new Vector3(point.Tangent.X, point.Tangent.Y, point.Tangent.Z);
-                    part.Batch.Vertices[i] = point with
-                    {
-                        Position = Vector3.Transform(point.Position, matrix),
-                        Normal = Vector3.TransformNormal(point.Normal, matrix),
-                        Tangent = new(Vector3.TransformNormal(tangent, matrix), point.Tangent.W),
-                    };
-                }
+                part.Batch.SetRigidPose(part.Local, matrix);
             }
         }
     }

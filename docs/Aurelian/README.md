@@ -98,6 +98,8 @@ The inference foundation is reusable library documentation. Gemma and TRELLIS pa
 - [100,000 entities, 10,000 clients and event-driven replication (N2)](network-replication.md).
 - [GPU lookup and socket batching under replication deadlines (N2.1)](network-routing.md).
 - [Local and remote agent sessions with Aurelian.Networking (N3)](network-sessions.md).
+- [Race a remote Piper on a shared Mountain Pass stage (N4)](network-racing.md).
+- [Drive with client prediction and test correction under latency and loss (N5)](network-prediction.md).
 
 - [Current architecture documents](architecture/), including the [Aurelian engine architecture](aurelian-engine-architecture-v1.md).
 - [SDSL-V cross-repository audit](sdsl-v-cross-repo-audit.md) and [Copeland GPU profile](../Copeland/sdsl-v-gpu-profile.md).

@@ -7,6 +7,8 @@ internal static partial class ForestClearing
     {
         private void RallyHud(GameHud hud)
         {
+            var car = duel?.PlayerCar ?? this.car;
+            var command = duel?.PlayerCommand ?? this.command;
             const uint panel = 0x0B191FE3;
             const uint light = 0xFFFCEDFF;
             const uint muted = 0xBBCFCFFF;
@@ -18,7 +20,8 @@ internal static partial class ForestClearing
             string gear = car.Gear < 0 ? "R" : car.Gear.ToString();
             int speed = (int)Math.Round(Math.Abs(car.Speed) * 3.6f);
 
-            if (piper is not null && !finished)
+            if (duel != null) RaceHud(hud, duel);
+            else if (piper is not null && !finished)
             {
                 int left = hud.Width - 263;
                 hud.Panel(left, 24, 239, 64, panel);
@@ -83,12 +86,62 @@ internal static partial class ForestClearing
             hud.Text($"{location.Center.Y:F0} m", x + 174, y + 47, 60, 21, muted);
 
             var next = stage.Next(location.Station);
-            if (pack is not null) StageCard(hud, pack);
+            if (pack is not null && (duel == null || stageTicks > 0 && !finished)) StageCard(hud, pack);
             if (next is { } change && change.Station - location.Station <= 120)
             {
                 hud.Panel(x, y - 36, 239, 31, panel);
                 hud.Text($"Next   {change.Kind.ToString().ToUpperInvariant()}", x + 14, y - 31, 144, 24, amber);
                 hud.Text($"{change.Station - location.Station:F0} m", x + 174, y - 31, 64, 24, light);
+            }
+        }
+
+        private void RaceHud(GameHud hud, Duel race)
+        {
+            const uint ink = 0x0B191FED;
+            const uint paper = 0xFFF6DEFF;
+            const uint mint = 0x71E6BBFF;
+            const uint orange = 0xFF884EFF;
+            int x = hud.Width - 332;
+            hud.Panel(x, 24, 308, 116, ink);
+            hud.Panel(x, 24, 308, 3, mint);
+            hud.Text(pack!.Name.ToUpperInvariant(), x + 16, 36, 193, 20, paper);
+            hud.Text(race.Ahead ? "1 / 2" : "2 / 2", x + 238, 33, 62, 25, mint, GameHudTextSize.Medium);
+            void Row(int y, bool rival)
+            {
+                uint color = rival ? orange : mint;
+                string label = rival ? "07   PIPER   /   REMOTE" : "03   PIPER   /   LOCAL";
+                if (!rival && race.Human) label = "03    YOU";
+                if (!rival && race.Predicting) label = $"03   YOU   /   {race.RoundTripMs} ms";
+                int time = rival ? race.RivalFinish : race.LocalFinish;
+                string gap = "";
+                if (time > 0) gap = TimeSpan.FromSeconds(time * Dt).ToString(@"mm\:ss\.ff");
+                else if (rival) gap = race.Lagging ? "WAIT" : $"{-race.Gap:+0.0;-0.0;0.0} m";
+                hud.Panel(x + 16, y + 2, 3, 17, color);
+                hud.Text(label, x + 29, y, 187, 22, color);
+                hud.Text(gap, x + 219, y, 86, 22, paper);
+            }
+            Row(68, !race.Ahead);
+            Row(99, race.Ahead);
+            if (race.Waiting || race.Countdown > 0 || race.Ticks < 100)
+            {
+                int center = hud.Width / 2;
+                string count = race.Waiting ? "LINK" : "GO";
+                if (!race.Waiting && race.Countdown > 0) count = ((race.Countdown + 119) / 120).ToString();
+                hud.Panel(center - 58, 67, 116, 64, ink);
+                hud.Panel(center - 58, 128, 116, 3, mint);
+                hud.Text(count, center - count.Length * 11, 78, 103, 44, paper, GameHudTextSize.Large);
+            }
+            if (race.Contact)
+            {
+                hud.Panel(x, 147, 308, 34, ink);
+                hud.Text("CONTACT    /    03 + 07", x + 16, 154, 260, 21, orange);
+            }
+            if (finished || race.Ticks < 1080)
+            {
+                string hint = race.Human ? "P    Give control to Piper" : "WASD    Take over car 03";
+                if (finished) hint = race.Ahead ? "1st    /    HOME    Restart" : "2nd    /    HOME    Restart";
+                hud.Panel(hud.Width / 2 - 158, hud.Height - 73, 316, 42, ink);
+                hud.Text(hint, hud.Width / 2 - 137, hud.Height - 63, 290, 24, paper);
             }
         }
 

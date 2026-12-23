@@ -13,6 +13,7 @@ public class RoadPath3D
 {
     private readonly Vector3[] points;
     private readonly float[] stations;
+    private readonly SegmentRange segments;
     public float Width { get; }
     public float Length => stations[^1];
 
@@ -48,6 +49,7 @@ public class RoadPath3D
                 throw new ArgumentException("Road knots must produce distinct finite XZ samples.");
             stations[i] = stations[i - 1] + span;
         }
+        segments = new SegmentRange(points, 0, points.Length - 1);
     }
 
     private static Vector2 Xz(Vector3 v) => new(v.X, v.Z);
@@ -79,24 +81,89 @@ public class RoadPath3D
         return Sample(index, (station - stations[index]) / (stations[index + 1] - stations[index]), 0);
     }
 
+    // Consecutive spans of the sampled spline are spatially coherent. Keep the
+    // hierarchy immutable so tire queries and terrain generation can share it.
+    private sealed class SegmentRange
+    {
+        public readonly int Start;
+        public readonly int End;
+        public readonly SegmentRange? Left;
+        public readonly SegmentRange? Right;
+        private readonly Vector2 min;
+        private readonly Vector2 max;
+
+        public SegmentRange(Vector3[] points, int start, int end)
+        {
+            Start = start;
+            End = end;
+            if (end - start > 12)
+            {
+                int middle = start + (end - start) / 2;
+                Left = new SegmentRange(points, start, middle);
+                Right = new SegmentRange(points, middle, end);
+                min = Vector2.Min(Left.min, Right.min);
+                max = Vector2.Max(Left.max, Right.max);
+                return;
+            }
+
+            min = max = Xz(points[start]);
+            for (int i = start; i < end; i++)
+            {
+                var a = Xz(points[i]);
+                // Bound the same rounded endpoint used by the projection at t=1.
+                var b = a + (Xz(points[i + 1]) - a);
+                min = Vector2.Min(min, Vector2.Min(a, b));
+                max = Vector2.Max(max, Vector2.Max(a, b));
+            }
+        }
+
+        public float DistanceSquared(Vector2 query)
+        {
+            return Vector2.DistanceSquared(query, Vector2.Clamp(query, min, max));
+        }
+    }
+
     public RoadSample3D Nearest(float x, float z)
     {
         Vector2 query = new(x, z);
         float bestSquared = float.PositiveInfinity;
         float fraction = 0;
         int nearest = 0;
-        for (int i = 0; i + 1 < points.Length; i++)
-        {
-            var a = Xz(points[i]);
-            var span = Xz(points[i + 1]) - a;
-            float t = Math.Clamp(Vector2.Dot(query - a, span) / span.LengthSquared(), 0, 1);
-            float squared = Vector2.DistanceSquared(query, a + t * span);
-            if (squared >= bestSquared) continue;
-            bestSquared = squared;
-            nearest = i;
-            fraction = t;
-        }
+        Search(segments);
         return Sample(nearest, fraction, MathF.Sqrt(bestSquared));
+
+        void Search(SegmentRange range)
+        {
+            if (range.Left is { } left && range.Right is { } right)
+            {
+                float a = left.DistanceSquared(query);
+                float b = right.DistanceSquared(query);
+                if (a <= b)
+                {
+                    if (a <= bestSquared) Search(left);
+                    if (b <= bestSquared) Search(right);
+                }
+                else
+                {
+                    if (b <= bestSquared) Search(right);
+                    if (a <= bestSquared) Search(left);
+                }
+                return;
+            }
+
+            for (int i = range.Start; i < range.End; i++)
+            {
+                var a = Xz(points[i]);
+                var span = Xz(points[i + 1]) - a;
+                float t = Math.Clamp(Vector2.Dot(query - a, span) / span.LengthSquared(), 0, 1);
+                float squared = Vector2.DistanceSquared(query, a + t * span);
+                // Shared endpoints and crossings must keep the original first match.
+                if (squared > bestSquared || (squared == bestSquared && i >= nearest)) continue;
+                bestSquared = squared;
+                nearest = i;
+                fraction = t;
+            }
+        }
     }
 
     /// <summary>Grade the existing field, feather layer zero into the shoulder and suppress ground cover.</summary>

@@ -6,6 +6,67 @@ namespace Aurelian.Physics3D.Bepu.Tests;
 
 public sealed class DrivingTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void IndexedRoadMatchesFullScanAtCrossingsKnotsAndDistantPoints(bool closed)
+    {
+        var random = new Random(345);
+        var knots = new Vector3[80];
+        for (int i = 0; i < knots.Length; i++)
+            knots[i] = new(random.Next(-100, 101), i, random.Next(-100, 101));
+        knots[57] = knots[8] with { Y = 57 };
+        var road = new RoadPath3D(knots, 6, subdivisions: 2, closed: closed);
+
+        // At t=1/2 the uniform Catmull-Rom weights are (-1,9,9,-1)/16.
+        // Integer knots keep all sampled points exactly representable.
+        var points = new List<Vector3>();
+        int count = closed ? knots.Length : knots.Length - 1;
+        for (int i = 0; i < count; i++)
+        {
+            var b = knots[i];
+            var c = knots[(i + 1) % knots.Length];
+            var a = !closed && i == 0 ? 2 * b - c : knots[(i + knots.Length - 1) % knots.Length];
+            var d = !closed && i == count - 1 ? 2 * c - b : knots[(i + 2) % knots.Length];
+            points.Add(b);
+            points.Add((9 * (b + c) - a - d) / 16);
+        }
+        points.Add(closed ? knots[0] : knots[^1]);
+        static Vector2 Xz(Vector3 point) => new(point.X, point.Z);
+
+        RoadSample3D Scan(Vector2 query)
+        {
+            float station = 0;
+            float bestSquared = float.PositiveInfinity;
+            RoadSample3D match = default;
+            for (int i = 0; i + 1 < points.Count; i++)
+            {
+                var a = Xz(points[i]);
+                var span = Xz(points[i + 1]) - a;
+                float end = station + span.Length();
+                float t = Math.Clamp(Vector2.Dot(query - a, span) / span.LengthSquared(), 0, 1);
+                float distance = Vector2.DistanceSquared(query, a + span * t);
+                if (distance < bestSquared)
+                {
+                    bestSquared = distance;
+                    match = new(Vector3.Lerp(points[i], points[i + 1], t),
+                        Vector3.Normalize(points[i + 1] - points[i]), float.Lerp(station, end, t), MathF.Sqrt(distance));
+                }
+                station = end;
+            }
+            return match;
+        }
+
+        foreach (var point in points)
+            Assert.Equal(Scan(Xz(point)), road.Nearest(point.X, point.Z));
+        for (int i = 0; i < 2000; i++)
+        {
+            float x = random.NextSingle() * 500 - 250;
+            float z = random.NextSingle() * 500 - 250;
+            Assert.Equal(Scan(new(x, z)), road.Nearest(x, z));
+        }
+    }
+
     [Fact]
     public void OpenRoadClampsAtTimingLinesAndExtendsThroughRunout()
     {

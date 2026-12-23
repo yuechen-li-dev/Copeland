@@ -1,0 +1,332 @@
+{
+  "stage0": {
+    "Stage": "Silver Summit",
+    "Settings": {
+      "RoundTripMs": 0,
+      "JitterMs": 0,
+      "LossPercent": 0,
+      "Study": true
+    },
+    "Ticks": 1500,
+    "Generation": 4,
+    "HumanInputs": 1749,
+    "PiperInputs": 8,
+    "RemoteInputs": 125,
+    "ManualContactTicks": 38,
+    "Recoveries": 1,
+    "LocalMeters": 174.59348,
+    "RivalMeters": 216.80965,
+    "Network": {
+      "AckMs": {
+        "Count": 1378,
+        "Median": 8.333333,
+        "P95": 8.333333,
+        "Max": 8.333333
+      },
+      "UnpredictedMeters": {
+        "Count": 1378,
+        "Median": 0.13729653,
+        "P95": 0.17581016,
+        "Max": 0.1790129
+      },
+      "PredictedMeters": {
+        "Count": 1378,
+        "Median": 0,
+        "P95": 0,
+        "Max": 0.0034114858
+      },
+      "SmoothedMeters": {
+        "Count": 1378,
+        "Median": 0,
+        "P95": 0,
+        "Max": 0.004931569
+      },
+      "AcrossRecoveryMeters": {
+        "Count": 1,
+        "Median": 6.643609,
+        "P95": 6.643609,
+        "Max": 6.643609
+      },
+      "VisualOffsetMeters": {
+        "Count": 1748,
+        "Median": 0,
+        "P95": 0,
+        "Max": 0.004931569
+      },
+      "Replayed": 0,
+      "LongestReplay": 0,
+      "Resets": 1,
+      "Overflows": 0,
+      "Dropped": 0,
+      "LargestDatagram": 788
+    }
+  },
+  "stage80": {
+    "Stage": "Silver Summit",
+    "Settings": {
+      "RoundTripMs": 80,
+      "JitterMs": 10,
+      "LossPercent": 3,
+      "Study": true
+    },
+    "Ticks": 3238,
+    "Generation": 4,
+    "HumanInputs": 2285,
+    "PiperInputs": 8,
+    "RemoteInputs": 242,
+    "ManualContactTicks": 40,
+    "Recoveries": 1,
+    "LocalMeters": 435.8766,
+    "RivalMeters": 473.67987,
+    "Network": {
+      "AckMs": {
+        "Count": 1610,
+        "Median": 83.333336,
+        "P95": 91.666664,
+        "Max": 108.333336
+      },
+      "UnpredictedMeters": {
+        "Count": 1610,
+        "Median": 1.525683,
+        "P95": 1.9731927,
+        "Max": 2.4813094
+      },
+      "PredictedMeters": {
+        "Count": 1610,
+        "Median": 0.12617925,
+        "P95": 0.3057545,
+        "Max": 1.1541528
+      },
+      "SmoothedMeters": {
+        "Count": 1610,
+        "Median": 0.06798582,
+        "P95": 0.20209585,
+        "Max": 1.5648541
+      },
+      "AcrossRecoveryMeters": {
+        "Count": 5,
+        "Median": 7.0077987,
+        "P95": 7.7891383,
+        "Max": 7.7891383
+      },
+      "VisualOffsetMeters": {
+        "Count": 2307,
+        "Median": 0.057052832,
+        "P95": 0.20825294,
+        "Max": 0.85772085
+      },
+      "Replayed": 19065,
+      "LongestReplay": 13,
+      "Resets": 1,
+      "Overflows": 0,
+      "Dropped": 199,
+      "LargestDatagram": 788
+    },
+    "HostPresentation": {
+      "Frames": 1800,
+      "FPS": 60.0,
+      "P95Ms": 16.89,
+      "P99Ms": 16.962,
+      "MaxMs": 19.266,
+      "Within1MsPercent": 99.72,
+      "Over25Ms": 0,
+      "LagFrames": 0
+    }
+  },
+  "stage150": {
+    "Stage": "Silver Summit",
+    "Settings": {
+      "RoundTripMs": 150,
+      "JitterMs": 15,
+      "LossPercent": 5,
+      "Study": true
+    },
+    "Ticks": 3238,
+    "Generation": 4,
+    "HumanInputs": 1921,
+    "PiperInputs": 8,
+    "RemoteInputs": 243,
+    "ManualContactTicks": 35,
+    "Recoveries": 1,
+    "LocalMeters": 434.88205,
+    "RivalMeters": 474.28915,
+    "Network": {
+      "AckMs": {
+        "Count": 1248,
+        "Median": 150,
+        "P95": 166.66667,
+        "Max": 183.33333
+      },
+      "UnpredictedMeters": {
+        "Count": 1248,
+        "Median": 2.6833098,
+        "P95": 3.4440582,
+        "Max": 4.022715
+      },
+      "PredictedMeters": {
+        "Count": 1248,
+        "Median": 0.1437478,
+        "P95": 0.3861401,
+        "Max": 2.09064
+      },
+      "SmoothedMeters": {
+        "Count": 1248,
+        "Median": 0.09244156,
+        "P95": 0.3028375,
+        "Max": 2.547336
+      },
+      "AcrossRecoveryMeters": {
+        "Count": 8,
+        "Median": 7.1541624,
+        "P95": 8.097735,
+        "Max": 8.097735
+      },
+      "VisualOffsetMeters": {
+        "Count": 1918,
+        "Median": 0.079119444,
+        "P95": 0.29000613,
+        "Max": 1.1419735
+      },
+      "Replayed": 29217,
+      "LongestReplay": 22,
+      "Resets": 1,
+      "Overflows": 0,
+      "Dropped": 342,
+      "LargestDatagram": 788
+    },
+    "HostPresentation": {
+      "Frames": 1800,
+      "FPS": 60.0,
+      "P95Ms": 16.918,
+      "P99Ms": 17.241,
+      "MaxMs": 20.509,
+      "Within1MsPercent": 99.17,
+      "Over25Ms": 0,
+      "LagFrames": 0
+    }
+  },
+  "amber": {
+    "Stage": "Amber Hollow",
+    "Settings": {
+      "RoundTripMs": 80,
+      "JitterMs": 10,
+      "LossPercent": 3,
+      "Study": true
+    },
+    "Ticks": 1500,
+    "Generation": 4,
+    "HumanInputs": 1160,
+    "PiperInputs": 8,
+    "RemoteInputs": 126,
+    "ManualContactTicks": 18,
+    "Recoveries": 1,
+    "LocalMeters": 136.00555,
+    "RivalMeters": 163.5222,
+    "Network": {
+      "AckMs": {
+        "Count": 712,
+        "Median": 83.333336,
+        "P95": 91.666664,
+        "Max": 108.333336
+      },
+      "UnpredictedMeters": {
+        "Count": 712,
+        "Median": 1.1255417,
+        "P95": 1.4516885,
+        "Max": 1.6204987
+      },
+      "PredictedMeters": {
+        "Count": 712,
+        "Median": 0.040599797,
+        "P95": 0.24204814,
+        "Max": 0.9314835
+      },
+      "SmoothedMeters": {
+        "Count": 712,
+        "Median": 0.040761184,
+        "P95": 0.14730884,
+        "Max": 1.0497879
+      },
+      "AcrossRecoveryMeters": {
+        "Count": 4,
+        "Median": 4.872752,
+        "P95": 5.228967,
+        "Max": 5.228967
+      },
+      "VisualOffsetMeters": {
+        "Count": 1155,
+        "Median": 0.025670487,
+        "P95": 0.14198637,
+        "Max": 0.5998654
+      },
+      "Replayed": 8389,
+      "LongestReplay": 12,
+      "Resets": 1,
+      "Overflows": 0,
+      "Dropped": 101,
+      "LargestDatagram": 790
+    }
+  },
+  "movie": {
+    "Stage": "Silver Summit",
+    "Settings": {
+      "RoundTripMs": 150,
+      "JitterMs": 15,
+      "LossPercent": 5,
+      "Study": true
+    },
+    "Ticks": 1200,
+    "Generation": 4,
+    "HumanInputs": 787,
+    "PiperInputs": 8,
+    "RemoteInputs": 106,
+    "ManualContactTicks": 38,
+    "Recoveries": 1,
+    "LocalMeters": 124.43766,
+    "RivalMeters": 168.14368,
+    "Network": {
+      "AckMs": {
+        "Count": 414,
+        "Median": 150,
+        "P95": 166.66667,
+        "Max": 175
+      },
+      "UnpredictedMeters": {
+        "Count": 414,
+        "Median": 2.088261,
+        "P95": 3.267288,
+        "Max": 4.0657268
+      },
+      "PredictedMeters": {
+        "Count": 414,
+        "Median": 0.087525874,
+        "P95": 0.34899598,
+        "Max": 2.0855587
+      },
+      "SmoothedMeters": {
+        "Count": 414,
+        "Median": 0.06352711,
+        "P95": 0.31942788,
+        "Max": 2.5411606
+      },
+      "AcrossRecoveryMeters": {
+        "Count": 7,
+        "Median": 7.3571615,
+        "P95": 8.312157,
+        "Max": 8.312157
+      },
+      "VisualOffsetMeters": {
+        "Count": 796,
+        "Median": 0.0361538,
+        "P95": 0.25917822,
+        "Max": 1.1392438
+      },
+      "Replayed": 9980,
+      "LongestReplay": 21,
+      "Resets": 1,
+      "Overflows": 0,
+      "Dropped": 133,
+      "LargestDatagram": 788
+    }
+  }
+}

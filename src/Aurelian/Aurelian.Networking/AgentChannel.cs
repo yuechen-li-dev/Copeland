@@ -50,6 +50,9 @@ public sealed class AgentChannel<TView, TIntent, TResult>
     public AgentObservation<TView>? Latest { get; private set; }
     public bool CommandPending { get; private set; }
 
+    /// <summary>Sequence of the last full input submitted on this lease. Commands have an independent counter.</summary>
+    public long LastInputSequence => inputSequence;
+
     public bool TrySubmit(AgentObservation<TView> observed, TIntent intent)
     {
         if (Latest is not { } current || current.Tick != observed.Tick || observed.Seat != Seat ||

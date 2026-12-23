@@ -3,6 +3,16 @@
     <OutputType>Exe</OutputType>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <TieredCompilation>false</TieredCompilation>
+    <RunWorkingDirectory>$(MSBuildProjectDirectory)/../..</RunWorkingDirectory>
+  </PropertyGroup>
+  <!-- Keep the engine optimized. Only the game needs editable IL and local PDB paths. -->
+  <PropertyGroup Condition="'$(MountainPassDev)' == 'true'">
+    <Optimize>false</Optimize>
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>portable</DebugType>
+    <DeterministicSourcePaths>false</DeterministicSourcePaths>
+    <OutputPath>bin/Dev/</OutputPath>
+    <IntermediateOutputPath>obj/Dev/</IntermediateOutputPath>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Aurelian.Games.Tests" />

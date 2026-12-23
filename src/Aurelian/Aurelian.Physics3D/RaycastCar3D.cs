@@ -5,6 +5,8 @@ namespace Aurelian.Physics3D;
 
 /// <summary>Signed throttle and steering (positive right), brake in [0,1]. Forward is local -Z.</summary>
 public readonly record struct CarInput3D(float Throttle, float Steering, float Brake = 0, bool Handbrake = false);
+public readonly record struct CarState3D(float Speed, float Steering, int Gear, float Rpm, float ShiftTime,
+    CarWheel3D FrontLeft, CarWheel3D FrontRight, CarWheel3D RearLeft, CarWheel3D RearRight);
 public readonly record struct CarWheel3D(Vector3 Center, float Steering, float Spin, bool Grounded)
 {
     public TireSurface3D Surface { get; init; }
@@ -66,6 +68,23 @@ public sealed class RaycastCar3D
 
     public void Apply(CarInput3D input, Func<Vector3, float> grip)
         => Step(input, grip, null);
+
+    /// <summary>Pair with the chassis pose and velocity when replaying a fixed step.</summary>
+    public CarState3D Capture() => new(Speed, Steering, Gear, Rpm, drive.ShiftTime,
+        wheels[0], wheels[1], wheels[2], wheels[3]);
+
+    public void Restore(CarState3D state)
+    {
+        if (!float.IsFinite(state.Speed + state.Steering) || Math.Abs(state.Steering) > MaxSteer)
+            throw new ArgumentException("Invalid vehicle state.", nameof(state));
+        drive.Restore(state.Gear, state.Rpm, state.ShiftTime);
+        Speed = state.Speed;
+        Steering = state.Steering;
+        wheels[0] = state.FrontLeft;
+        wheels[1] = state.FrontRight;
+        wheels[2] = state.RearLeft;
+        wheels[3] = state.RearRight;
+    }
 
     /// <summary>Use the automatic drivetrain and resolve each contact on its own surface.</summary>
     public void Drive(CarInput3D input, Func<Vector3, TireSurface3D> surface)

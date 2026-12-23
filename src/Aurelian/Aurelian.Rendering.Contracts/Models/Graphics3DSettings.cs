@@ -104,6 +104,9 @@ public sealed record Graphics3DSettings
     public float ShadowRadius { get; init; } = 24;
     public float ShadowBias { get; init; } = .0008f;
     public float ShadowDistance { get; init; } = 100;
+    /// <summary>Minimum vertical field of view in radians for perspective cascade fits.
+    /// Set to the widest lens of a moving camera to keep shadow texels stable during zoom.</summary>
+    public float ShadowFitVerticalFov { get; init; }
     public float ShadowCasterPadding { get; init; } = 30;
     public float ShadowWorldBias { get; init; } = .015f;
     public HeightFog3D Fog { get; init; } = new();
@@ -132,6 +135,7 @@ public sealed record Graphics3DSettings
             || !Range(ToneMapColorRetention, 0, 1)
             || !Range(SolidRoughness, .045f, 1) || !Range(SolidMetallic, 0, 1)
             || !Range(ShadowDistance, 1, 10000) || !Range(ShadowCasterPadding, 1, 1000)
+            || !Range(ShadowFitVerticalFov, 0, MathF.PI - .01f)
             || !Range(ShadowWorldBias, 0, 1) || !Range(ShadowRadius, 1, 1_000) || !Range(ShadowBias, 0, .05f))
         {
             throw new ArgumentOutOfRangeException(nameof(Graphics3DSettings), "Lighting, exposure and shadow settings must be finite and within their supported ranges.");

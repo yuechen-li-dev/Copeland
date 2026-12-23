@@ -1,0 +1,782 @@
+{
+  "baseline80": {
+    "Settings": {
+      "RoundTripMs": 80,
+      "JitterMs": 10,
+      "LossPercent": 3,
+      "Study": true
+    },
+    "Ticks": 1500,
+    "ManualContactTicks": 37,
+    "WorstEstimate": {
+      "Sequence": 4,
+      "SentAt": 555,
+      "AppliedAt": 561,
+      "ReceivedAt": 566,
+      "Contact": false,
+      "PredictedMeters": 1.1606109,
+      "SmoothedMeters": 1.5123798
+    },
+    "SmoothedMeters": {
+      "Count": 710,
+      "Median": 0.05516281,
+      "P95": 0.19165997,
+      "Max": 1.5123798
+    },
+    "ContactSmoothedMeters": {
+      "Count": 20,
+      "Median": 0.100969784,
+      "P95": 0.19814476,
+      "Max": 0.21907084
+    },
+    "DisplayStepMeters": {
+      "Count": 1498,
+      "Median": 0.13892367,
+      "P95": 0.18630469,
+      "Max": 0.68710065
+    },
+    "WorstStepTick": 552
+  },
+  "baseline": {
+    "Settings": {
+      "RoundTripMs": 150,
+      "JitterMs": 15,
+      "LossPercent": 5,
+      "Study": true
+    },
+    "Ticks": 1500,
+    "ManualContactTicks": 39,
+    "WorstEstimate": {
+      "Sequence": 5,
+      "SentAt": 564,
+      "AppliedAt": 574,
+      "ReceivedAt": 581,
+      "Contact": false,
+      "PredictedMeters": 2.2286155,
+      "SmoothedMeters": 2.632806
+    },
+    "SmoothedMeters": {
+      "Count": 527,
+      "Median": 0.07472033,
+      "P95": 0.29616857,
+      "Max": 2.632806
+    },
+    "ContactSmoothedMeters": {
+      "Count": 13,
+      "Median": 0.19726928,
+      "P95": 0.37633872,
+      "Max": 0.37633872
+    },
+    "DisplayStepMeters": {
+      "Count": 1498,
+      "Median": 0.13479553,
+      "P95": 0.19174139,
+      "Max": 1.3399473
+    },
+    "WorstStepTick": 560
+  },
+  "constant": {
+    "Settings": {
+      "RoundTripMs": 150,
+      "JitterMs": 0,
+      "LossPercent": 0,
+      "Study": true,
+      "OneWayTicks": 9
+    },
+    "Ticks": 1500,
+    "ManualContactTicks": 36,
+    "ContactSmoothedMeters": {
+      "Count": 31,
+      "Median": 0.09610735,
+      "P95": 0.17110918,
+      "Max": 0.17949638
+    },
+    "SmoothedMeters": {
+      "Count": 1306,
+      "Median": 0,
+      "P95": 0.004492978,
+      "Max": 0.17949638
+    }
+  },
+  "proxyFixed": {
+    "Settings": {
+      "RoundTripMs": 150,
+      "JitterMs": 0,
+      "LossPercent": 0,
+      "Study": true,
+      "OneWayTicks": 9
+    },
+    "Ticks": 1500,
+    "ManualContactTicks": 39,
+    "ContactSmoothedMeters": {
+      "Count": 31,
+      "Median": 0.00294681,
+      "P95": 0.00616409,
+      "Max": 0.006609416
+    },
+    "SmoothedMeters": {
+      "Count": 1306,
+      "Median": 0,
+      "P95": 0.0016770174,
+      "Max": 0.03912902
+    }
+  },
+  "bounce80": {
+    "Settings": {
+      "RoundTripMs": 80,
+      "JitterMs": 10,
+      "LossPercent": 3,
+      "Study": true,
+      "OneWayTicks": 5
+    },
+    "Ticks": 1500,
+    "ManualContactTicks": 38,
+    "RivalTravelErrorMeters": {
+      "Count": 1498,
+      "Median": 0.0054790457,
+      "P95": 0.05633251,
+      "Max": 0.118120715
+    },
+    "RelativeTravelErrorMeters": {
+      "Count": 1498,
+      "Median": 0.007785533,
+      "P95": 0.056472883,
+      "Max": 0.21791032
+    },
+    "WorstRivalStep": {
+      "Tick": 600,
+      "Paired": true,
+      "ModeChanged": false,
+      "PreviousLead": 5,
+      "Lead": 7,
+      "ErrorMeters": 0.118120715
+    }
+  },
+  "bounce150": {
+    "Settings": {
+      "RoundTripMs": 150,
+      "JitterMs": 15,
+      "LossPercent": 5,
+      "Study": true,
+      "OneWayTicks": 9
+    },
+    "Ticks": 1500,
+    "ManualContactTicks": 38,
+    "RivalTravelErrorMeters": {
+      "Count": 1498,
+      "Median": 0.008533534,
+      "P95": 0.082062684,
+      "Max": 0.18341419
+    },
+    "RelativeTravelErrorMeters": {
+      "Count": 1498,
+      "Median": 0.0107975695,
+      "P95": 0.069576286,
+      "Max": 0.2286777
+    },
+    "WorstRivalStep": {
+      "Tick": 615,
+      "Paired": true,
+      "ModeChanged": false,
+      "PreviousLead": 11,
+      "Lead": 7,
+      "ErrorMeters": 0.18341419
+    }
+  },
+  "aligned80": {
+    "Settings": {
+      "RoundTripMs": 80,
+      "JitterMs": 10,
+      "LossPercent": 3,
+      "Study": true,
+      "OneWayTicks": 5
+    },
+    "Ticks": 1500,
+    "ManualContactTicks": 39,
+    "RivalTravelErrorMeters": {
+      "Count": 1498,
+      "Median": 0.0019873462,
+      "P95": 0.0043409937,
+      "Max": 0.08697994
+    },
+    "RelativeTravelErrorMeters": {
+      "Count": 1498,
+      "Median": 0.0017636593,
+      "P95": 0.005379679,
+      "Max": 0.15919937
+    },
+    "WorstRivalStep": {
+      "Tick": 546,
+      "Paired": false,
+      "ModeChanged": false,
+      "PreviousLead": 0,
+      "Lead": 0,
+      "ErrorMeters": 0.08697994
+    }
+  },
+  "aligned150": {
+    "Settings": {
+      "RoundTripMs": 150,
+      "JitterMs": 15,
+      "LossPercent": 5,
+      "Study": true,
+      "OneWayTicks": 9
+    },
+    "Ticks": 1500,
+    "ManualContactTicks": 35,
+    "RivalTravelErrorMeters": {
+      "Count": 1498,
+      "Median": 0.0036537312,
+      "P95": 0.00969073,
+      "Max": 0.08708965
+    },
+    "RelativeTravelErrorMeters": {
+      "Count": 1498,
+      "Median": 0.0034504577,
+      "P95": 0.010072532,
+      "Max": 0.16318493
+    },
+    "WorstRivalStep": {
+      "Tick": 558,
+      "Paired": false,
+      "ModeChanged": false,
+      "PreviousLead": 0,
+      "Lead": 0,
+      "ErrorMeters": 0.08708965
+    }
+  },
+  "live150": {
+    "Settings": {
+      "RoundTripMs": 150,
+      "JitterMs": 15,
+      "LossPercent": 5,
+      "Study": true,
+      "OneWayTicks": 9
+    },
+    "Ticks": 3456,
+    "ManualContactTicks": 41,
+    "SmoothedMeters": {
+      "Count": 1339,
+      "Median": 0.08950896,
+      "P95": 0.2928891,
+      "Max": 0.7243187
+    },
+    "WorstEstimate": {
+      "Sequence": 1359,
+      "SentAt": 1918,
+      "AppliedAt": 1931,
+      "ReceivedAt": 1939,
+      "Contact": false,
+      "PredictedMeters": 0.69734883,
+      "SmoothedMeters": 0.7243187
+    },
+    "HostPresentation": {
+      "Frames": 1800,
+      "FPS": 56.256,
+      "P95Ms": 21.429,
+      "P99Ms": 30.115,
+      "MaxMs": 277.356,
+      "Within1MsPercent": 66.78,
+      "Over25Ms": 49,
+      "LagFrames": 0
+    }
+  },
+  "repeat150": {
+    "Settings": {
+      "RoundTripMs": 150,
+      "JitterMs": 15,
+      "LossPercent": 5,
+      "Study": true,
+      "OneWayTicks": 9
+    },
+    "Ticks": 3246,
+    "ManualContactTicks": 37,
+    "SmoothedMeters": {
+      "Count": 1241,
+      "Median": 0.1000972,
+      "P95": 0.28997386,
+      "Max": 0.57167375
+    },
+    "WorstEstimate": {
+      "Sequence": 2167,
+      "SentAt": 2726,
+      "AppliedAt": 2739,
+      "ReceivedAt": 2747,
+      "Contact": false,
+      "PredictedMeters": 0.5994549,
+      "SmoothedMeters": 0.57167375
+    },
+    "HostPresentation": {
+      "Frames": 1800,
+      "FPS": 59.858,
+      "P95Ms": 17.494,
+      "P99Ms": 19.3,
+      "MaxMs": 21.729,
+      "Within1MsPercent": 93.28,
+      "Over25Ms": 0,
+      "LagFrames": 0
+    }
+  },
+  "steady80": {
+    "Settings": {
+      "RoundTripMs": 80,
+      "JitterMs": 10,
+      "LossPercent": 3,
+      "Study": true,
+      "OneWayTicks": 5
+    },
+    "Ticks": 3240,
+    "ManualContactTicks": 40,
+    "AckMs": {
+      "Count": 1600,
+      "Median": 83.333336,
+      "P95": 91.666664,
+      "Max": 108.333336
+    },
+    "UnpredictedMeters": {
+      "Count": 1600,
+      "Median": 1.5223045,
+      "P95": 1.9634709,
+      "Max": 2.4690125
+    },
+    "PredictedMeters": {
+      "Count": 1600,
+      "Median": 0.122036,
+      "P95": 0.29812172,
+      "Max": 0.50724393
+    },
+    "SmoothedMeters": {
+      "Count": 1600,
+      "Median": 0.046132337,
+      "P95": 0.17232536,
+      "Max": 0.19116056
+    },
+    "ContactSmoothedMeters": {
+      "Count": 19,
+      "Median": 0.0014352701,
+      "P95": 0.16106805,
+      "Max": 0.16106805
+    },
+    "TakeoverSmoothedMeters": {
+      "Count": 27,
+      "Median": 0.0063713407,
+      "P95": 0.16962743,
+      "Max": 0.16999902
+    },
+    "WorstEstimate": {
+      "Sequence": 1506,
+      "SentAt": 2057,
+      "AppliedAt": 2064,
+      "ReceivedAt": 2068,
+      "Contact": false,
+      "PredictedMeters": 0.38196582,
+      "SmoothedMeters": 0.19116056
+    },
+    "DisplayStepMeters": {
+      "Count": 3238,
+      "Median": 0.15149727,
+      "P95": 0.17953667,
+      "Max": 0.26430297
+    },
+    "WorstStepTick": 541,
+    "RivalTravelErrorMeters": {
+      "Count": 3238,
+      "Median": 0.0017243497,
+      "P95": 0.0041956934,
+      "Max": 0.0869457
+    },
+    "PairedRivalTravelErrorMeters": {
+      "Count": 679,
+      "Median": 0.0021918353,
+      "P95": 0.0032984372,
+      "Max": 0.009089147
+    },
+    "RelativeTravelErrorMeters": {
+      "Count": 3238,
+      "Median": 0.0019242552,
+      "P95": 0.0053903684,
+      "Max": 0.16303319
+    },
+    "WorstRelativeTick": 766,
+    "WorstRivalStep": {
+      "Tick": 550,
+      "Paired": false,
+      "ModeChanged": false,
+      "PreviousLead": 0,
+      "Lead": 0,
+      "ErrorMeters": 0.0869457
+    },
+    "AcrossRecoveryMeters": {
+      "Count": 5,
+      "Median": 7.0439105,
+      "P95": 7.8469563,
+      "Max": 7.8469563
+    },
+    "VisualOffsetMeters": {
+      "Count": 2370,
+      "Median": 0.00019693779,
+      "P95": 0.0010879101,
+      "Max": 0.007108639
+    },
+    "Replayed": 19223,
+    "LongestReplay": 13,
+    "Resets": 1,
+    "Overflows": 0,
+    "Dropped": 205,
+    "LargestDatagram": 836,
+    "HostPresentation": {
+      "Frames": 1800,
+      "FPS": 59.967,
+      "P95Ms": 16.933,
+      "P99Ms": 17.527,
+      "MaxMs": 21.46,
+      "Within1MsPercent": 98.72,
+      "Over25Ms": 0,
+      "LagFrames": 0
+    }
+  },
+  "steady150": {
+    "Settings": {
+      "RoundTripMs": 150,
+      "JitterMs": 15,
+      "LossPercent": 5,
+      "Study": true,
+      "OneWayTicks": 9
+    },
+    "Ticks": 3240,
+    "ManualContactTicks": 37,
+    "AckMs": {
+      "Count": 1250,
+      "Median": 150,
+      "P95": 166.66667,
+      "Max": 183.33333
+    },
+    "UnpredictedMeters": {
+      "Count": 1250,
+      "Median": 2.702511,
+      "P95": 3.426559,
+      "Max": 3.8899562
+    },
+    "PredictedMeters": {
+      "Count": 1250,
+      "Median": 0.1401912,
+      "P95": 0.34681308,
+      "Max": 0.70564145
+    },
+    "SmoothedMeters": {
+      "Count": 1250,
+      "Median": 0.128285,
+      "P95": 0.289997,
+      "Max": 0.52362525
+    },
+    "ContactSmoothedMeters": {
+      "Count": 15,
+      "Median": 0.0072278273,
+      "P95": 0.31339923,
+      "Max": 0.31339923
+    },
+    "TakeoverSmoothedMeters": {
+      "Count": 20,
+      "Median": 0.1626037,
+      "P95": 0.31737605,
+      "Max": 0.32368457
+    },
+    "WorstEstimate": {
+      "Sequence": 1360,
+      "SentAt": 1919,
+      "AppliedAt": 1932,
+      "ReceivedAt": 1940,
+      "Contact": false,
+      "PredictedMeters": 0.6977237,
+      "SmoothedMeters": 0.52362525
+    },
+    "DisplayStepMeters": {
+      "Count": 3238,
+      "Median": 0.15192117,
+      "P95": 0.18235923,
+      "Max": 0.26778406
+    },
+    "WorstStepTick": 541,
+    "RivalTravelErrorMeters": {
+      "Count": 3238,
+      "Median": 0.003133155,
+      "P95": 0.008713455,
+      "Max": 0.08712703
+    },
+    "PairedRivalTravelErrorMeters": {
+      "Count": 683,
+      "Median": 0.004171021,
+      "P95": 0.0062251003,
+      "Max": 0.020457016
+    },
+    "RelativeTravelErrorMeters": {
+      "Count": 3238,
+      "Median": 0.003669496,
+      "P95": 0.010164386,
+      "Max": 0.15977748
+    },
+    "WorstRelativeTick": 770,
+    "WorstRivalStep": {
+      "Tick": 558,
+      "Paired": false,
+      "ModeChanged": false,
+      "PreviousLead": 0,
+      "Lead": 0,
+      "ErrorMeters": 0.08712703
+    },
+    "AcrossRecoveryMeters": {
+      "Count": 9,
+      "Median": 7.1612444,
+      "P95": 8.118046,
+      "Max": 8.118046
+    },
+    "VisualOffsetMeters": {
+      "Count": 1954,
+      "Median": 0.00033532502,
+      "P95": 0.0031964125,
+      "Max": 0.023746325
+    },
+    "Replayed": 29492,
+    "LongestReplay": 21,
+    "Resets": 1,
+    "Overflows": 0,
+    "Dropped": 348,
+    "LargestDatagram": 836,
+    "HostPresentation": {
+      "Frames": 1800,
+      "FPS": 59.965,
+      "P95Ms": 17.627,
+      "P99Ms": 19.935,
+      "MaxMs": 31.848,
+      "Within1MsPercent": 90.39,
+      "Over25Ms": 2,
+      "LagFrames": 0
+    }
+  },
+  "solo150": {
+    "Settings": {
+      "RoundTripMs": 150,
+      "JitterMs": 15,
+      "LossPercent": 5,
+      "Study": true,
+      "OneWayTicks": 9
+    },
+    "Ticks": 3251,
+    "ManualContactTicks": 38,
+    "AckMs": {
+      "Count": 1247,
+      "Median": 150,
+      "P95": 166.66667,
+      "Max": 183.33333
+    },
+    "UnpredictedMeters": {
+      "Count": 1247,
+      "Median": 2.6909904,
+      "P95": 3.4269183,
+      "Max": 4.018024
+    },
+    "PredictedMeters": {
+      "Count": 1247,
+      "Median": 0.1454191,
+      "P95": 0.35226238,
+      "Max": 0.71070176
+    },
+    "SmoothedMeters": {
+      "Count": 1247,
+      "Median": 0.12819952,
+      "P95": 0.29760832,
+      "Max": 0.52326864
+    },
+    "ContactSmoothedMeters": {
+      "Count": 11,
+      "Median": 0.15507348,
+      "P95": 0.15989286,
+      "Max": 0.15989286
+    },
+    "TakeoverSmoothedMeters": {
+      "Count": 20,
+      "Median": 0.16210832,
+      "P95": 0.31633982,
+      "Max": 0.32295156
+    },
+    "WorstEstimate": {
+      "Sequence": 1359,
+      "SentAt": 1918,
+      "AppliedAt": 1931,
+      "ReceivedAt": 1939,
+      "Contact": false,
+      "PredictedMeters": 0.6973162,
+      "SmoothedMeters": 0.52326864
+    },
+    "DisplayStepMeters": {
+      "Count": 3249,
+      "Median": 0.15206982,
+      "P95": 0.1812805,
+      "Max": 0.26571804
+    },
+    "WorstStepTick": 541,
+    "RivalTravelErrorMeters": {
+      "Count": 3249,
+      "Median": 0.0031125152,
+      "P95": 0.008724872,
+      "Max": 0.08705722
+    },
+    "PairedRivalTravelErrorMeters": {
+      "Count": 682,
+      "Median": 0.004224478,
+      "P95": 0.0064270403,
+      "Max": 0.019652411
+    },
+    "RelativeTravelErrorMeters": {
+      "Count": 3249,
+      "Median": 0.0036664235,
+      "P95": 0.010356593,
+      "Max": 0.16618869
+    },
+    "WorstRelativeTick": 770,
+    "WorstRivalStep": {
+      "Tick": 558,
+      "Paired": false,
+      "ModeChanged": false,
+      "PreviousLead": 0,
+      "Lead": 0,
+      "ErrorMeters": 0.08705722
+    },
+    "AcrossRecoveryMeters": {
+      "Count": 7,
+      "Median": 6.574875,
+      "P95": 8.166742,
+      "Max": 8.166742
+    },
+    "VisualOffsetMeters": {
+      "Count": 1951,
+      "Median": 0.00035147008,
+      "P95": 0.0033721826,
+      "Max": 0.01770076
+    },
+    "Replayed": 29685,
+    "LongestReplay": 21,
+    "Resets": 1,
+    "Overflows": 0,
+    "Dropped": 348,
+    "LargestDatagram": 836,
+    "HostPresentation": {
+      "Frames": 1800,
+      "FPS": 59.783,
+      "P95Ms": 18.131,
+      "P99Ms": 20.421,
+      "MaxMs": 23.226,
+      "Within1MsPercent": 88.89,
+      "Over25Ms": 0,
+      "LagFrames": 0
+    }
+  },
+  "movie": {
+    "Settings": {
+      "RoundTripMs": 150,
+      "JitterMs": 15,
+      "LossPercent": 5,
+      "Study": true,
+      "OneWayTicks": 9
+    },
+    "Ticks": 1200,
+    "ManualContactTicks": 37,
+    "AckMs": {
+      "Count": 417,
+      "Median": 150,
+      "P95": 166.66667,
+      "Max": 183.33333
+    },
+    "UnpredictedMeters": {
+      "Count": 417,
+      "Median": 2.0681348,
+      "P95": 3.2241325,
+      "Max": 3.6939645
+    },
+    "PredictedMeters": {
+      "Count": 417,
+      "Median": 0.08087674,
+      "P95": 0.32977346,
+      "Max": 0.6878838
+    },
+    "SmoothedMeters": {
+      "Count": 417,
+      "Median": 0.052284237,
+      "P95": 0.25397307,
+      "Max": 0.35298708
+    },
+    "ContactSmoothedMeters": {
+      "Count": 14,
+      "Median": 0.15599231,
+      "P95": 0.31285533,
+      "Max": 0.31285533
+    },
+    "TakeoverSmoothedMeters": {
+      "Count": 20,
+      "Median": 0.15131715,
+      "P95": 0.32256535,
+      "Max": 0.32730126
+    },
+    "WorstEstimate": {
+      "Sequence": 161,
+      "SentAt": 720,
+      "AppliedAt": 728,
+      "ReceivedAt": 736,
+      "Contact": false,
+      "PredictedMeters": 0.5291095,
+      "SmoothedMeters": 0.35298708
+    },
+    "DisplayStepMeters": {
+      "Count": 1198,
+      "Median": 0.12303903,
+      "P95": 0.17548098,
+      "Max": 0.26793772
+    },
+    "WorstStepTick": 541,
+    "RivalTravelErrorMeters": {
+      "Count": 1198,
+      "Median": 0.0038050378,
+      "P95": 0.010365091,
+      "Max": 0.08713722
+    },
+    "PairedRivalTravelErrorMeters": {
+      "Count": 681,
+      "Median": 0.0041590277,
+      "P95": 0.0067412946,
+      "Max": 0.027018508
+    },
+    "RelativeTravelErrorMeters": {
+      "Count": 1198,
+      "Median": 0.0029759787,
+      "P95": 0.009477087,
+      "Max": 0.16359738
+    },
+    "WorstRelativeTick": 774,
+    "WorstRivalStep": {
+      "Tick": 558,
+      "Paired": false,
+      "ModeChanged": false,
+      "PreviousLead": 0,
+      "Lead": 0,
+      "ErrorMeters": 0.08713722
+    },
+    "AcrossRecoveryMeters": {
+      "Count": 7,
+      "Median": 6.2772655,
+      "P95": 7.2507644,
+      "Max": 7.2507644
+    },
+    "VisualOffsetMeters": {
+      "Count": 813,
+      "Median": 0.0002218441,
+      "P95": 0.0028757614,
+      "Max": 0.018642947
+    },
+    "Replayed": 10191,
+    "LongestReplay": 21,
+    "Resets": 1,
+    "Overflows": 0,
+    "Dropped": 133,
+    "LargestDatagram": 836
+  }
+}

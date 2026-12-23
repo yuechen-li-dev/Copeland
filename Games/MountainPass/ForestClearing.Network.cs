@@ -8,10 +8,14 @@ internal static partial class ForestClearing
 {
     // N3 is a time trial. Each driver gets the existing car physics on an isolated
     // copy of the stage. The authority owns the common start, clock and standings.
-    private enum RaceAction { Ready, Drive, Finish }
+    private enum RaceAction { Ready, Drive, Finish, Recover }
     private readonly record struct RaceIntent(RaceAction Action, RallyInput Input);
-    private readonly record struct RaceView(DriverObservation Road, float Station, float? Rival, bool Complete);
-    private sealed record Join(int Port, SeatInvitation Invitation);
+    private readonly record struct RaceView(DriverObservation Road, float Station, float? Rival, bool Complete)
+    {
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public byte[]? Motion { get; init; }
+    }
+    private sealed record Join(int Port, SeatInvitation Invitation, bool Shared = false);
 
     private sealed partial class ForestDrive
     {
@@ -27,7 +31,7 @@ internal static partial class ForestClearing
         public void ClearDriver()
         {
             controls.Reset();
-            held = RallyInput.Keys(false, false, false, false, true, false);
+            held = RallyInput.ReleasedSeat;
         }
 
         public void Hold(RallyInput input)
@@ -116,7 +120,7 @@ internal static partial class ForestClearing
         }
     }
 
-    private sealed class Entrant(AgentChannel<RaceView, RaceIntent, bool> channel, bool analog)
+    private sealed class Entrant(AgentChannel<RaceView, RaceIntent, bool> channel, bool analog, int stride = 1)
     {
         private readonly PiperDriver driver = new();
         private long observed = -1;
@@ -132,6 +136,7 @@ internal static partial class ForestClearing
                 receipts++;
             }
             if (Done || channel.Latest is not { } observation || observation.Tick == observed) return;
+            bool decide = observed < 0 || observed / stride != observation.Tick / stride;
             observed = observation.Tick;
             var view = observation.View;
             if (!channel.CommandPending && (receipts == 0 || view.Complete))
@@ -140,7 +145,7 @@ internal static partial class ForestClearing
                 if (!channel.TrySubmit(observation, new(action, default)))
                     throw new InvalidOperationException("Could not queue rally command.");
             }
-            if (!view.Road.Finished)
+            if (decide && !view.Road.Finished)
             {
                 var input = driver.Think(view.Road).Input(analog);
                 if (!channel.TrySubmit(observation, new(RaceAction.Drive, input)))
@@ -155,7 +160,7 @@ internal static partial class ForestClearing
             ?? throw new InvalidDataException("Missing host invitation.");
         using var link = new RemoteAgent<RaceView, RaceIntent, bool>(
             new IPEndPoint(IPAddress.Loopback, join.Port), join.Invitation, DescribeRace);
-        var pilot = new Entrant(link.Channel, analog: true);
+        var pilot = new Entrant(link.Channel, analog: true, stride: join.Shared ? 120 / PiperDriver.DecisionsPerSecond : 1);
         var idle = Stopwatch.StartNew();
         long seen = -1;
         while (!pilot.Done)
@@ -167,7 +172,9 @@ internal static partial class ForestClearing
                 seen = current.Tick;
                 idle.Restart();
             }
-            if (idle.Elapsed.TotalSeconds > 10) throw new TimeoutException("Remote Piper lost the host.");
+            // A first Vulkan frame can compile pipelines before the host pumps its first packet.
+            int timeout = join.Shared && seen < 0 ? 60 : 10;
+            if (idle.Elapsed.TotalSeconds > timeout) throw new TimeoutException("Remote Piper lost the host.");
             Thread.Sleep(1);
         }
         Console.WriteLine($"Remote Piper confirmed the finish at tick {seen}, {link.Retries} command retries.");

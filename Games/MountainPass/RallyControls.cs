@@ -5,6 +5,8 @@ internal readonly record struct RallyInput(float Turn, float Gas, float Reverse,
 {
     public bool Active => Turn != 0 || Gas != 0 || Reverse != 0 || Brake || Handbrake;
 
+    public static RallyInput ReleasedSeat => Keys(false, false, false, false, true, false);
+
     public static RallyInput Keys(bool left, bool right, bool gas, bool reverse, bool brake, bool handbrake)
     {
         float turn = (right ? 1 : 0) - (left ? 1 : 0);
@@ -31,6 +33,23 @@ internal readonly record struct RallyInput(float Turn, float Gas, float Reverse,
 // No access to the road, intended line, or automatic driver.
 internal sealed class RallyControls
 {
+    public readonly record struct State(float Wheel, float Throttle, float ReverseHold);
+
+    public State Capture() => new(wheel, throttle, reverseHold);
+
+    public void Restore(State state)
+    {
+        wheel = state.Wheel;
+        throttle = state.Throttle;
+        reverseHold = state.ReverseHold;
+    }
+
+    public CarInput3D Update(RallyInput input, RaycastCar3D car, float dt)
+    {
+        float slip = (car.Wheels[2].LateralSpeed + car.Wheels[3].LateralSpeed) * .5f;
+        return Update(input, car.Speed, dt, slip);
+    }
+
     private float wheel;
     private float throttle;
     private float reverseHold;

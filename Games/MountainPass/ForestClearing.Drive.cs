@@ -10,6 +10,12 @@ using static System.MathF;
 
 internal static partial class ForestClearing
 {
+    internal static PhysicsBody3D Chassis(string id = "car") =>
+        new(id, new PhysicsShape3D.Box(new(1.77f, .69f, 3.91f)), PhysicsPose3D.At(Vector3.Zero))
+        {
+            Mass = 1120, Layer = 2, Continuity = PhysicsContinuity3D.Continuous,
+        };
+
     private sealed partial class ForestDrive : IDisposable
     {
         private sealed record Knot(float X, float Y, float Z);
@@ -35,7 +41,7 @@ internal static partial class ForestClearing
         public bool ChangeRoute { get; private set; }
 
         public ForestDrive(string directory, string recipe, string roadPath, bool wind, bool open, string? surfaces,
-            RoutePack? pack)
+            RoutePack? pack, bool race = false, Action<string>? progress = null)
         {
             this.pack = pack;
             var route = JsonSerializer.Deserialize<Route>(File.ReadAllText(roadPath))
@@ -44,7 +50,8 @@ internal static partial class ForestClearing
             if (open)
             {
                 road = new RoadPath3D(knots, route.Width, subdivisions: 10);
-                stage = new StageForest(road, world, directory, wind, surfaces, pack);
+                stage = new StageForest(road, world, directory, wind, surfaces, pack, progress);
+                progress?.Invoke("Preparing the forest");
                 Scene = stage.Window(0);
             }
             else
@@ -53,20 +60,16 @@ internal static partial class ForestClearing
                 terrain = LoopTerrain(recipe);
                 Scene = PlantRoad(directory, wind, terrain);
             }
-            model = new(ModelAssetCatalog.Load(Path.Combine(directory, "drive.toml")).Model("rally").Current);
+            var source = ModelAssetCatalog.Load(Path.Combine(directory, "drive.toml")).Model("rally").Current;
+            model = new(source);
             world.AddBody(Chassis());
             car = new(world, "car", new(1, 2));
             body = world.GetBody("car");
             Reset(0);
+            if (race) duel = new Duel(this, new RallyModel(source, rival: true));
         }
 
-        private static PhysicsBody3D Chassis() =>
-            new("car", new PhysicsShape3D.Box(new(1.77f, .69f, 3.91f)), PhysicsPose3D.At(Vector3.Zero))
-            {
-                Mass = 1120, Layer = 2, Continuity = PhysicsContinuity3D.Continuous,
-            };
-
-        private static void WarmChassisCollision()
+        private void WarmChassisCollision()
         {
             // Wheel raycasts alone never exercise BEPU's box/triangle tester or
             // continuous sweep. Compile both on a throwaway patch of road.
@@ -89,6 +92,18 @@ internal static partial class ForestClearing
                 var velocity = new Vector3(2, i % 2 == 0 ? -20 : -3, 0);
                 scratch.SetMotion("car", new(new(0, 1, 0), orientation), new(velocity, Vector3.Zero));
                 for (int tick = 0; tick < 60; tick++) scratch.Step(new(scratch.Tick + 1));
+            }
+            if (duel == null) return;
+
+            // The road never exercises dynamic box pairs. Run a sideswipe above
+            // the mesh so BEPU's sweep and contact solver are hot before the race.
+            scratch.AddBody(Chassis("rival"));
+            for (int i = 0; i < 4; i++)
+            {
+                var rotation = Quaternion.CreateFromYawPitchRoll(.08f * i, .03f * i, -.02f * i);
+                scratch.SetMotion("car", new(new(-2.3f, 10, 1), rotation), new(new(6, 0, -10), Vector3.Zero));
+                scratch.SetMotion("rival", PhysicsPose3D.At(new(0, 10, 0)), default);
+                for (int tick = 0; tick < 30; tick++) scratch.Step(new(scratch.Tick + 1));
             }
         }
 
@@ -204,15 +219,20 @@ internal static partial class ForestClearing
             return float.Lerp(1.06f, .55f, blend);
         }
 
-        private bool Step(CarInput3D input)
+        private bool Step(CarInput3D input) => Step(input, out _);
+
+        private bool Step(CarInput3D input, out PhysicsStepResult3D result)
         {
             if (stage is not null && !finished && (stageTicks > 0 || input.Throttle != 0)) stageTicks++;
             if (finished) input = new(0, 0, 1);
             command = input;
             if (stage is { Mixed: true }) car.Drive(input, stage.Contact);
             else car.Apply(input, Grip);
-            var result = world.Step(new(world.Tick + 1));
-            audio?.Tick(car, input, result.Contacts.Length != 0, hood);
+            result = world.Step(new(world.Tick + 1));
+            bool localContact = false;
+            foreach (var contact in result.Contacts)
+                localContact |= contact.BodyA == "car" || contact.BodyB == "car";
+            audio?.Tick(car, input, localContact, hood);
             body = world.GetBody("car");
             var position = body.Pose.Position;
             var next = road.Nearest(position.X, position.Z);
@@ -364,6 +384,10 @@ internal static partial class ForestClearing
                 throw new InvalidOperationException("Road lap, grip, brake or reverse check failed.");
         }
 
-        public void Dispose() => world.Dispose();
+        public void Dispose()
+        {
+            duel?.Dispose();
+            world.Dispose();
+        }
     }
 }

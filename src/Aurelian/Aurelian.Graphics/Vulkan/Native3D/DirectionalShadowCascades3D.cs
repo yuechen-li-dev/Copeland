@@ -29,6 +29,14 @@ internal sealed record DirectionalShadowCascades3D(Matrix4x4[] Cameras, Vector3 
         // Perspective cameras share an eye. Orthographic cameras need their
         // separate parallel corner origins rather than rays from a single eye.
         bool perspective = Math.Abs(camera.M44) < .00001f || Math.Abs(camera.M14) + Math.Abs(camera.M24) + Math.Abs(camera.M34) > .00001f;
+        float diagonalSlope = 0;
+        if (perspective && settings.ShadowFitVerticalFov > 0)
+        {
+            float xScale = new Vector3(camera.M11, camera.M21, camera.M31).Length();
+            float yScale = new Vector3(camera.M12, camera.M22, camera.M32).Length();
+            float aspect = yScale / xScale;
+            diagonalSlope = MathF.Tan(settings.ShadowFitVerticalFov * .5f) * MathF.Sqrt(1 + aspect * aspect);
+        }
         for (int cascade = 0; cascade < 3; cascade++)
         {
             List<Vector3> corners = [];
@@ -49,11 +57,21 @@ internal sealed record DirectionalShadowCascades3D(Matrix4x4[] Cameras, Vector3 
                 }
             }
             Vector3 center = corners.Aggregate(Vector3.Zero, (sum, point) => sum + point) / corners.Count;
-            float radius = MathF.Ceiling(corners.Max(point => Vector3.Distance(point, center)) * 16) / 16 + .1f;
+            float extent = corners.Max(point => Vector3.Distance(point, center));
+            if (diagonalSlope > 0)
+            {
+                // Snapping the origin only works if zoom also keeps the texel size fixed.
+                // Bound the far corner of the widest lens about the split midpoint.
+                // Preserve actual coverage for wider or asymmetric projections.
+                float halfDepth = (end - start) * .5f;
+                float diagonal = end * diagonalSlope;
+                extent = MathF.Max(extent, MathF.Sqrt(halfDepth * halfDepth + diagonal * diagonal));
+            }
+            float radius = MathF.Ceiling(extent * 16) / 16 + .1f;
             float depthSpan = (radius + settings.ShadowCasterPadding) * 2 + 1;
             Vector3 light = Vector3.Normalize(settings.SunDirection);
             Vector3 up = Math.Abs(Vector3.Dot(light, Vector3.UnitY)) > .95f ? Vector3.UnitZ : Vector3.UnitY;
-            Matrix4x4 view = Matrix4x4.CreateLookAt(center + light * (depthSpan * .5f), center, up);
+            Matrix4x4 view = Matrix4x4.CreateLookTo(center + light * (depthSpan * .5f), -light, up);
             float texel = radius * 2 / Lighting3DUniforms.ShadowSize;
             view.M41 = MathF.Round(view.M41 / texel) * texel;
             view.M42 = MathF.Round(view.M42 / texel) * texel;

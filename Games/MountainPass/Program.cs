@@ -10,6 +10,7 @@ string? Option(string name)
 try
 {
     if (args.Contains("--network-peer")) return ForestClearing.RunRemotePiper();
+    if (args.Contains("--dev")) DevSession.Start();
     if (Option("--forest-pack") is { } source)
     {
         ForestTexturePack.Pack(source);
@@ -22,6 +23,7 @@ try
     string output = Path.GetFullPath(Option("--output") ?? "artifacts/local/forest/pass");
     if (args.Contains("--network-rally"))
     {
+        if (args.Contains("--race")) throw new ArgumentException("Choose --race or --network-rally.");
         int speed = int.Parse(Option("--network-speed") ?? "1");
         return ForestClearing.RunNetworkRally(directory, file, output, speed);
     }
@@ -30,6 +32,10 @@ try
     if (!capture && !options.Contains("--play")) options.Add("--play");
     if (capture) options.Remove("--play");
     ForestClearing.Start(directory, output, options.ToArray(), file);
+    return 0;
+}
+catch (StageLoadingScreen.ClosedException)
+{
     return 0;
 }
 catch (Exception error)

@@ -92,14 +92,15 @@ internal static partial class ForestClearing
 
     // Keep one window and swapchain when changing routes. Dispose the old physics
     // world before assembling the next one. Drive data and timers never cross stages.
-    private sealed class DriveSession(string directory, bool wind, Pilot driver) : IDisposable
+    private sealed class DriveSession(string directory, bool wind, Pilot driver, bool race) : IDisposable
     {
         private ForestDrive? current;
 
-        public ForestDrive Open(string terrain, string road, bool stage, string? surfaces, RoutePack? pack)
+        public ForestDrive Open(string terrain, string road, bool stage, string? surfaces, RoutePack? pack,
+            Action<string>? progress = null)
         {
             current?.Dispose();
-            current = new ForestDrive(directory, terrain, road, wind, stage, surfaces, pack) { Driver = driver };
+            current = new ForestDrive(directory, terrain, road, wind, stage, surfaces, pack, race, progress) { Driver = driver };
             return current;
         }
 

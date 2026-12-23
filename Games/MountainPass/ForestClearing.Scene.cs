@@ -34,7 +34,11 @@ internal static partial class ForestClearing
             patch.Register(name, treeCatalog.Model(name).Current, prepare: part =>
             {
                 // Only our Midori exports guarantee the fan topology used by TreePart.
-                var prepared = TreePart(pack?.TreeCatalog is null ? name : "custom", part, wind);
+                // Flattening a domed fan shifts the needle atlas across the entire canopy.
+                // A moving stage camera keeps the authored boughs. Grass still uses GPU LOD.
+                if (pack is { TreeCatalog: null } && !part.Material.AlphaMask)
+                    return PrepareBranches(part);
+                var prepared = TreePart(name, part, wind, flatten: pack is null);
                 if (pack is null || !prepared.Material.AlphaMask) return prepared;
                 var tint = new Vector4(new Vector3(pack.LeafColor), 1);
                 return prepared with
@@ -200,14 +204,59 @@ internal static partial class ForestClearing
         return TerrainMaterial3D.Blend("forest.floor", Layer(""), Layer("leaves_"));
     }
 
-    private static ModelPrimitive TreePart(string species, ModelPrimitive part, bool wind)
+    // Midori writes disconnected bark strips in vertex order. A cut is safe only
+    // when all remaining indices lie above every vertex referenced so far.
+    // Drop whole fine twigs by surface area, never individual faces of the trunk.
+    internal static ModelPrimitive PrepareBranches(ModelPrimitive part)
+    {
+        var indices = part.Indices;
+        var minimum = new int[indices.Length / 3 + 1];
+        minimum[^1] = int.MaxValue;
+        for (int i = indices.Length - 3; i >= 0; i -= 3)
+        {
+            int first = Math.Min(indices[i], Math.Min(indices[i + 1], indices[i + 2]));
+            minimum[i / 3] = Math.Min(first, minimum[i / 3 + 1]);
+        }
+
+        var medium = new List<int>();
+        var far = new List<int>();
+        int maximum = -1;
+        int start = 0;
+        float area = 0;
+        for (int i = 0; i < indices.Length; i += 3)
+        {
+            var a = part.Vertices[indices[i]].Position;
+            var b = part.Vertices[indices[i + 1]].Position;
+            var c = part.Vertices[indices[i + 2]].Position;
+            area += Vector3.Cross(b - a, c - a).Length() * .5f;
+            int last = Math.Max(indices[i], Math.Max(indices[i + 1], indices[i + 2]));
+            maximum = Math.Max(maximum, last);
+            if (maximum >= minimum[i / 3 + 1]) continue;
+
+            var strip = indices.AsSpan(start, i + 3 - start);
+            if (area >= .1f) medium.AddRange(strip);
+            if (area >= .36f) far.AddRange(strip);
+            area = 0;
+            start = i + 3;
+        }
+
+        // Estimated feature sizes in metres for the existing projected-error selector.
+        var levels = new List<ModelLod>();
+        if (medium.Count > 0 && medium.Count < indices.Length)
+            levels.Add(new([.. medium], .12f));
+        if (far.Count > 0 && far.Count < medium.Count)
+            levels.Add(new([.. far], .26f));
+        return part with { Lods = [.. levels] };
+    }
+
+    private static ModelPrimitive TreePart(string species, ModelPrimitive part, bool wind, bool flatten = true)
     {
         if (!part.Material.AlphaMask) return part;
         if (wind)
         {
             part = part with { Material = part.Material with { WindFlexibility = .012f, WindLimit = .135f } };
         }
-        if (species is not ("fir" or "maple")) return part;
+        if (!flatten || species is not ("fir" or "maple")) return part;
 
         // Midori level-zero boughs are hexagonal fans. Retain their full
         // perimeter and UVs while flattening the central dome at distance.

@@ -34,6 +34,19 @@ internal static partial class ForestClearing
         string? surfaces, RoutePack? pack)
     {
         bool play = args.Contains("--play");
+        bool pacingStudy = args.Contains("--pacing-study");
+        bool visibilityStudy = args.Contains("--switch-visibility");
+        bool race = args.Contains("--race");
+        var prediction = PredictionOptions.Parse(args);
+        if (visibilityStudy && (!pacingStudy || play))
+            throw new ArgumentException("Use --switch-visibility with --capture --pacing-study.");
+        bool study = args.Contains("--stream-study");
+        bool visible = play || visibilityStudy || (pacingStudy || study) && args.Contains("--visible");
+        bool pace = pack != null && visible && (play || study) && !args.Contains("--unpaced");
+        bool sync = visible && !args.Contains("--no-vsync");
+        if (pacingStudy && (play != race || pack is null || args.Any(option => option is "--camera-study"
+            or "--physics-only" or "--stream-study" or "--playtest" or "--sequence" or "--tour" or "--highlights")))
+            throw new ArgumentException("Use --capture --pacing-study or --race --pacing-study on one route.");
         bool control = args.Contains("--control");
         bool cutouts = !control && !args.Contains("--no-cutout-shadows");
         bool stage = args.Contains("--stage");
@@ -60,16 +73,48 @@ internal static partial class ForestClearing
                 _ => throw new ArgumentException("Expected keyboard, variable, gamepad, piper or piper-pad."),
             };
         }
-        using var session = new DriveSession(directory, cutouts, driver);
-        var drive = driving ? session.Open(recipe, road, stage, surfaces, pack) : null;
+        bool cameraStudy = args.Contains("--camera-study");
+        if (cameraStudy && (play || pack is null || race || option >= 0 || args.Contains("--sequence")
+            || args.Contains("--tour") || args.Contains("--stream-study") || args.Contains("--physics-only")
+            || args.Contains("--highlights") || args.Contains("--full-detail")))
+            throw new ArgumentException("Use --capture --camera-study on a single Mountain Pass stage.");
+        bool contactCheck = args.Contains("--contact-check");
+        if (race && (pack is null || !stage || option >= 0 || args.Contains("--tour") ||
+            args.Contains("--stream-study") || args.Contains("--highlights")))
+            throw new ArgumentException("Use --race with one Mountain Pass route.");
+        if (contactCheck && (!race || play))
+            throw new ArgumentException("Use --contact-check only with --race --capture or --physics-only.");
+        var loadClock = Stopwatch.StartNew();
+        var options = WindowOptions.DefaultVulkan;
+        bool sweep = args.Contains("--sun-study");
+        options.Size = sweep ? new Vector2D<int>(640, 360) : new Vector2D<int>(1920, 1080);
+        options.Title = pack is null ? "Aurelian | Forest clearing" : "Aurelian | Mountain Pass";
+        options.IsVisible = visible;
+        options.VSync = sync;
+        using var window = driving && args.Contains("--physics-only") ? null : Window.Create(options);
+        window?.Initialize();
+        using var loading = play && pack != null && window != null
+            ? new StageLoadingScreen(window, pack.Name)
+            : null;
+        using var session = new DriveSession(directory, cutouts, driver, race);
+        Action<string>? progress = loading == null ? null : loading.Show;
+        var drive = driving ? session.Open(recipe, road, stage, surfaces, pack, progress) : null;
+        if (prediction != null) drive!.EnablePrediction(prediction);
         bool tour = args.Contains("--tour");
         bool highlights = args.Contains("--highlights");
         if (tour && (pack?.Next is null || play))
             throw new ArgumentException("Use --capture --tour with two linked stages.");
         if (highlights && (pack is null || play || args.Contains("--physics-only") || args.Contains("--sequence")))
             throw new ArgumentException("Use --capture --highlights on a Mountain Pass stage.");
-        if (drive is not null && args.Contains("--physics-only"))
+        if (window == null)
         {
+            ArgumentNullException.ThrowIfNull(drive);
+            if (race)
+            {
+                if (prediction != null) drive.CheckPrediction(output);
+                else drive.CheckDuel(output, contactCheck);
+                return;
+            }
             drive.VerifyLap(tour ? Path.Combine(output, "stage-1") : output);
             if (tour)
             {
@@ -81,21 +126,18 @@ internal static partial class ForestClearing
         var editor = driving ? null : new Editor(directory, recipe, cutouts);
         var scene = drive?.Scene ?? editor!.Scene;
         Console.WriteLine($"Prepared {scene.Instances.Count} instances.");
-        var options = WindowOptions.DefaultVulkan;
-        bool sweep = args.Contains("--sun-study");
-        options.Size = sweep ? new Vector2D<int>(640, 360) : new Vector2D<int>(1920, 1080);
-        options.Title = pack is null ? "Aurelian | Forest clearing" : "Aurelian | Mountain Pass";
-        options.IsVisible = play;
-        options.VSync = play;
-        using var window = Window.Create(options);
-        window.Initialize();
-        var shaders = new GameAssets();
-        bool study = args.Contains("--stream-study");
-        bool validate = pack is null || (!play && !study) || args.Contains("--validate");
+        Console.WriteLine($"Stage and window {loadClock.Elapsed.TotalSeconds:F2}s");
+        loading?.Show("Starting Vulkan");
+        var shaders = pack != null && !args.Contains("--no-shader-cache")
+            ? GameAssets.WithShaderCache(Path.Combine("artifacts", "local", "forest", "shader-cache"))
+            : new GameAssets();
+        if (loading != null) shaders.ShaderProgress = loading.Shader;
+        bool validate = pack is null || (!play && !study && !pacingStudy) || args.Contains("--validate");
         Console.WriteLine($"Vulkan validation requested = {validate}");
-        using var graphics = new NativeGameGraphics(window, options.Title, play, shaders, vSync: play,
+        using var graphics = new NativeGameGraphics(window, options.Title, visible, shaders, vSync: sync,
             enableCutoutShadows: cutouts, enableValidation: validate);
         using var validation = validate ? new RenderingR0Validation(graphics.Plant) : null;
+        Console.WriteLine($"Renderer {loadClock.Elapsed.TotalSeconds:F2}s");
         graphics.EnableAdaptiveVisibility = false;
         graphics.Renderer.VisibilityMode = ClusterVisibilityMode.ClusterAndCone;
         graphics.Renderer.LodPixelError = args.Contains("--full-detail") ? 0 : LodBudget;
@@ -123,24 +165,30 @@ internal static partial class ForestClearing
         }
         if (drive is not null)
         {
+            shaders.ShaderProgress = null;
+            loading?.Show("Preparing cars and audio");
             using var outputDevice = play && pack is not null && !args.Contains("--mute")
                 ? GameApp.CreateAudioBackend(new GameLaunchOptions()) : null;
             if (outputDevice is not null) Console.WriteLine($"Audio output = {outputDevice.Name}");
             bool muted = args.Contains("--mute");
+            Console.WriteLine($"Assets {loadClock.Elapsed.TotalSeconds:F2}s, {shaders.ShaderCacheHits} shaders reused, {shaders.ShaderCompilations} compiled");
             int visit = 0;
+            var startup = loading;
             while (true)
             {
                 pack?.Light(graphics);
                 string folder = tour ? Path.Combine(output, $"stage-{++visit}") : output;
                 var sound = pack is null ? null : new RallySound(outputDevice) { Muted = muted };
                 drive.Run(window, graphics, folder, play, wind, args.Contains("--sequence") || highlights,
-                    study, highlights, sound);
+                    study, highlights, sound, contactCheck, cameraStudy, new(pace, pacingStudy, visibilityStudy), startup);
+                startup = null;
                 muted = sound?.Muted ?? muted;
                 if (pack?.Next is null || !(drive.ChangeRoute || tour && visit < 2)) break;
                 graphics.Renderer.WaitForPendingFrames();
                 graphics.Renderer.ResetTemporalHistory();
                 pack = RoutePack.Load(pack.Next);
                 drive = session.Open("", pack.Road, true, pack.Surfaces, pack);
+                if (prediction != null) drive.EnablePrediction(prediction);
             }
         }
         else if (args.Contains("--stability"))
@@ -201,8 +249,13 @@ internal static partial class ForestClearing
 
     private static Matrix4x4 Camera(NativeGameGraphics graphics, View view, float far = 92)
     {
+        // Deferred lighting reconstructs the receiver from depth. A 6.5 cm near plane
+        // on the 3.2 km projection loses more precision than the shadow bias allows.
+        float near = .065f;
+        if (far > 100)
+            near = view.Name == "hood" ? .35f : .75f;
         var projection = Matrix4x4.CreatePerspectiveFieldOfView(view.Fov,
-            (float)graphics.Width / graphics.Height, .065f, far);
+            (float)graphics.Width / graphics.Height, near, far);
         projection.M22 *= -1;
         return Matrix4x4.CreateLookAt(view.Eye, view.Target, Vector3.UnitY) * projection;
     }

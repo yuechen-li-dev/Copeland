@@ -12,6 +12,10 @@ internal static partial class ForestClearing
     {
         private const int SectionLength = 48;
         private const int Radius = 3;
+        // The cheap bank mesh forms the skyline over open bends. Its silhouette can
+        // remain visible well beyond the trees, and much farther than verge plants.
+        private const int TreeRadius = 5;
+        private const int BankRadius = 10;
         private sealed record Tree(string Name, Vector3 Root, float Scale, float Yaw);
         private sealed record Section(NativeMesh3D Mesh, List<Tree> Trees);
         private readonly RoadPath3D road;
@@ -21,20 +25,25 @@ internal static partial class ForestClearing
         private readonly NativeStaticStream3D stream;
         private readonly SceneInstance3D[] markers;
         private readonly List<Section> sections = [];
+        private readonly List<SceneInstance3D[]> canopies = [];
+        private readonly List<SceneInstance3D> banks = [];
         private sealed record Stretch(int Center, Dictionary<int, SceneInstance3D[]> Sections, Native3DScene Scene);
         private Stretch? active;
         private readonly Dictionary<int, Task<Stretch>> windows = [];
         private float Half => road.Width * .5f;
         public int Windows { get; private set; }
         public int PeakInstances { get; private set; }
+        public int TrunkCount { get; }
         public string? Name => pack?.Name;
 
         private readonly RoutePack? pack;
 
-        public StageForest(RoadPath3D road, IPhysicsWorld3D world, string directory, bool wind, string? surfaces, RoutePack? pack)
+        public StageForest(RoadPath3D road, IPhysicsWorld3D world, string directory, bool wind, string? surfaces, RoutePack? pack,
+            Action<string>? progress = null)
         {
             this.pack = pack;
             this.road = road;
+            progress?.Invoke("Loading trees and road surfaces");
             plants = LoadPlants(directory, wind, pack);
             runs = LoadRuns(surfaces, road.Length);
             ground = LoadSurfaces(directory);
@@ -54,6 +63,7 @@ internal static partial class ForestClearing
             // One section before the start and at least one beyond the timing line.
             for (int start = -SectionLength; start < road.Length + SectionLength; start += SectionLength)
             {
+                if (sections.Count % 10 == 0) progress?.Invoke($"Building terrain   /   {sections.Count} sections ready");
                 var kind = Kind(start);
                 var mesh = corridor.Mesh($"bank-{start}", start, SectionLength, 3.4f,
                     (station, offset) => Surface(kind, station, offset));
@@ -61,7 +71,10 @@ internal static partial class ForestClearing
                 positions.AddRange(mesh.Vertices.Select(v => v.Position));
                 indices.AddRange(mesh.Indices.Select(i => first + (int)i));
                 var trees = Trees(mesh, start);
-                sections.Add(new(mesh, trees));
+                var section = new Section(mesh, trees);
+                banks.Add(new($"bank-{start}", mesh, ground[kind], Matrix4x4.Identity));
+                canopies.Add(PlantTrees(section, sections.Count));
+                sections.Add(section);
                 foreach (var tree in trees)
                 {
                     var center = tree.Root + Vector3.UnitY * 1.7f;
@@ -69,6 +82,8 @@ internal static partial class ForestClearing
                         PhysicsPose3D.At(center)) { MotionType = PhysicsMotionType3D.Static, Layer = 4 });
                 }
             }
+            TrunkCount = trunks;
+            progress?.Invoke("Preparing road and tree collisions");
             var collision = new CollisionMesh3D(positions, indices);
             world.AddBody(new("stage", new PhysicsShape3D.StaticMesh(collision), PhysicsPose3D.At(Vector3.Zero))
             {
@@ -147,16 +162,19 @@ internal static partial class ForestClearing
             return sites;
         }
 
-        private SceneInstance3D[] Plant(int index)
+        private SceneInstance3D[] PlantTrees(Section section, int index)
+        {
+            var patch = plants.Replant((_, _) => 0);
+            foreach (var tree in section.Trees)
+                patch.PlantAt(tree.Name, tree.Root - Vector3.UnitY * .28f, tree.Scale, tree.Yaw);
+            return AlongRoad(patch, index, "trees");
+        }
+
+        private SceneInstance3D[] PlantVerge(int index)
         {
             int start = (index - 1) * SectionLength;
             var section = sections[index];
             var patch = plants.Replant((_, _) => 0);
-            patch.Register("floor", section.Mesh, ground[Kind(start)]);
-            patch.PlantAt("floor", Vector3.Zero);
-            foreach (var tree in section.Trees)
-                patch.PlantAt(tree.Name, tree.Root - Vector3.UnitY * .28f, tree.Scale, tree.Yaw);
-
             var random = new Random(24013 + start + (pack?.Seed ?? 0));
             void Verge(string[] species, int count, float reach, float min, float max, float margin = .32f)
             {
@@ -201,10 +219,16 @@ internal static partial class ForestClearing
                     patch.PlantAt($"tuft.{i % 4}", root, .26f + random.NextSingle() * .42f, random.NextSingle() * Tau);
                 }
             }
+            return AlongRoad(patch, index, "verge");
+        }
+
+        private SceneInstance3D[] AlongRoad(NaturePatch3D patch, int index, string layer)
+        {
+            int start = (index - 1) * SectionLength;
             // Keep adjacent casters together inside each mesh group so a light
             // covering part of this section can skip the rest in one draw.
             var direction = road.At(start + SectionLength * .5f).Forward;
-            return patch.Placements($"section-{index}")
+            return patch.Placements($"{layer}-{index}")
                 .OrderBy(instance => Vector3.Dot(instance.Transform.Translation, direction))
                 .ToArray();
         }
@@ -215,10 +239,18 @@ internal static partial class ForestClearing
             int last = Math.Min(sections.Count - 1, center + Radius);
             var retained = new Dictionary<int, SceneInstance3D[]>();
             var instances = new List<SceneInstance3D>();
+            int bankReach = pack is null ? Radius : BankRadius;
+            int treeReach = pack is null ? Radius : TreeRadius;
+            int end = Math.Min(sections.Count - 1, center + bankReach);
+            for (int index = Math.Max(0, center - bankReach); index <= end; index++)
+            {
+                instances.Add(banks[index]);
+                if (Math.Abs(index - center) <= treeReach) instances.AddRange(canopies[index]);
+            }
             for (int index = first; index <= last; index++)
             {
                 if (previous is null || !previous.Sections.TryGetValue(index, out var placements))
-                    placements = Plant(index);
+                    placements = PlantVerge(index);
                 retained.Add(index, placements);
                 instances.AddRange(placements);
             }

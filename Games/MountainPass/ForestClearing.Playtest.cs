@@ -49,8 +49,7 @@ internal static partial class ForestClearing
                 float steer = input.Turn / (1 + .006f * car.Speed * car.Speed);
                 return new(brake ? 0 : pedal, steer, brake ? 1 : 0, input.Handbrake);
             }
-            float rearSlip = (car.Wheels[2].LateralSpeed + car.Wheels[3].LateralSpeed) * .5f;
-            return controls.Update(input, car.Speed, Dt, rearSlip);
+            return controls.Update(input, car, Dt);
         }
     }
 }

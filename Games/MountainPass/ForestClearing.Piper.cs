@@ -1,4 +1,5 @@
 using System.Numerics;
+using Aurelian.NativeComposition;
 using Aurelian.Physics3D;
 using static System.MathF;
 
@@ -37,7 +38,11 @@ internal static partial class ForestClearing
             return ManualCommand(piperInput);
         }
 
-        private DriverObservation ObserveRoad(bool analog)
+        private DriverObservation ObserveRoad(bool analog) =>
+            ObserveRoad(analog, car, body, location, finished, 0);
+
+        private DriverObservation ObserveRoad(bool analog, RaycastCar3D car, PhysicsBodyState3D body,
+            RoadSample3D location, bool finished, float lane)
         {
             float speed = car.Speed;
             if (finished) return new(speed, 0, 0, 0, 0, true);
@@ -47,14 +52,21 @@ internal static partial class ForestClearing
             var point = road.At(station);
             // Continue along the exit tangent when the lookahead crosses the line.
             var aim = point.Center + point.Forward * Max(0, station - road.Length);
+            if (lane != 0) aim += Vector3.Normalize(Vector3.Cross(point.Forward, Vector3.UnitY)) * lane;
             var local = Vector3.Transform(aim - body.Pose.Position, Quaternion.Conjugate(body.Pose.Orientation));
             float curvature = 2 * local.X / Max(1, local.X * local.X + local.Z * local.Z);
             float turn = Atan(car.WheelBase * curvature) * RallyControls.SteeringDivisor(speed) / RaycastCar3D.MaxSteer;
             float slip = .5f * (car.Wheels[2].LateralSpeed + car.Wheels[3].LateralSpeed);
-            return new(speed, PreviewSpeed(), turn, slip, location.Distance / (.5f * road.Width), finished);
+            float error = location.Distance;
+            if (lane != 0)
+            {
+                var right = Vector3.Normalize(Vector3.Cross(location.Forward, Vector3.UnitY));
+                error = Abs(Vector3.Dot(body.Pose.Position - location.Center, right) - lane);
+            }
+            return new(speed, PreviewSpeed(location), turn, slip, error / (.5f * road.Width), finished);
         }
 
-        private float PreviewSpeed()
+        private float PreviewSpeed(RoadSample3D location)
         {
             // Plan from a bounded strip of the road book. For each bend or grip
             // change, work backwards from its speed limit using v² = u² + 2as.

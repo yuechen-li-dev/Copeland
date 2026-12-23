@@ -29,9 +29,18 @@ for %%A in (%*) do if /i "%%~A"=="--mixed" (
     python tools\aurelian-forest\sources.py --surfaces
     if errorlevel 1 exit /b 1
 )
-echo Loading forest and compiling Vulkan shaders...
+if "%project%"=="Games\MountainPass" (
+    for %%A in (%*) do if /i "%%~A"=="--dev" goto watch
+)
+echo Loading forest and preparing Vulkan shaders...
 if /i "%~1"=="--capture" (
     dotnet "%proof%" --forest %*
 ) else (
     dotnet "%proof%" --forest --play %*
 )
+exit /b %errorlevel%
+
+:watch
+set "MountainPassDev=true"
+dotnet watch --project "%project%" --configuration Release -- %*
+exit /b %errorlevel%

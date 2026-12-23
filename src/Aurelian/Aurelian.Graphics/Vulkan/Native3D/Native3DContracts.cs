@@ -14,6 +14,24 @@ public readonly record struct NativeModel3DVertex(Vector3 Position, Vector3 Norm
 public sealed record NativeModel3DBatch(NativeModel3DVertex[] Vertices, ModelMaterial Material)
 {
     public string? TemporalIdentity { get; init; }
+
+    /// <summary>Pose a triangle list from its rest vertices using rotation and translation only.</summary>
+    public void SetRigidPose(ReadOnlySpan<NativeModel3DVertex> local, Matrix4x4 pose)
+    {
+        if (local.Length != Vertices.Length)
+            throw new ArgumentException("Rest vertices must match the batch topology.", nameof(local));
+        for (int i = 0; i < local.Length; i++)
+        {
+            var point = local[i];
+            var tangent = new Vector3(point.Tangent.X, point.Tangent.Y, point.Tangent.Z);
+            Vertices[i] = point with
+            {
+                Position = Vector3.Transform(point.Position, pose),
+                Normal = Vector3.TransformNormal(point.Normal, pose),
+                Tangent = new(Vector3.TransformNormal(tangent, pose), point.Tangent.W),
+            };
+        }
+    }
 }
 public sealed record Native3DScene(Native3DVertex[] Geometry, IReadOnlyList<NativeModel3DBatch> Models)
 {

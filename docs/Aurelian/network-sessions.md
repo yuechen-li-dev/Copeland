@@ -78,3 +78,5 @@ dotnet test tests/Integrations/Aurelian.NetworkLab.Tests -c Release
 ```
 
 Checks cover mixed local and remote play, 130 remote observers over three batches, bounded command retry and receipt replay, forged and truncated frames, wrong endpoints, invalid views, sequence gaps, expiration, release, reassignment and cross-session replay.
+
+For the playable shared-world race, car contacts and mid-stage human control, see [Mountain Pass N4](network-racing.md). The N3 time trial remains available as an independent comparison.
