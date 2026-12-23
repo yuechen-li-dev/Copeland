@@ -93,6 +93,12 @@ The inference foundation is reusable library documentation. Gemma and TRELLIS pa
 
 ## Architecture and project history
 
+- [Agentic multiplayer and control handover (N0)](architecture/agentic-multiplayer.md) and [transport experiments (N1)](network-lab.md).
+- [Valve tuning, packed sockets and Dominatus orchestration (N1.1)](network-orchestration.md).
+- [100,000 entities, 10,000 clients and event-driven replication (N2)](network-replication.md).
+- [GPU lookup and socket batching under replication deadlines (N2.1)](network-routing.md).
+- [Local and remote agent sessions with Aurelian.Networking (N3)](network-sessions.md).
+
 - [Current architecture documents](architecture/), including the [Aurelian engine architecture](aurelian-engine-architecture-v1.md).
 - [SDSL-V cross-repository audit](sdsl-v-cross-repo-audit.md) and [Copeland GPU profile](../Copeland/sdsl-v-gpu-profile.md).
 - [TinyFarm M1-M21 consolidation report](games/tiny-farm-m1-m21-consolidation-report.md) and [game architecture ground report](games/aurelian-game-architecture-ground-report.md).

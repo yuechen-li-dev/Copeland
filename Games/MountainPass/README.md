@@ -83,6 +83,17 @@ Put `--capture` first. Add `--route path/to/copy.json` to start from a different
 
 Look at `profile.png` and `lap.json` first. The standard capture adds launch and finish cards, a hood view, chase images and telemetry. The timing study samples at 60 Hz without chase readbacks. Highlights records four real-time excerpts per stage at 30 fps, keeping only their rows in `stage.csv`. Allow about 14 GB for the two raw clips. Replace `--highlights` with `--sequence` for complete runs, which need about 85 GB before encoding. Both modes write `lap.wav` with 1,600 stereo frames per video frame. The replay script checks the length and includes AAC audio in `stage.mp4`. Judge timing separately from recording.
 
+### Two-process time trial
+
+From the Copeland root, run a local keyboard Piper against a remote analog Piper. This headless mode launches the second process and supplies a one-seat invitation over its standard input. Observations, driving inputs and command results travel over loopback UDP.
+
+```powershell
+dotnet build Games/MountainPass -c Release
+.\mountain-pass.cmd --network-rally --route Games/MountainPass/Routes/amber.json --output artifacts/local/forest/duel
+```
+
+Omit `--route` for Silver Summit. The default pace is real time. Add `--network-speed 3` for a faster screening run. Higher speeds shorten the time available for a remote decision. See `session.json` for the standings and `session.jsonl` for the host's decisions. The cars run against a common clock on separate copies of the course. There is no vehicle contact or multiplayer camera in [N3](../../docs/Aurelian/network-sessions.md).
+
 ### Playtest with Piper
 
 Press **P** at the start or mid-stage. The top right panel shows Piper's current action and target speed. To test both stages unattended, run either command from the repo root.

@@ -28,6 +28,7 @@
     <Project Path="src/Aurelian/Aurelian.Rendering.Contracts/Aurelian.Rendering.Contracts.csproj" />
     <Project Path="src/Aurelian/Aurelian.Rendering.Null/Aurelian.Rendering.Null.csproj" />
     <Project Path="src/Aurelian/Aurelian.Rendering.Raster/Aurelian.Rendering.Raster.csproj" />
+    <Project Path="src/Aurelian/Aurelian.Networking/Aurelian.Networking.csproj" />
     <Project Path="src/Aurelian/Aurelian.Runtime/Aurelian.Runtime.csproj" />
     <Project Path="src/Aurelian/Aurelian.Cli/Aurelian.Cli.csproj" />
     <Project Path="src/Aurelian/Aurelian.Shaders/Aurelian.Shaders.csproj" />
@@ -73,6 +74,7 @@
     <Project Path="Games/TinyFarm/TinyFarm/TinyFarm.csproj" />
   </Folder>
   <Folder Name="/tools/">
+    <Project Path="tools/Aurelian.NetworkLab/Aurelian.NetworkLab.csproj" />
     <Project Path="tools/Aurelian.SurfaceResponseProof/Aurelian.SurfaceResponseProof.csproj" />
     <Project Path="tools/Aurelian.ArtSlots/Aurelian.ArtSlots.csproj" />
     <Project Path="tools/Aurelian.KernelComparison/Aurelian.KernelComparison.csproj" />
@@ -85,6 +87,7 @@
     <Project Path="tools/Hollowflux.PearlMiningM20/Hollowflux.PearlMiningM20.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Integrations/Aurelian.NetworkLab.Tests/Aurelian.NetworkLab.Tests.csproj" />
     <Project Path="tests/Aurelian/Aurelian.Audio.Synthesis.Tests/Aurelian.Audio.Synthesis.Tests.csproj" />
     <Project Path="tests/Aurelian/Aurelian.Inference.Tests/Aurelian.Inference.Tests.csproj" />
     <Project Path="tests/Aurelian/Aurelian.Cloth3D.Tests/Aurelian.Cloth3D.Tests.csproj" />
@@ -104,6 +107,7 @@
     <Project Path="tests/Aurelian/Aurelian.Rendering.Contracts.Tests/Aurelian.Rendering.Contracts.Tests.csproj" />
     <Project Path="tests/Aurelian/Aurelian.Rendering.Null.Tests/Aurelian.Rendering.Null.Tests.csproj" />
     <Project Path="tests/Aurelian/Aurelian.Rendering.Raster.Tests/Aurelian.Rendering.Raster.Tests.csproj" />
+    <Project Path="tests/Aurelian/Aurelian.Networking.Tests/Aurelian.Networking.Tests.csproj" />
     <Project Path="tests/Aurelian/Aurelian.Runtime.Tests/Aurelian.Runtime.Tests.csproj" />
     <Project Path="tests/Aurelian/Aurelian.Cli.Tests/Aurelian.Cli.Tests.csproj" />
     <Project Path="tests/Aurelian/Aurelian.Shaders.Tests/Aurelian.Shaders.Tests.csproj" />

@@ -9,6 +9,7 @@ string? Option(string name)
 
 try
 {
+    if (args.Contains("--network-peer")) return ForestClearing.RunRemotePiper();
     if (Option("--forest-pack") is { } source)
     {
         ForestTexturePack.Pack(source);
@@ -19,6 +20,11 @@ try
     string file = Option("--route") ?? Path.Combine(routes, "summit.json");
     string directory = Path.GetFullPath(Option("--assets") ?? "artifacts/local/forest/assets");
     string output = Path.GetFullPath(Option("--output") ?? "artifacts/local/forest/pass");
+    if (args.Contains("--network-rally"))
+    {
+        int speed = int.Parse(Option("--network-speed") ?? "1");
+        return ForestClearing.RunNetworkRally(directory, file, output, speed);
+    }
     bool capture = args.Contains("--capture") || args.Contains("--physics-only");
     var options = args.Append("--stage").ToList();
     if (!capture && !options.Contains("--play")) options.Add("--play");

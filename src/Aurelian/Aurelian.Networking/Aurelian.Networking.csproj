@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Aurelian.Runtime/Aurelian.Runtime.csproj" />
+    <ProjectReference Include="../Aurelian.World/Aurelian.World.csproj" />
+    <InternalsVisibleTo Include="Aurelian.NetworkLab" />
+    <InternalsVisibleTo Include="Aurelian.NetworkLab.Tests" />
+    <InternalsVisibleTo Include="Aurelian.Networking.Tests" />
+  </ItemGroup>
+</Project>

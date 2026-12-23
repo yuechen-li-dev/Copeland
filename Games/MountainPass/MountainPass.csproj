@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Aurelian.Games.Tests" />
+    <ProjectReference Include="../../src/Aurelian/Aurelian.Networking/Aurelian.Networking.csproj" />
     <ProjectReference Include="../../src/Integrations/Aurelian.Games/Aurelian.Games.csproj" />
     <ProjectReference Include="../../src/Integrations/Aurelian.Physics3D.Bepu/Aurelian.Physics3D.Bepu.csproj" />
     <Compile Include="../../tools/Aurelian.GraphicsProof/RenderingR0Validation.cs" Link="RenderingR0Validation.cs" />

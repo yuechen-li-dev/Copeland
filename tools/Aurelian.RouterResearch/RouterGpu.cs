@@ -25,7 +25,9 @@ internal sealed unsafe class RouterGpu : IDisposable
     private readonly VulkanBufferUploader uploader;
     private readonly Vulkan3DGpuTimings timings;
     private readonly List<AurelianVulkanBuffer> buffers = [];
-    private readonly RouterFixture fixture;
+    private readonly byte[] packets;
+    private readonly uint[] snapshot;
+    private readonly int count;
     private readonly int packetsPerWorkgroup;
     private readonly AurelianVulkanBuffer input;
     private readonly AurelianVulkanBuffer tables;
@@ -45,10 +47,21 @@ internal sealed unsafe class RouterGpu : IDisposable
 
     public RouterGpu(AurelianVulkanPlant plant, RouterFixture fixture, byte[] spirv,
         bool preferCachedReadback = true, int packetsPerWorkgroup = 64)
+        : this(plant, fixture.Packets, fixture.Tables, fixture.Count, RouterFixture.ResultWords,
+            spirv, preferCachedReadback, packetsPerWorkgroup)
+    {
+    }
+
+    // Both research workloads use a changing input batch, a resident table
+    // and fixed-width results. Keep one owner for uploads, fences and readback.
+    internal RouterGpu(AurelianVulkanPlant plant, byte[] packets, uint[] snapshot, int count,
+        int resultWords, byte[] spirv, bool preferCachedReadback = true, int packetsPerWorkgroup = 64)
     {
         Require(packetsPerWorkgroup is 16 or 64, "Packet kernels declare either sixteen or sixty-four packets per workgroup.");
         this.plant = plant;
-        this.fixture = fixture;
+        this.packets = packets;
+        this.snapshot = snapshot;
+        this.count = count;
         this.packetsPerWorkgroup = packetsPerWorkgroup;
         allocator = new(plant, preferCachedReadback);
         fences = VulkanFenceBundle.Create(plant);
@@ -58,11 +71,11 @@ internal sealed unsafe class RouterGpu : IDisposable
         timings = new(plant, ["packet-policy"]);
         try
         {
-            input = Buffer((ulong)fixture.Packets.Length,
+            input = Buffer((ulong)packets.Length,
                 VulkanBufferUsage.Storage | VulkanBufferUsage.TransferDestination, VulkanMemoryUsage.GpuOnly);
-            tables = Buffer((ulong)fixture.Tables.Length * 4,
+            tables = Buffer((ulong)snapshot.Length * 4,
                 VulkanBufferUsage.Storage | VulkanBufferUsage.TransferDestination, VulkanMemoryUsage.GpuOnly);
-            output = Buffer((ulong)fixture.Count * RouterFixture.ResultWords * 4,
+            output = Buffer((ulong)count * (ulong)resultWords * 4,
                 VulkanBufferUsage.Storage | VulkanBufferUsage.TransferSource | VulkanBufferUsage.TransferDestination,
                 VulkanMemoryUsage.GpuOnly);
             upload = Buffer(input.SizeBytes, VulkanBufferUsage.TransferSource, VulkanMemoryUsage.CpuToGpu);
@@ -72,8 +85,8 @@ internal sealed unsafe class RouterGpu : IDisposable
                 "Readback memory selection failed.");
             plant.Vk.GetPhysicalDeviceMemoryProperties(plant.PhysicalDevice, out PhysicalDeviceMemoryProperties properties);
             ReadbackMemoryFlags = properties.MemoryTypes[(int)memoryType].PropertyFlags.ToString();
-            Require(uploader.Upload(new(tables, fixture.TableBytes())).Success, "Table upload failed.");
-            Require(uploader.Upload(new(input, fixture.Packets)).Success, "Packet upload failed.");
+            UpdateSnapshot();
+            Require(uploader.Upload(new(input, packets)).Success, "Packet upload failed.");
             CreatePipeline(spirv);
             residentCommand = Record(false);
             transferCommand = Record(true);
@@ -85,12 +98,12 @@ internal sealed unsafe class RouterGpu : IDisposable
         }
     }
 
-    public double Execute(bool transfer, uint[] decisions)
+    public double Execute(bool transfer, uint[] decisions, bool reuseReadback = false)
     {
         Require(pendingFence == 0, "Complete the asynchronous packet batch before reuse.");
         if (transfer)
         {
-            Require(upload.Write(fixture.Packets).Success, "Packet staging write failed.");
+            Require(upload.Write(packets).Success, "Packet staging write failed.");
         }
         var command = transfer ? transferCommand : residentCommand;
         var result = submitter.Submit(new(command, DebugName: "router-research") { RetainForReplay = true });
@@ -99,7 +112,15 @@ internal sealed unsafe class RouterGpu : IDisposable
         if (transfer)
         {
             long readStarted = Stopwatch.GetTimestamp();
-            MemoryMarshal.Cast<byte, uint>(readback.ReadBytes((int)readback.SizeBytes)).CopyTo(decisions);
+            if (reuseReadback)
+            {
+                Require((ulong)decisions.Length * 4 == readback.SizeBytes, "Decision buffer length mismatch.");
+                readback.ReadInto(MemoryMarshal.AsBytes(decisions.AsSpan()));
+            }
+            else
+            {
+                MemoryMarshal.Cast<byte, uint>(readback.ReadBytes((int)readback.SizeBytes)).CopyTo(decisions);
+            }
             LastMappedReadMicroseconds = Stopwatch.GetElapsedTime(readStarted).TotalMicroseconds;
         }
         return milliseconds * 1000;
@@ -108,7 +129,7 @@ internal sealed unsafe class RouterGpu : IDisposable
     public void SubmitTransfer()
     {
         Require(pendingFence == 0, "Cannot reuse an in-flight packet slot.");
-        Require(upload.Write(fixture.Packets).Success, "Packet staging write failed.");
+        Require(upload.Write(packets).Success, "Packet staging write failed.");
         // Aurelian retains prepared commands only for synchronous replay.
         // Its ordinary asynchronous path retires a command against the actual
         // timeline fence; record/rent again only after this slot has completed.
@@ -138,7 +159,8 @@ internal sealed unsafe class RouterGpu : IDisposable
 
     public void UpdateSnapshot()
     {
-        Require(uploader.Upload(new(tables, fixture.TableBytes())).Success, "Snapshot upload failed.");
+        Require(uploader.Upload(new(tables, MemoryMarshal.AsBytes(snapshot.AsSpan()).ToArray())).Success,
+            "Table upload failed.");
     }
 
     private VulkanCommandBufferLease Record(bool transfer)
@@ -161,7 +183,7 @@ internal sealed unsafe class RouterGpu : IDisposable
         DescriptorSet set = descriptorSet;
         plant.Vk.CmdBindDescriptorSets(command.CommandBuffer, PipelineBindPoint.Compute,
             pipelineLayout, 0, 1, &set, 0, null);
-        plant.Vk.CmdDispatch(command.CommandBuffer, (uint)((fixture.Count + packetsPerWorkgroup - 1) / packetsPerWorkgroup), 1, 1);
+        plant.Vk.CmdDispatch(command.CommandBuffer, (uint)((count + packetsPerWorkgroup - 1) / packetsPerWorkgroup), 1, 1);
         timings.Mark(command, 1);
         if (transfer)
         {

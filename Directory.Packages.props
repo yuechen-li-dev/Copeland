@@ -7,6 +7,10 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="Meshoptimizer.NET" Version="1.0.7" />
+    <PackageVersion Include="GameNetworkingSockets.Net" Version="0.3.3" />
+    <PackageVersion Include="LiteNetLib" Version="2.1.5" />
+    <PackageVersion Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.AspNetCore.SignalR.Protocols.MessagePack" Version="10.0.16" />
     <PackageVersion Include="BepuPhysics" Version="2.4.0" />
     <PackageVersion Include="NLayer" Version="1.16.0" />
     <!-- Keeps every project at or above the fix for GHSA-qhrr-8q5h-9q3h (first seen through Deliverance.Core 3.1.8). -->

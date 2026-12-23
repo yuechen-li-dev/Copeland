@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <TieredCompilation>false</TieredCompilation>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Aurelian.NetworkLab.Tests" />
+    <ProjectReference Include="../../src/Aurelian/Aurelian.Networking/Aurelian.Networking.csproj" />
+    <ProjectReference Include="../Aurelian.RouterResearch/Aurelian.RouterResearch.csproj" />
+    <Content Include="Replication/RouteStarts.v.ts" CopyToOutputDirectory="PreserveNewest" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../src/Aurelian/Aurelian.World/Aurelian.World.csproj" />
+    <ProjectReference Include="../../src/Aurelian/Aurelian.Runtime/Aurelian.Runtime.csproj" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Protocols.MessagePack" />
+    <PackageReference Include="LiteNetLib" />
+    <PackageReference Include="GameNetworkingSockets.Net" />
+  </ItemGroup>
+</Project>
