@@ -69,6 +69,8 @@
     <Project Path="Games/Sunkill/Sunkill.Tests/Sunkill.Tests.csproj" />
     <Project Path="Games/Cloudstep/Cloudstep/Cloudstep.csproj" />
     <Project Path="Games/Cloudstep/Cloudstep.Tests/Cloudstep.Tests.csproj" />
+    <Project Path="Games/Dominatus/Dominatus.Game/Dominatus.Game.csproj" />
+    <Project Path="Games/Dominatus/Dominatus.Game.Tests/Dominatus.Game.Tests.csproj" />
     <Project Path="Games/Hearth/Hearth/Hearth.csproj" />
     <Project Path="Games/Hearth/Hearth.Tests/Hearth.Tests.csproj" />
     <Project Path="Games/TinyFarm/TinyFarm/TinyFarm.csproj" />

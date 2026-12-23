@@ -1,5 +1,11 @@
 # Mountain Pass
 
+## Parked after N5
+
+Development paused for Dominatus D0–D1. The solo stages and [two-car race](../../docs/Aurelian/network-racing.md) remain playable. Resume with `dotnet build Games/MountainPass -c Release` and `.\mountain-race.cmd`. Let Piper drive into contact, then take over and watch the orange car during reconciliation.
+
+The [prediction and pacing notes](../../docs/Aurelian/network-prediction.md#frame-pacing-with-contact-prediction) contain the repro commands and limits. The final 80 ms repeat and 150 ms relay trials averaged 60 FPS with p95 frame intervals of 16.91 and 16.90 ms. Check low GPU clocks and the occasional grid hitch as well as movement error under contact and packet loss. [N6](../../docs/Aurelian/network-fleets.md) qualified fleet traffic separately and did not retest driving.
+
 Launch [mountain-pass.cmd](../../mountain-pass.cmd) from the Copeland root on Windows. Silver Summit starts on asphalt beneath snowy ridges. Press **N** for Amber Hollow, a downhill run through maples on dirt, grass, gravel and asphalt.
 
 | Key | Action |

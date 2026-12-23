@@ -1,0 +1,36 @@
+seed,variant,outcome,ticks,blueAlive,redAlive,blueShots,redShots,blueWasted,redWasted,silentDrones,droneShots,blueShift10s,redShift10s,blueShift,redShift,reliefTicks,bluePlans,redPlans,redFlank,minClearance
+17,mixed,Victory,1009,337,0,4767,2021,7690,2038,123,85,0,0,0,0,0,,,,0.06005621
+17,red-maneuver,Victory,2314,240,0,4836,3125,7398,2770,39,616,0,226,228,349,0,,1 Concentrate / 436 Assault,-1,0.05999899
+17,red-command,Victory,2545,178,0,4833,3705,7392,3262,20,799,0,226,187,371,0,,1 Concentrate / 436 Assault,-1,0.060008526
+17,blue-command,Victory,1253,286,0,4600,2326,6576,2376,103,160,0,0,92,0,270,1 Screen / 211 Counter / 616 Pursue,,,0.060048103
+17,fire-only,Victory,1038,312,0,4773,2028,6930,2007,135,70,0,0,0,0,0,,,,0.06031418
+17,maneuver,Victory,1766,230,0,4721,3168,7864,3041,29,619,3,224,255,327,705,1 Screen / 181 Counter / 826 Pursue,1 Concentrate / 436 Assault,-1,0.06000042
+17,command,Victory,1725,236,0,4744,2867,6954,2651,80,268,3,224,246,316,600,1 Screen / 181 Counter / 766 Pursue,1 Concentrate / 391 Assault,-1,0.06002283
+29,mixed,Victory,975,352,0,4847,1856,8588,1672,112,117,0,0,0,0,0,,,,0.060076237
+29,red-maneuver,Victory,2303,270,0,4726,2937,7472,2540,37,593,0,230,259,354,0,,1 Concentrate / 526 Assault,1,0.059999943
+29,red-command,Victory,2495,214,0,4735,3434,7650,2782,28,796,0,230,211,374,0,,1 Concentrate / 526 Assault,1,0.060001373
+29,blue-command,Victory,1056,301,0,4581,2143,6374,2262,93,168,0,0,5,0,255,1 Screen / 166 Counter / 571 Pursue,,,0.060299873
+29,fire-only,Victory,1041,318,0,4821,1896,6802,2124,121,112,0,0,0,0,0,,,,0.060012817
+29,maneuver,Victory,1805,240,0,4693,3117,7598,2807,30,796,9,227,262,340,810,1 Screen / 166 Counter / 886 Pursue,1 Concentrate / 526 Assault,1,0.060011864
+29,command,Victory,1916,225,0,4791,2999,6968,2726,65,331,9,227,261,336,750,1 Screen / 166 Counter / 826 Pursue,1 Concentrate / 481 Assault,1,0.060001373
+41,mixed,Victory,968,332,0,4827,2027,7880,1868,118,110,0,0,0,0,0,,,,0.08011675
+41,red-maneuver,Victory,2418,235,0,4937,3196,7736,2771,35,495,0,224,230,345,0,,1 Concentrate / 451 Assault,-1,0.060002804
+41,red-command,Victory,2556,201,0,4869,3530,7114,2948,38,624,0,224,204,365,0,,1 Concentrate / 451 Assault,-1,0.060001135
+41,blue-command,Victory,1217,292,0,4557,2430,6514,2249,93,192,0,0,56,0,285,1 Screen / 226 Counter / 646 Pursue,,,0.060251713
+41,fire-only,Victory,1017,301,0,4839,2004,6592,2179,128,97,0,0,0,0,0,,,,0.07242584
+41,maneuver,Victory,1735,260,0,4919,2940,7632,2627,26,704,1,223,274,328,720,1 Screen / 181 Counter / 796 Pursue,1 Concentrate / 451 Assault,-1,0.0600214
+41,command,Victory,1767,264,0,4843,2639,6226,2439,70,273,1,223,269,323,705,1 Screen / 181 Counter / 781 Pursue,1 Concentrate / 451 Assault,-1,0.06000328
+53,mixed,Victory,958,334,0,4761,2039,8358,1835,112,118,0,0,0,0,0,,,,0.06066346
+53,red-maneuver,Victory,2271,244,0,4759,3088,8464,2852,42,474,0,233,236,354,0,,1 Concentrate / 466 Assault,-1,0.06000805
+53,red-command,Victory,2556,178,0,4754,3711,8258,3464,39,654,0,233,195,375,0,,1 Concentrate / 466 Assault,-1,0.060002565
+53,blue-command,Victory,1147,283,0,4576,2477,6682,2813,77,236,1,0,16,0,285,1 Screen / 166 Counter / 631 Pursue,,,0.060119152
+53,fire-only,Victory,1034,296,0,4757,2081,6434,2145,127,103,0,0,0,0,0,,,,0.060156345
+53,maneuver,Victory,1805,223,0,4709,3175,8020,3113,37,643,4,225,267,327,780,1 Screen / 181 Counter / 856 Pursue,1 Concentrate / 466 Assault,-1,0.060003757
+53,command,Victory,1765,236,0,4615,2804,6772,2773,101,193,4,225,268,333,660,1 Screen / 181 Counter / 811 Pursue,1 Concentrate / 466 Assault,-1,0.060000896
+65,mixed,Victory,998,339,0,4745,1923,8710,1716,121,82,0,0,0,0,0,,,,0.060222626
+65,red-maneuver,Victory,2415,236,0,4736,3214,8070,3048,34,665,0,238,238,380,0,,1 Concentrate / 526 Assault,1,0.060002327
+65,red-command,Victory,2666,181,0,4759,3674,8216,3199,33,711,0,238,204,402,0,,1 Concentrate / 526 Assault,1,0.06000161
+65,blue-command,Victory,1199,291,0,4519,2170,6882,2410,115,127,0,0,31,0,240,1 Screen / 196 Counter / 586 Pursue,,,0.06002474
+65,fire-only,Victory,1030,302,0,4708,1972,6884,2063,138,62,0,0,0,0,0,,,,0.06712246
+65,maneuver,Victory,1802,229,0,4604,3108,7804,3104,31,817,0,234,264,348,780,1 Screen / 181 Counter / 886 Pursue,1 Concentrate / 526 Assault,1,0.060000896
+65,command,Victory,1842,236,0,4643,2835,6774,2735,56,402,1,232,258,346,735,1 Screen / 181 Counter / 841 Pursue,1 Concentrate / 526 Assault,1,0.059999943

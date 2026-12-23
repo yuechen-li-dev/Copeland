@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "steps": [
+    {"kind": "click-action", "text": "start"},
+    {"kind": "wait", "seconds": 0.08},
+    {"kind": "command", "command": "assert planning true"},
+    {"kind": "command", "command": "assert dominion 22"},
+    {"kind": "command", "command": "assert collective 28"},
+    {"kind": "click-action", "text": "ship.0"},
+    {"kind": "wait", "seconds": 0.08},
+    {"kind": "pointer", "x": 0.38, "y": 0.28},
+    {"kind": "mouse-hold", "text": "Secondary", "seconds": 0.06},
+    {"kind": "command", "command": "assert moving 1"},
+    {"kind": "tap", "keys": ["Space"], "seconds": 0.08},
+    {"kind": "wait", "seconds": 6},
+    {"kind": "command", "command": "assert holding 1"},
+    {"kind": "wait", "seconds": 42},
+    {"kind": "command", "command": "assert battle Victory"},
+    {"kind": "command", "command": "assert dominion 11"},
+    {"kind": "command", "command": "assert collective 0"},
+    {"kind": "command", "command": "assert step 1066"},
+    {"kind": "wait", "seconds": 5},
+    {"kind": "command", "command": "assert step 1066"}
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "steps": [
+    {"kind": "click-action", "text": "start"},
+    {"kind": "wait", "seconds": 0.08},
+    {"kind": "command", "command": "assert planning true"},
+    {"kind": "command", "command": "assert dominion 22"},
+    {"kind": "command", "command": "assert collective 28"},
+    {"kind": "tap", "keys": ["F"], "seconds": 0.08},
+    {"kind": "pointer", "x": 0.69, "y": 0.487},
+    {"kind": "mouse-hold", "text": "Secondary", "seconds": 0.06},
+    {"kind": "command", "command": "assert focused 22"},
+    {"kind": "tap", "keys": ["Space"], "seconds": 0.08},
+    {"kind": "wait", "seconds": 12},
+    {"kind": "command", "command": "assert focused 0"},
+    {"kind": "wait", "seconds": 38},
+    {"kind": "command", "command": "assert battle Defeat"},
+    {"kind": "command", "command": "assert collective 6"},
+    {"kind": "command", "command": "assert step 1326"}
+  ]
+}

@@ -19,6 +19,7 @@ Run launchers from the repository root. The table identifies the project entry p
 | Sunkill visual novel | `Sunkill/Aurelian.Ariadne.VnDemo` | `Play-Sunkill.cmd` |
 | Beacon Run | `Beacon3D/Aurelian.Beacon3D` | `beacon3d.cmd` |
 | Mossward strategy | `Strategy/Aurelian.StrategyDemo` | `dotnet run --project Games/Strategy/Aurelian.StrategyDemo -c Release` |
+| [Dominatus · The Vesper Strait](Dominatus/README.md) | `Dominatus/Dominatus.Game` | `dominatus.cmd` |
 | TinyFarm | `TinyFarm/TinyFarm` | `Play-TinyFarm.cmd` |
 | Composable starter | `Starter/Aurelian.Starter` | `starter.cmd` |
 | Riverward city builder | `Riverward/Riverward` | `riverward.cmd` |

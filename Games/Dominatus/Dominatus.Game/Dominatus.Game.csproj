@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Integrations/Aurelian.Games/Aurelian.Games.csproj" />
+    <ProjectReference Include="../../../src/Aurelian/Aurelian.Strategy/Aurelian.Strategy.csproj" />
+    <InternalsVisibleTo Include="Dominatus.Game.Tests" />
+    <!-- Share the three immutable model declarations. No lab runtime or MonoGame dependency. -->
+    <Compile Include="../../../tools/Aurelian.NetworkLab/Fleets/RTSBenchmark/Faction.cs;../../../tools/Aurelian.NetworkLab/Fleets/RTSBenchmark/ShipClass.cs;../../../tools/Aurelian.NetworkLab/Fleets/RTSBenchmark/ShipClassDefinition.cs" Link="Model/%(Filename)%(Extension)" />
+    <Content Include="../../../tools/Aurelian.NetworkLab/Fleets/RTSBenchmark/LICENSE.txt" Link="Licenses/RTSBenchmark.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
