@@ -40,6 +40,19 @@ public sealed class PiperDriverTests
     }
 
     [Fact]
+    public void ReportedScoresBelongToTheTickThatChoseThePedal()
+    {
+        var driver = new PiperDriver();
+        var bend = Straight with { Speed = 20 };
+        Assert.Equal(DrivingIntent.Lift, driver.Think(bend).Intent);
+        // A trace queried after the switch must retain the bias from acceleration.
+        Assert.Equal(.29f, driver.Score(DrivingIntent.Brake), 5);
+        Assert.Equal(.46f, driver.Score(DrivingIntent.Lift));
+        Assert.Equal(DrivingIntent.Brake, driver.Think(bend).Intent);
+        Assert.Equal(.58f, driver.Score(DrivingIntent.Brake), 5);
+    }
+
+    [Fact]
     public void SlipAndEdgeRecoveryReleasePowerButDoNotStrandASlowCar()
     {
         var driver = new PiperDriver();

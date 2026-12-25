@@ -140,6 +140,8 @@ Replace `--physics-only` with `--highlights` and use the replay commands above t
 
 The [road observer](ForestClearing.Piper.cs) aims along the centerline and estimates braking distance from the bends, grade and surface grip ahead. Each car has its own [Dominatus state machine](PiperDriver.cs). Eight times a second it scores Accelerate, Lift, Brake, Stabilize and Stop. A small preference for the current state and a bias toward coasting near target speed limit pedal oscillation. The chosen state issues keys or simulated stick and trigger inputs through the same controls as the player. The game retains its finish brake lock. The harness checks reverse separately after stopping.
 
+Each car keeps a `PiperBrain` and advances it by 0.125 simulation seconds per choice. Its `DominatusAgent<DriverObservation, DrivingIntent>` scores the current observation against the previous pedal choice. `PiperDriver` turns the committed goal into controls. The CSV reads the scores from that same decision, so logging never re-evaluates them after a change of pedal.
+
 Open `stage-1/piper.csv` or `stage-2/piper.csv` beside the corresponding `lap.json`. Each row gives the simulation tick (120 Hz), road position, lateral offset, speed, target, rear slip, action, controls and all five scores. The active state can stay within 0.035 of the best score. Analog braking uses the left trigger while moving and the brake button at the finish.
 
 | Control path | Silver Summit | Peak offset | Amber Hollow | Peak offset |

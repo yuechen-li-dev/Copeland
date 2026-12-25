@@ -1,9 +1,6 @@
-using Aurelian.Runtime.Dominatus.Inspection;
-using Dominatus.Core;
 using Dominatus.Core.Decision;
-using Dominatus.Core.Hfsm;
 using Dominatus.Core.Nodes;
-using Dominatus.Core.Nodes.Steps;
+using Dominatus.OptFlow;
 using static System.MathF;
 
 internal enum DrivingIntent { Accelerate, Lift, Brake, Stabilize, Stop }
@@ -27,84 +24,87 @@ internal readonly record struct DriverDecision(DrivingIntent Intent, float Steer
     }
 }
 
-/// <summary>One independent Dominatus policy per driver. The chosen HFSM state owns the pedals.</summary>
+// One persistent policy per car. Goal is the previous pedal choice while scoring.
+internal sealed partial class PiperBrain : DominatusAgent<DriverObservation, DrivingIntent>
+{
+    [DominatusState("piper.pedals", Root = true)]
+    private IEnumerator<AiStep> Choose()
+    {
+        yield return Decide(
+            new DecisionPolicy(Hysteresis: .035f, MinCommitSeconds: 0),
+            Option(DrivingIntent.Accelerate, Accelerate),
+            Option(DrivingIntent.Lift, obs => obs.Finished ? 0f : .46f),
+            Option(DrivingIntent.Brake, Brake),
+            Option(DrivingIntent.Stabilize, Stabilize),
+            Option(DrivingIntent.Stop, obs => obs.Finished ? 1f : 0f));
+    }
+
+    // Bias toward coasting between acceleration and braking near target speed.
+    private float Accelerate()
+    {
+        if (Observation.Finished)
+        {
+            return 0;
+        }
+        float excess = Observation.Speed - Observation.TargetSpeed;
+        float gas = .58f - excess * .42f;
+        if (Goal == DrivingIntent.Brake)
+        {
+            gas -= .54f;
+        }
+        return Math.Clamp(gas, 0, .8f);
+    }
+
+    private float Brake()
+    {
+        if (Observation.Finished)
+        {
+            return 0;
+        }
+        float excess = Observation.Speed - Observation.TargetSpeed;
+        float brake = .15f + excess * .43f;
+        if (Goal == DrivingIntent.Accelerate)
+        {
+            brake -= .29f;
+        }
+        return Math.Clamp(brake, 0, .94f);
+    }
+
+    private static float Stabilize(DriverObservation observation)
+    {
+        if (observation.Finished)
+        {
+            return 0;
+        }
+        float slide = (Abs(observation.RearSlip) - .9f) * .62f;
+        // Allow a slow car to accelerate back onto the line.
+        float edge = (observation.LaneUse - .52f) * 2 * Math.Clamp((observation.Speed - 4) / 6, 0, 1);
+        return Math.Clamp(Max(slide, edge), 0, 1);
+    }
+}
+
 internal sealed class PiperDriver
 {
     public const int DecisionsPerSecond = 8;
-    private static readonly TimeSpan Period = TimeSpan.FromSeconds(1d / DecisionsPerSecond);
-    private readonly AurelianAgentRuntime runtime = new();
-    private readonly HfsmInstance brain;
-    private readonly Dictionary<StateId, DrivingIntent> intents = [];
-    private readonly Decide choose;
-    private DriverObservation observation;
-    private DrivingIntent previous;
+    private readonly PiperBrain brain = new();
 
-    public DrivingIntent Intent { get; private set; }
-    public DriverObservation Observation => observation;
-
-    public PiperDriver()
-    {
-        var graph = new HfsmGraph { Root = State(DrivingIntent.Accelerate) };
-        var options = new List<UtilityOption>();
-        foreach (var intent in Enum.GetValues<DrivingIntent>())
-        {
-            graph.Add(State(intent), _ => Run());
-            intents.Add(State(intent), intent);
-            options.Add(new UtilityOption(intent.ToString(), State(intent), new((_, _) => Score(intent))));
-        }
-        choose = new Decide("piper.pedals", options.ToArray(),
-            new DecisionPolicy(Hysteresis: .035f, MinCommitSeconds: 0));
-        brain = new(graph, new HfsmOptions { KeepRootFrame = false });
-        runtime.Add("piper", brain);
-    }
-
-    private static StateId State(DrivingIntent intent) => StateId.Of("piper." + intent);
-
-    private IEnumerator<AiStep> Run()
-    {
-        while (true) yield return choose;
-    }
-
-    public float Score(DrivingIntent intent)
-    {
-        if (observation.Finished) return intent == DrivingIntent.Stop ? 1 : 0;
-        float excess = observation.Speed - observation.TargetSpeed;
-        float slide = (Abs(observation.RearSlip) - .9f) * .62f;
-        // Let a slow car accelerate back onto the line instead of coasting to a standstill.
-        float edge = (observation.LaneUse - .52f) * 2 * Math.Clamp((observation.Speed - 4) / 6, 0, 1);
-        // Change pedals through a coast interval near the target speed. Large
-        // errors can still demand immediate braking or acceleration.
-        float gas = .58f - excess * .42f;
-        float brake = .15f + excess * .43f;
-        if (previous == DrivingIntent.Brake) gas -= .54f;
-        if (previous == DrivingIntent.Accelerate) brake -= .29f;
-        return intent switch
-        {
-            DrivingIntent.Accelerate => Math.Clamp(gas, 0, .8f),
-            DrivingIntent.Lift => .46f,
-            DrivingIntent.Brake => Math.Clamp(brake, 0, .94f),
-            DrivingIntent.Stabilize => Math.Clamp(Max(slide, edge), 0, 1),
-            _ => 0,
-        };
-    }
+    public DrivingIntent Intent => brain.Goal;
+    public DriverObservation Observation { get; private set; }
+    public float Score(DrivingIntent intent) => brain.Score(intent);
 
     public DriverDecision Think(DriverObservation sensors)
     {
-        observation = sensors;
-        previous = Intent;
-        runtime.Tick(Period);
-        // Dominatus commits the transition now. The new state's iterator
-        // starts on the next tick, too late to control this pedal interval.
-        Intent = intents[brain.GetActivePath()[^1]];
+        Observation = sensors;
+        var intent = brain.Think(sensors, 1f / DecisionsPerSecond);
         float error = sensors.TargetSpeed - sensors.Speed;
         float turn = Math.Clamp(sensors.Steering, -1, 1);
-        return Intent switch
+        return intent switch
         {
-            DrivingIntent.Accelerate => new(Intent, turn, Math.Clamp(.46f + .42f * error, .2f, 1), 0),
-            DrivingIntent.Lift => new(Intent, turn, 0, 0),
-            DrivingIntent.Brake => new(Intent, turn, 0, Math.Clamp(-.4f * error, .2f, 1)),
-            DrivingIntent.Stabilize => new(Intent, .76f * turn, 0, 0),
-            DrivingIntent.Stop => new(Intent, 0, 0, 1),
+            DrivingIntent.Accelerate => new(intent, turn, Math.Clamp(.46f + .42f * error, .2f, 1), 0),
+            DrivingIntent.Lift => new(intent, turn, 0, 0),
+            DrivingIntent.Brake => new(intent, turn, 0, Math.Clamp(-.4f * error, .2f, 1)),
+            DrivingIntent.Stabilize => new(intent, .76f * turn, 0, 0),
+            DrivingIntent.Stop => new(intent, 0, 0, 1),
             _ => throw new InvalidOperationException("Unknown driving intent."),
         };
     }

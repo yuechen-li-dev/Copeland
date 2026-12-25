@@ -15,6 +15,9 @@
     <IntermediateOutputPath>obj/Dev/</IntermediateOutputPath>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../../Dominatus/src/Dominatus.OptFlow/Dominatus.OptFlow.csproj" />
+    <ProjectReference Include="../../../Dominatus/src/Dominatus.OptFlow.Generators/Dominatus.OptFlow.Generators.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <InternalsVisibleTo Include="Aurelian.Games.Tests" />
     <ProjectReference Include="../../src/Aurelian/Aurelian.Networking/Aurelian.Networking.csproj" />
     <ProjectReference Include="../../src/Integrations/Aurelian.Games/Aurelian.Games.csproj" />
