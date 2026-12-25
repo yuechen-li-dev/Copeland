@@ -8,10 +8,32 @@ namespace TinyFarm.Native;
 
 internal sealed partial class TinyFarmWorldPresenter
 {
+    private static readonly (int Left, int Top, int Right, int Bottom)[] SoybeanStages =
+    [
+        (108, 188, 330, 365), (475, 77, 794, 373), (879, 35, 1295, 379), (1310, 0, 1774, 390),
+        (0, 539, 385, 846), (385, 457, 823, 847), (823, 437, 1286, 848), (1286, 401, 1774, 887)
+    ];
+
     private void DrawCrop(VulkanOrderedQuadRenderer pass, CropDefinition crop, int stage,
         float center, float bottom, float extent, Native2DTint tint, bool giant = false)
     {
         int row = crop.Seasons!.ArtRow;
+        if (crop.Id == TinyFarmProvisioner.Soy)
+        {
+            var bean = SoybeanStages[stage + (giant ? 4 : 0)];
+            float w = (bean.Right - bean.Left) * extent / 475;
+            float h = (bean.Bottom - bean.Top) * extent / 475;
+            pass.SubmitQuad(new NativeQuadSubmission(
+                new Native2DRect(center - w / 2, bottom - h, w, h),
+                new Native2DUvRect(bean.Left / 1774f, bean.Top / 887f, bean.Right / 1774f, bean.Bottom / 887f),
+                painterlyResources.Get(village.Texture("heritage-6")), tint));
+            return;
+        }
+        // The imported varieties follow soy in the catalogue, but keep their original artwork.
+        if (TinyFarmProvisioner.Enabled(game.State) && TinyFarmExchange.Imported(crop.Id))
+        {
+            row--;
+        }
         var poses = giant ? sliceArt.GiantPoses : sliceArt.CropPoses;
         var sheets = giant ? sliceArt.GiantSheets : sliceArt.CropSheets;
         SpriteFrameMetadata pose = poses[row * 4 + stage];
@@ -141,6 +163,51 @@ internal sealed partial class TinyFarmWorldPresenter
 
     public void PresentMenuArt(NativeLayerFrameContext context)
     {
+        if (game.Screen == TinyFarmScreen.Nursery)
+        {
+            PresentNursery(context);
+            return;
+        }
+        if (game.Screen == TinyFarmScreen.Wool)
+        {
+            PresentWool(context);
+            return;
+        }
+        if (game.Screen == TinyFarmScreen.Barn)
+        {
+            if (game.PaddockBook)
+            {
+                PresentPaddocks(context);
+                return;
+            }
+            int pose = game.Stall == DairyKind.Cow ? 0 : 8;
+            if (game.BarnAnimal is { } animal)
+            {
+                LogIllustration(context, CoatFrame(TinyFarmNursery.Home(animal.Kind), animal.Adult) ?? "dairy-" + DairyPose(animal), new Native2DRect(136, 245, 215, 210));
+            }
+            else
+            {
+                LogIllustration(context, "barn", new Native2DRect(100, 206, 285, 273));
+                LogIllustration(context, "dairy-" + pose, new Native2DRect(943, 195, 209, 204));
+            }
+            return;
+        }
+        if (game.Screen == TinyFarmScreen.Pasture && game.State.Slice?.Pasture is { } yard)
+        {
+            if (yard.Coop > 0)
+            {
+                var bird = yard.Flock[game.BirdIndex];
+                int pose = HenPose(game.BirdIndex, bird);
+                LogIllustration(context, CoatFrame((AnimalHome)game.BirdIndex, bird.Adult) ?? "bird-" + pose, new Native2DRect(138, 188, 203, 203));
+                LogIllustration(context, yard.Feed.Count > 0 ? "bird-13" : "bird-12", new Native2DRect(867, 132, 108, 108));
+                LogIllustration(context, bird.Eggs > 0 ? "bird-15" : "bird-14", new Native2DRect(1070, 132, 108, 108));
+            }
+            else if (yard.Gate > 0)
+            {
+                LogIllustration(context, "coop", new Native2DRect(111, 165, 257, 292));
+            }
+            return;
+        }
         if (game.Screen == TinyFarmScreen.Cellar)
         {
             PresentCellar(context);
@@ -177,6 +244,38 @@ internal sealed partial class TinyFarmWorldPresenter
         if (game.Screen == TinyFarmScreen.Trade)
         {
             var selected = game.TradeRows.ElementAtOrDefault(game.TradeIndex);
+            if (selected?.Intent.Action == TradeAction.Breakfast && selected.Output is ProductId plate)
+            {
+                LogIllustration(context, plate.Value, new Native2DRect(82, 181, 312, 312));
+                return;
+            }
+            if (game.ShopPage is TradePage.Guild or TradePage.Smoke && selected is not null)
+            {
+                string id = selected.Intent.Product!.Value.Value;
+                if (selected.Intent.Action == TradeAction.Identify && TinyFarmGuild.Progress(game.State).Identified == 0)
+                {
+                    id = "burrow-sample";
+                }
+                var art = village.Frame(id);
+                float fit = 268f / Math.Max(art.Width, art.Height);
+                float width = art.Width * fit;
+                float height = art.Height * fit;
+                LogIllustration(context, id, new Native2DRect(238 - width / 2, 331 - height / 2, width, height));
+                return;
+            }
+            if (game.ShopPage == TradePage.Butcher)
+            {
+                LogIllustration(context, "supply-" + game.TradeIndex, new Native2DRect(99, 181, 273, 273));
+                return;
+            }
+            for (int i = 0; i < TinyFarmProvisioner.Feeds.Count; i++)
+            {
+                if (selected?.Intent.Product == TinyFarmProvisioner.Feeds[i].Output)
+                {
+                    LogIllustration(context, "supply-" + (12 + i), new Native2DRect(82, 181, 312, 312));
+                    return;
+                }
+            }
             int import = selected?.Intent.Action switch
             {
                 TradeAction.Nursery => 0,
@@ -220,10 +319,15 @@ internal sealed partial class TinyFarmWorldPresenter
             {
                 foreach (CropDefinition crop in TinyFarmExchange.LocalCrops(game.Definitions))
                 {
-                    var rect = layout.UiRect(new Native2DRect(72, 198 + crop.Seasons!.ArtRow * 49, 46, 46));
+                    var rect = layout.UiRect(new Native2DRect(72, 192 + crop.Seasons!.ArtRow * 43, 42, 42));
                     DrawCrop(pass, crop, 3, rect.X + rect.Width / 2, rect.Y + rect.Height, rect.Width, Native2DTint.White);
                 }
             });
+        }
+        if (game.Screen == TinyFarmScreen.Fair && game.ContestOpen)
+        {
+            PresentContest(context);
+            return;
         }
         if (game.Screen == TinyFarmScreen.Fair && game.ProgrammeOpen)
         {
@@ -299,6 +403,11 @@ internal sealed partial class TinyFarmWorldPresenter
                     DrawFieldArt(pass, (FieldAction)i, getLayout().UiRect(new Native2DRect(x, y, 82, 82)));
                 }
             });
+        }
+        if (game.AtBreakfast)
+        {
+            LogIllustration(context, game.BreakfastDish.Id, new Native2DRect(112, 218, 238, 238));
+            return;
         }
         if (game.Experimenting)
         {
@@ -399,6 +508,22 @@ internal sealed partial class TinyFarmWorldPresenter
 
     private void DrawDish(VulkanOrderedQuadRenderer pass, CookingRecipeId recipe, float x, float y, float size)
     {
+        if (TinyFarmBreakfast.Find(recipe) is { } plate)
+        {
+            var region = village.Frame(plate.Id).Uv;
+            var area = getLayout().UiRect(new Native2DRect(x, y, size, size));
+            var dish = new Native2DUvRect((float)region.U0, (float)region.V0, (float)region.U1, (float)region.V1);
+            pass.SubmitQuad(new NativeQuadSubmission(area, dish, painterlyResources.Get(village.Texture(plate.Id)), Native2DTint.White));
+            return;
+        }
+        if (recipe == TinyFarmProvisioner.Breakfast)
+        {
+            var bounds = getLayout().UiRect(new Native2DRect(x, y, size, size));
+            var skillet = new Native2DUvRect(.75f, .75f, 1, 1);
+            pass.SubmitQuad(new NativeQuadSubmission(bounds, skillet,
+                painterlyResources.Get(village.Texture("supply-15")), Native2DTint.White));
+            return;
+        }
         if (recipe == TinyFarmVine.Slaw)
         {
             var bounds = getLayout().UiRect(new Native2DRect(x, y, size, size));

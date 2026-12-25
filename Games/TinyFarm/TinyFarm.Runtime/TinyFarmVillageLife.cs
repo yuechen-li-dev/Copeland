@@ -10,6 +10,7 @@ public static class TinyFarmVillageLife
 
     public static string? Profile(ActorId actor) => actor.Value switch
     {
+        "hilda" => "Butcher. Sends feed up the mountain and pressed daisies home in the order book.",
         "ada" => "Millwright. Rebuilt the wheel from the ribs of a wrecked ferry.",
         "bram" => "Cook. Used to feed a ferry crew of twelve. Still cooks for twelve.",
         "iona" => "Seed keeper. Brought the last seed from the drowned orchard.",
@@ -186,11 +187,16 @@ public static class TinyFarmVillageLife
             return new TinyFarmAgentSpawn(actor, name, stop.Scene, stop.Position, template, stop.Facing ?? ActorFacing.Down);
         }
 
-        return TinyFarmAgentAuthoring.Compile(world, definitions,
-        [
+        var residents = new List<TinyFarmAgentSpawn>
+        {
             Resident(Ada, "Ada", "millwright"),
             Resident(Bram, "Bram", "cook"),
             Resident(Nell, "Nell", "bell-keeper")
-        ]);
+        };
+        if (TinyFarmProvisioner.Enabled(world))
+        {
+            residents.Add(Resident(TinyFarmProvisioner.Hilda, "Hilda", "butcher"));
+        }
+        return TinyFarmAgentAuthoring.Compile(world, definitions, residents);
     }
 }

@@ -151,7 +151,7 @@ public sealed class TinyFarmGoldTests : TinyFarmTrialFarm
 public abstract class TinyFarmTrialFarm
 {
     protected static readonly ActorId Player = TinyFarmIds.Player;
-    protected readonly TinyFarmDefinitions definitions = TinyFarmGrandContent.Load();
+    protected readonly TinyFarmDefinitions definitions = TinyFarmShowContent.Load();
 
     protected TinyFarmState Farm(string location, int wave = 3)
     {
@@ -199,6 +199,10 @@ public abstract class TinyFarmTrialFarm
             else if (location == "tavern")
             {
                 walk.Portal("tavern-entrance");
+            }
+            else if (location == "butcher")
+            {
+                walk.Portal("cleaver-entrance");
             }
             else if (location != "square")
             {

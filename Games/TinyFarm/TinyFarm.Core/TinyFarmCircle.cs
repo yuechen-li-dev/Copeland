@@ -87,7 +87,13 @@ public static partial class TinyFarmCircle
             "That'll hold me till the tide turns.",
             "Sweet enough to stick two planks together.",
             "Thread fruit and turnip in turns. Leave a thumb of bare wood at the end for the cook.",
-            Dish("sunset-sticks", "Sunset Skewers", 35), new(3, 2, 4, 4), Pair("pineapple", "crisp-turnip"))
+            Dish("sunset-sticks", "Sunset Skewers", 35), new(3, 2, 4, 4), Pair("pineapple", "crisp-turnip")),
+        new(new("hilda"), CultureTrait.Body, CultureTrait.Sweetness, false,
+            "Something stout for the road. Leave the sugar for my brother.",
+            "Good heavens. There goes the bit I meant to save for him.",
+            "Has somebody tipped the sugar jar in?",
+            "The butter stamp wears away in the heat. Put it on at the table, just before you eat.",
+            Dish("daisy-beans", "Daisy Beans", 17), new(2, 1, 4, 4), Pair("soybean", "butter"))
     ];
 
     private static ItemDefinition Dish(string id, string name, int coins) =>

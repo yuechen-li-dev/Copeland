@@ -64,18 +64,27 @@ internal static partial class TinyFarmMenuPresentation
         }
 
         Panel("frame", 45, 38, 1190, 644, TinyFarmUiTheme.MenuBackground);
-        Button(CellarButton.Fruit, "Fruit P", 69, 57, 96);
-        Button(CellarButton.Brews, "Brews V", 172, 57, 96);
-        Button(CellarButton.Crocks, "Crocks", 275, 57, 87);
-        Button(CellarButton.Cultures, "Cultures", 369, 57, 102);
-        Button(CellarButton.Journal, "Tastings", 478, 57, 102);
+        Button(CellarButton.Fruit, "Fruit P", 62, 57, 91);
+        Button(CellarButton.Brews, "Brews V", 158, 57, 91);
+        Button(CellarButton.Crocks, "Crocks", 254, 57, 83);
+        Button(CellarButton.Cultures, "Cultures", 342, 57, 99);
+        Button(CellarButton.Journal, "Tastings", 446, 57, 99);
+        Button(CellarButton.Vault, "Vault B", 550, 57, 91);
+        Button(CellarButton.Master, "Master H", 646, 57, 99);
+        Button(CellarButton.Circle, "Table T", 750, 57, 91);
+        Button(CellarButton.Grand, "Grand G", 846, 57, 91);
+        if (TinyFarmDairy.Enabled(state))
+        {
+            Button(CellarButton.Dairy, "Milk Y", 942, 57, 83);
+        }
         int xp = TinyFarmCultures.Experience(state);
-        Button(CellarButton.Vault, "Vault B", 587, 57, 96);
-        Button(CellarButton.Master, "Master H", 690, 57, 104);
-        Button(CellarButton.Circle, "Table T", 801, 57, 96);
-        Button(CellarButton.Grand, "Grand G", 904, 57, 110);
-        Label("count", $"Lv {TinyFarmCultures.Level(xp)}  {xp} XP", 1030, 68, 120, true);
+        Label("count", $"Lv{TinyFarmCultures.Level(xp)} {xp}XP", 1034, 68, 107, true);
         nodes.Add(StandardUI.Button("ESC", TinyFarmUiActions.Close, 1142, 57, 61, style: TinyFarmUiTheme.Button()));
+        if (game.BookPage == CellarPage.Dairy)
+        {
+            MilkAndRennet(nodes, game);
+            return;
+        }
         if (game.BookPage == CellarPage.Grand)
         {
             GrandVintage(nodes, game, measurer);
@@ -163,6 +172,7 @@ internal static partial class TinyFarmMenuPresentation
             bool active = (int)button == game.Vessel || button == CellarButton.Turnip + (int)game.Pickling
                 || button == CellarButton.Primary
                 || button == CellarButton.Brews && game.BookPage == CellarPage.Brews
+                || button == CellarButton.Dairy && game.BookPage == CellarPage.Dairy
                 || button == CellarButton.Grand && game.BookPage == CellarPage.Grand
                 || button == CellarButton.Circle && game.BookPage == CellarPage.Circle
                 || button == CellarButton.Master && game.BookPage == CellarPage.Master

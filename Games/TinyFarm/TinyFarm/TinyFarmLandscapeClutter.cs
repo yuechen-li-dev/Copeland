@@ -28,7 +28,7 @@ internal sealed partial class TinyFarmWorldPresenter
                 continue;
             }
             AddTree("grove-north-" + i, x, -.54 + depth, elapsed, size);
-            if (frame.ActiveScene != TinyFarmSceneIds.Town || x is < 8 or > 13)
+            if (frame.ActiveScene != TinyFarmSceneIds.Town || x is < 7 or > 13)
             {
                 AddTree("grove-south-" + i, x, frame.SceneHeight + 2.44 + depth, elapsed, size);
             }

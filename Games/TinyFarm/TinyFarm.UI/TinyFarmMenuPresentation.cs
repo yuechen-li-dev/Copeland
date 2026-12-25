@@ -39,6 +39,22 @@ internal static partial class TinyFarmMenuPresentation
         {
             Feast(nodes, game, measurer);
         }
+        else if (game.Screen == TinyFarmScreen.Nursery)
+        {
+            Nursery(nodes, game, measurer);
+        }
+        else if (game.Screen == TinyFarmScreen.Wool)
+        {
+            Wool(nodes, game, measurer);
+        }
+        else if (game.Screen == TinyFarmScreen.Barn)
+        {
+            Barn(nodes, game, measurer);
+        }
+        else if (game.Screen == TinyFarmScreen.Pasture)
+        {
+            Pasture(nodes, game, measurer);
+        }
         else if (game.Screen == TinyFarmScreen.Glass)
         {
             Glass(nodes, game, measurer);
@@ -65,7 +81,11 @@ internal static partial class TinyFarmMenuPresentation
         }
         else if (game.Screen == TinyFarmScreen.Fair)
         {
-            if (game.ProgrammeOpen)
+            if (game.ContestOpen)
+            {
+                Contest(nodes, game, measurer);
+            }
+            else if (game.ProgrammeOpen)
             {
                 Programme(nodes, game, measurer);
             }
@@ -93,6 +113,10 @@ internal static partial class TinyFarmMenuPresentation
         else if (game.Screen == TinyFarmScreen.Container)
         {
             Container(nodes, game, measurer);
+        }
+        else if (game.AtBreakfast)
+        {
+            BreakfastTable(nodes, game, measurer);
         }
         else if (game.Screen == TinyFarmScreen.Crafting && game.Experimenting)
         {

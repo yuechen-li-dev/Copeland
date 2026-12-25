@@ -181,7 +181,7 @@ public static class TinyFarmTable
                 || line.Shared != 0 && (line.Batch == 0 || line.Shared <= line.Batch || line.Shared > day
                     || entry.Picks < 2 || Learned(state, definitions, crop) < 3 || Guests(state, definitions, crop).Length < 2)
                 || line.Feast != 0 && (!Established(line, line.Feast) || line.Feast > day
-                    || TinyFarmCalendar.Date(line.Feast).Day != TinyFarmFair.ShowDay))
+                    || !TinyFarmEvents.Harvest.FallsOn(line.Feast)))
             {
                 throw new InvalidDataException($"Invalid {crop.Value} adoption history.");
             }

@@ -11,7 +11,7 @@ internal sealed partial class TinyFarmWorldPresenter
     private static readonly (float X, float Y)[] Lamps =
     [
         (1.57f, 6.14f), (6.93f, 5.13f), (13.76f, 5.16f), (18.74f, 6.07f),
-        (8.23f, 11.55f), (12.62f, 11.55f), (14.66f, 11.29f)
+        (6.46f, 11.55f), (12.62f, 11.55f), (14.66f, 11.29f)
     ];
 
     private void PresentVillageGround(NativeLayerFrameContext context, TinyFarmFrame frame)
@@ -37,6 +37,11 @@ internal sealed partial class TinyFarmWorldPresenter
             sheet = village.Cottages;
             v = frame.ActiveScene == TinyFarmLane.Orchard.Home ? 0 : .5f;
             room = new Native2DUvRect(.002f, v + .002f, .998f, v + .498f);
+        }
+        if (frame.ActiveScene == TinyFarmProvisioner.Shop)
+        {
+            sheet = village.Provisions;
+            room = new Native2DUvRect(0, 0, 1, 1);
         }
         var floor = new Native2DRect(left, top, frame.SceneWidth * scale, frame.SceneHeight * scale);
         context.Present(painterly, pass => pass.SubmitQuad(new NativeQuadSubmission(
@@ -73,6 +78,10 @@ internal sealed partial class TinyFarmWorldPresenter
 
     private void AddVillageSprites(TinyFarmFrame frame, TimeSpan elapsed)
     {
+        if (TinyFarmGuild.Enabled(game.State))
+        {
+            AddGuildSprites(frame.ActiveScene, elapsed);
+        }
         if (frame.ActiveScene == TinyFarmCellar.Room)
         {
             if (TinyFarmBrewing.Enabled(game.State))
@@ -117,6 +126,31 @@ internal sealed partial class TinyFarmWorldPresenter
         {
             VillageProp("cellar-hatch", "hatch", 9.5, 5.04, elapsed, depth: 3.5);
         }
+        if (frame.ActiveScene == TinyFarmWoodland.Wood)
+        {
+            AddWoodland(elapsed);
+            return;
+        }
+        if (frame.ActiveScene == TinyFarmNursery.Common)
+        {
+            AddCommon(elapsed);
+            return;
+        }
+        if (frame.ActiveScene == TinyFarmWool.Green)
+        {
+            AddGreen(elapsed);
+            return;
+        }
+        if (frame.ActiveScene == TinyFarmBarn.Yard)
+        {
+            AddBarnyard(elapsed);
+            return;
+        }
+        if (frame.ActiveScene == TinyFarmPasture.Meadow)
+        {
+            AddPasture(elapsed);
+            return;
+        }
         if (frame.ActiveScene == TinyFarmVine.Room)
         {
             AddOrchard(elapsed);
@@ -130,6 +164,11 @@ internal sealed partial class TinyFarmWorldPresenter
         }
         if (frame.ActiveScene == TinyFarmSceneIds.Farm)
         {
+            if (TinyFarmPasture.Enabled(game.State))
+            {
+                bool open = game.State.Slice?.Pasture is { Gate: > 0 };
+                VillageProp("pasture", open ? "gate-open" : "gate-ruin", 2.5, 7.85, elapsed);
+            }
             if (TinyFarmGlass.Open(game.State))
             {
                 VillageProp("conservatory", "glasshouse", 12.63, 4.43, elapsed);
@@ -297,6 +336,7 @@ internal sealed partial class TinyFarmWorldPresenter
         {
             VillageProp("long-table", "feast", 4.22, 7.02, elapsed);
             AddVintagePrizes(elapsed);
+            AddShow(elapsed);
             if (game.State.Minute % 1440 >= TinyFarmFestival.Dusk)
             {
                 float time = game.State.Slice!.Tick / 60f;
@@ -387,6 +427,22 @@ internal sealed partial class TinyFarmWorldPresenter
 
     private void VillageLights(VulkanOrderedQuadRenderer pass, TinyFarmFrame frame, float time)
     {
+        if (frame.ActiveScene == TinyFarmGuild.Yard)
+        {
+            var book = TinyFarmGuild.Progress(game.State);
+            int day = TinyFarmCommerce.Today(game.State);
+            float glow = .17f + .03f * MathF.Sin(time * 5);
+            var tint = new Native2DTint(1, .46f, .13f, glow);
+            if (book.Alder == day)
+            {
+                Pool(pass, 4, 5.72f, 2.8f, 1.6f, tint);
+            }
+            if (book.Oak > 0 && book.Oak + 2 > day)
+            {
+                Pool(pass, 12, 5.72f, 2.8f, 1.6f, tint);
+            }
+            return;
+        }
         if (frame.ActiveScene == TinyFarmCellar.Room)
         {
             CellarLights(pass, time);

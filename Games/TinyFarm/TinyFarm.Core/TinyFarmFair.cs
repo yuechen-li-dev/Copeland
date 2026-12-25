@@ -9,7 +9,9 @@ public enum FairRibbon { Bronze = 1, Silver, Gold }
 public sealed record FairResult(int Day, GiantSpecimen Entry, FairRibbon Ribbon, int Coins);
 public sealed record FairProgress(int DeliveryDay = 0, ItemId? Display = null, FairResult? Last = null, int Ribbons = 0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    FestivalDay? Festival = null);
+    FestivalDay? Festival = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<FestivalAward>? Awards = null);
 public sealed record VillageRequest(ActorId Villager, CropId Crop, string Note)
 {
     public const int Quantity = 2;
@@ -40,23 +42,9 @@ public static class TinyFarmFair
 
     public static int Today(TinyFarmState state) => TinyFarmCalendar.FarmDay(state.Minute);
 
-    public static int NextShow(TinyFarmState state)
-    {
-        int day = Today(state);
-        int show = day + ShowDay - TinyFarmCalendar.Date(day).Day;
-        if (show < day || show == day && !Open(state))
-        {
-            show += TinyFarmCalendar.SeasonLength;
-        }
-        return show;
-    }
+    public static int NextShow(TinyFarmState state) => TinyFarmEvents.Harvest.Next(state);
 
-    public static bool Open(TinyFarmState state)
-    {
-        int time = state.Minute % 1440;
-        return TinyFarmCalendar.Date(Today(state)).Day == ShowDay
-            && time >= TinyFarmCalendar.Dawn && time < Closing;
-    }
+    public static bool Open(TinyFarmState state) => TinyFarmEvents.Harvest.Open(state);
 
     public static bool Delivered(TinyFarmState state)
     {

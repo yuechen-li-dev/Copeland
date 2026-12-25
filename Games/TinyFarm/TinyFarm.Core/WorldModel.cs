@@ -282,6 +282,9 @@ public sealed class TinyFarmDefinitions
         }
     }
 
+    public Func<BarnObservation, BarnGoal>? ChooseBarnGoal { get; init; }
+    public ContestCalendar Contests { get; init; } = new();
+    public Func<WoolObservation, WoolGoal>? ChooseWoolGoal { get; init; }
     public string Identity { get; }
     public IReadOnlyList<ItemDefinition> Items { get; }
     public IReadOnlyList<CropDefinition> Crops { get; }

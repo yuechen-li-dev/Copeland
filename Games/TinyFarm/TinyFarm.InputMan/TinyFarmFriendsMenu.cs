@@ -221,8 +221,8 @@ public sealed partial class TinyFarmGame
             return new VillageRemark(speaker, story.Role,
                 $"I found a crumb of {sweet} in my cuff this morning. For a moment I was back under those lanterns.");
         }
-        var other = TinyFarmStories.All.Single(row => row.Confidant == speaker);
-        if (yesterday > 0 && TinyFarmFriendships.Get(State, other.Speaker).MemoryDay == yesterday
+        if (yesterday > 0 && TinyFarmStories.All.Any(row => row.Confidant == speaker
+                && TinyFarmFriendships.Get(State, row.Speaker).MemoryDay == yesterday)
             && TinyFarmStories.Echo(State, speaker) is string news)
         {
             return new VillageRemark(speaker, story.Role, news);

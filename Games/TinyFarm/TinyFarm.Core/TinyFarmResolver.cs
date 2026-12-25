@@ -111,6 +111,15 @@ public sealed partial class TinyFarmResolver
             BrewIntent brew => ResolveBrew(state, actor, envelope, brew),
             CellarIntent cellar => ResolveCellar(state, actor, envelope, cellar),
             FeastIntent feast => ResolveFeast(state, actor, envelope, feast),
+            GrazingIntent grazing => ResolveGrazing(state, actor, envelope, grazing),
+            DairyIntent dairy => ResolveDairy(state, actor, envelope, dairy),
+            ContestIntent contest => ResolveContest(state, actor, envelope, contest),
+            NurseryIntent nursery => ResolveNursery(state, actor, envelope, nursery),
+            BurrowIntent burrow => ResolveBurrow(state, actor, envelope, burrow),
+            DigIntent dig => ResolveDig(state, actor, envelope, dig),
+            WoolIntent wool => ResolveWool(state, actor, envelope, wool),
+            BarnIntent barn => ResolveBarn(state, actor, envelope, barn),
+            PastureIntent pasture => ResolvePasture(state, actor, envelope, pasture),
             GlassIntent glass => ResolveGlass(state, actor, envelope, glass),
             HarbourIntent harbour => ResolveHarbour(state, actor, envelope, harbour),
             FerryIntent ferry => ResolveFerry(state, actor, envelope, ferry),
@@ -1705,6 +1714,7 @@ public sealed partial class TinyFarmResolver
     {
         events.Add(new GameEvent(GameEventKind.DayStarted, actor, Day: day));
         WelcomeNeighbours(state, day, events);
+        TinyFarmPasture.Dawn(state, day);
         FinishCover(state, day);
         if (state.Slice is not null && TinyFarmSupper.IsRequested(state))
         {
@@ -1942,6 +1952,22 @@ public sealed partial class TinyFarmResolver
     private static void SetProductCount(TinyFarmState state, ActorId actor, ProductId product, int count,
         ProduceCounts added = default, bool bestFirst = false, ActorId? destination = null, bool labelsHandled = false)
     {
+        if (!labelsHandled && state.Slice?.Wool is not null && TinyFarmWool.Items.Any(item => item.Id == product))
+        {
+            int removed = state.ProductCount(actor, product) - count;
+            if (removed > 0)
+            {
+                TinyFarmWool.Remove(state, actor, product, removed, destination);
+            }
+        }
+        if (!labelsHandled && state.Slice?.Dairy is not null && TinyFarmDairy.Tracks(product))
+        {
+            int removed = state.ProductCount(actor, product) - count;
+            if (removed > 0)
+            {
+                TinyFarmDairy.Remove(state, actor, product, removed, destination);
+            }
+        }
         if (!labelsHandled && state.Slice?.Vault is not null && TinyFarmVault.IsDrink(product))
         {
             int removedCount = state.ProductCount(actor, product) - count;

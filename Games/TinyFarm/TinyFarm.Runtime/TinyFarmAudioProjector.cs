@@ -56,7 +56,7 @@ public sealed class TinyFarmAudioProjector
     {
         GameEventKind.SwordStarted => TinyFarmAudioAssets.SwordSwing,
         GameEventKind.SwordConnected or GameEventKind.PlayerHurt => TinyFarmAudioAssets.Harvest,
-        GameEventKind.PlayerHealed => TinyFarmAudioAssets.Pickup,
+        GameEventKind.PlayerHealed or GameEventKind.GuardBlocked => TinyFarmAudioAssets.Pickup,
         GameEventKind.EnemyDefeated => TinyFarmAudioAssets.SwordSwing,
         GameEventKind.ItemTaken => TinyFarmAudioAssets.Pickup,
         GameEventKind.CropHarvested or GameEventKind.ForageGathered => TinyFarmAudioAssets.Harvest,

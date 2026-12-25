@@ -142,6 +142,19 @@
       "brief": "Nell, an elderly smiling woman who keeps the chapel bells. Deep warm brown skin, little round brass spectacles, silver white hair in a neat high bun, indigo long sleeved dress under a short lavender cape fastened with a little golden bell brooch. Brown ankle boots."
     },
     {
+      "id": "actor.hilda",
+      "placeholder": "placeholders/actor-sela.svg",
+      "final": "../characters/hilda-l1/walk-sheet.png",
+      "finalSha256": "2fed0c5d548f4a4016f31560e7013d4a7030834b810dce69e1963535125d2a61",
+      "width": 256,
+      "height": 256,
+      "columns": 4,
+      "rows": 4,
+      "worldHeight": 1.29,
+      "usage": "Four walk frames for each direction, down, up, left and right.",
+      "brief": "Hilda, a village butcher with an auburn braid, teal kerchief, white blouse, striped red apron and sturdy boots."
+    },
+    {
       "id": "actor.iona",
       "placeholder": "placeholders/actor-sela.svg",
       "final": "../characters/iona-v6/walk-sheet.png",

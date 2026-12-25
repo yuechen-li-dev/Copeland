@@ -54,6 +54,7 @@ public static class TinyFarmShellInput
         new("toggle-hud", "Show / hide HUD", GameControl.Key(KeyboardKey.F9), Rebindable: false),
         new("toggle-inspector", "Show / hide inspector", GameControl.Key(KeyboardKey.F10), Rebindable: false),
 
+        new("menu.dairy", "Milk and Rennet", GameControl.Key(KeyboardKey.Y), Rebindable: false) { Context = Menu },
         new("menu.grand", "The Grand Vintage", GameControl.Key(KeyboardKey.G), Rebindable: false) { Context = Menu },
         new("menu.circle", "An Acquired Taste", GameControl.Key(KeyboardKey.T), Rebindable: false) { Context = Menu },
         new("menu.master", "The Cellarmaster", GameControl.Key(KeyboardKey.H), Rebindable: false)
@@ -83,8 +84,9 @@ public static class TinyFarmShellInput
         new("dialogue.confirm", "Choose", GameControl.Key(KeyboardKey.E), GameControl.Key(KeyboardKey.Enter), Rebindable: false) { Context = Dialogue },
         new("dialogue.cancel", "Leave conversation", GameControl.Key(KeyboardKey.Escape), Rebindable: false) { Gamepad = GameControl.Gamepad(GamepadButton.East), Context = Dialogue },
 
-        // While the search box has focus, letters are text; only Enter and Escape leave it.
-        new("text.finish", "Finish search", GameControl.Key(KeyboardKey.Enter), GameControl.Key(KeyboardKey.Escape), Rebindable: false)
+        // While editing, letters are text. Escape discards an unfinished name.
+        new("text.finish", "Confirm text", GameControl.Key(KeyboardKey.Enter), Rebindable: false) { Context = Text },
+        new("text.cancel", "Leave text entry", GameControl.Key(KeyboardKey.Escape), Rebindable: false)
         {
             Context = Text,
             Gamepad = GameControl.Gamepad(GamepadButton.East),
@@ -132,6 +134,7 @@ public static class TinyFarmShellInput
         ("hotbar.4", Controls.Hotbar4),
         ("toggle-hud", Controls.ToggleHud),
         ("toggle-inspector", Controls.ToggleInspector),
+        ("menu.dairy", Controls.DairyPage),
         ("menu.grand", Controls.GrandPage),
         ("menu.circle", Controls.CirclePage),
         ("menu.master", Controls.MasterPage),
@@ -153,6 +156,7 @@ public static class TinyFarmShellInput
         ("dialogue.confirm", Controls.DialogueConfirm),
         ("dialogue.cancel", Controls.DialogueCancel),
         ("text.finish", Controls.UiSearchFinish),
+        ("text.cancel", Controls.UiCancel),
     ];
 
     /// <summary>

@@ -80,7 +80,8 @@ public sealed partial class TinyFarmResolver
         AddInventoryItem(state, actor.Id, id);
         ReplacePlot(state, bed.WithPlant(0, null) with { Giant = null });
         FarmProgress fields = state.Slice!.Fields!;
-        SoilSite soil = fields.Soil(bed.Id).Adjust(-16, 0, 4);
+        int fertility = crop.Id == TinyFarmProvisioner.Soy ? 16 : -16;
+        SoilSite soil = fields.Soil(bed.Id).Adjust(fertility, 0, 4);
         state.Slice = state.Slice with { OwnHarvest = true, Fields = fields.Update(soil) };
         TinyFarmExchange.RecordHarvest(state, crop.Id);
         Practice(state, actor.Id, 20);

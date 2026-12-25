@@ -38,6 +38,11 @@ internal sealed class TinyFarmPortrait(
 
     public void Present(NativeLayerFrameContext context)
     {
+        if (game.Screen == TinyFarmScreen.Pasture && game.State.Slice?.Pasture is { Gate: 0 })
+        {
+            Seat(context, TinyFarmProvisioner.Hilda, 115, 193, 240);
+            return;
+        }
         if (game.Screen == TinyFarmScreen.Cellar && game.BookPage == CellarPage.Grand)
         {
             if (game.ToastGuest is { } guest)
@@ -82,7 +87,7 @@ internal sealed class TinyFarmPortrait(
         else if (game.Screen == TinyFarmScreen.Friends)
         {
             bounds = new Native2DRect(94, 132, 320, 320);
-            if (game.FriendPage is FriendView.Story or FriendView.Ending)
+            if (game.Story.Speaker != TinyFarmProvisioner.Hilda && game.FriendPage is FriendView.Story or FriendView.Ending)
             {
                 bool east = game.FriendIndex >= TinyFarmStories.Original.Count;
                 resource = east ? portraits.LaneMemories : portraits.Memories;

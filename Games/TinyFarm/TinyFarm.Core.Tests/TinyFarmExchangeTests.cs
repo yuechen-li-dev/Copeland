@@ -8,7 +8,7 @@ namespace TinyFarm.Core.Tests;
 public sealed class TinyFarmExchangeTests
 {
     private static readonly ActorId Player = TinyFarmIds.Player;
-    private readonly TinyFarmDefinitions definitions = TinyFarmGrandContent.Load();
+    private readonly TinyFarmDefinitions definitions = TinyFarmShowContent.Load();
 
     private static readonly SeedExchangeIntent Gift = new(ExchangeAction.Meet, Potato, 6);
     private static readonly SeedExchangeIntent Send = new(ExchangeAction.Send, TinyFarmIds.TurnipCrop, 6);

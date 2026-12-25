@@ -56,7 +56,7 @@ public sealed class TinyFarmVisualEffectProjector
         VisualEffectId? effectId = gameEvent.Kind switch
         {
             GameEventKind.SwordConnected or GameEventKind.PlayerHurt => VisualEffectIds.SwordHit,
-            GameEventKind.PlayerHealed => VisualEffectIds.PickupSparkle,
+            GameEventKind.PlayerHealed or GameEventKind.GuardBlocked => VisualEffectIds.PickupSparkle,
             GameEventKind.EnemyDefeated => VisualEffectIds.SwordHit,
             GameEventKind.CropHarvested or GameEventKind.ForageGathered => VisualEffectIds.HarvestPuff,
             GameEventKind.BedTilled => VisualEffectIds.FootstepDust,

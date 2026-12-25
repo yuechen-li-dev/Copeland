@@ -19,9 +19,14 @@ internal static partial class TinyFarmMenuPresentation
             size: TextSize.H1, color: TinyFarmUiTheme.Accent));
         nodes.Add(StandardUI.Label($"SP {profile.SpiritCurrent}/{profile.SpiritMaximum}   Cooking {TinyFarmCrafting.Rank(profile, TinyFarmSkill.Cooking)}   /   world paused", 68, 120, 960, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.StoveSummary],
             size: TextSize.Md, color: TinyFarmUiTheme.Text));
+        if (TinyFarmBreakfast.Enabled(game.State))
+        {
+            nodes.Add(StandardUI.Button("Breakfast / T", TinyFarmUiActions.Breakfast, 592, 80, 182,
+                style: TinyFarmUiTheme.Button()));
+        }
         if (TinyFarmKitchen.Open(game.State))
         {
-            nodes.Add(StandardUI.Button("Experimental Kitchen / X", TinyFarmUiActions.Kitchen, 652, 80, 347,
+            nodes.Add(StandardUI.Button("Kitchen / X", TinyFarmUiActions.Kitchen, 790, 80, 209,
                 style: TinyFarmUiTheme.Button()));
         }
         nodes.Add(StandardUI.Button("Close / ESC", TinyFarmUiActions.Close, 1022, 80, 190,
@@ -41,6 +46,10 @@ internal static partial class TinyFarmMenuPresentation
             {
                 string unlock = "Harvest " + string.Join(" or ", game.Definitions.Crops
                     .Where(crop => crop.HarvestRecipe == recipe.Id).Select(crop => crop.Id.Value));
+                if (recipe.Id == TinyFarmProvisioner.Breakfast)
+                {
+                    unlock = "Buy bacon or eggs from Hilda";
+                }
                 if (recipe.Id == TinyFarmVine.Slaw)
                 {
                     unlock = "Collect fruit vinegar";
@@ -59,7 +68,7 @@ internal static partial class TinyFarmMenuPresentation
             row++;
         }
         string clear = TinyFarmKitchen.Open(game.State) ? "Clear home recipe" : "Experiment / clear";
-        nodes.Add(StandardUI.Button(clear, TinyFarmUiActions.Experiment, 72, 564, 312,
+        nodes.Add(StandardUI.Button(clear, TinyFarmUiActions.Experiment, 316, 80, 260,
             style: TinyFarmUiTheme.Button(selected: game.SelectedCraftRecipe is null)));
 
         ItemDefinition[] ingredients = game.StoveIngredients();

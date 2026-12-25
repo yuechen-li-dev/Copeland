@@ -131,6 +131,8 @@ internal static partial class TinyFarmMenuPresentation
         Label("notice", game.FairNotice.Length > 0 ? game.FairNotice : help, 70, 608, 1140, true);
         Label("keys", $"ARROWS   Choose     ENTER   Use     ESC   Return       /       {TinyFarmCalendar.Date(today)}    {state.Actor(TinyFarmIds.Player).Money}c", 70, 641, 1138);
 
+        ContestLink(nodes, game);
+
         void Panel(string id, int x, int y, int width, int height)
         {
             nodes.Add(StandardUI.Panel(x, y, width, height, id: key.Child(id), style: TinyFarmUiTheme.Panel(0x203D34FF)));

@@ -227,6 +227,7 @@ public sealed partial class TinyFarmGame
             "nell" => "I thought of this on the stairs. I missed a whole chime.",
             "elias" => "Look, I gave it a mark of its own in the margin.",
             "sela" => "I've started keeping a little room in my lunch basket.",
+            "hilda" => "I brought a second spoon this time. My brother can wait his turn.",
             "iona" => "There it is. I knew it as soon as you opened the door.",
             _ => "I kept thinking about this on the crossing. Pass it here."
         };

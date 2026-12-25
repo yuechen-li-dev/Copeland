@@ -7,7 +7,7 @@ namespace TinyFarm.Core.Tests;
 public sealed class TinyFarmLaneTests
 {
     private static readonly ActorId Player = TinyFarmIds.Player;
-    private readonly TinyFarmDefinitions definitions = TinyFarmGrandContent.Load();
+    private readonly TinyFarmDefinitions definitions = TinyFarmShowContent.Load();
 
     [Fact]
     public void PaymentIsAtomicAndOnlyTheChosenHouseOpensAfterTwoDawns()
@@ -141,7 +141,7 @@ public sealed class TinyFarmLaneTests
                 Assert.Equal(TinyFarmSceneIds.Town, stop.Scene);
                 Assert.True(stations.Add(stop.Position));
             }
-            Assert.Equal(8, stations.Count);
+            Assert.Equal(9, stations.Count);
         }
     }
 

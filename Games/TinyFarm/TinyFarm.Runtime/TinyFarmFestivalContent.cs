@@ -7,11 +7,11 @@ public static class TinyFarmFestivalContent
         var village = TinyFarmCommerceContent.Load();
         // Keep the old anchors for travellers in V4 saves. Only the two show dates change.
         var windows = village.Schedules.Windows
-            .Where(window => window.Day.SeasonDay != TinyFarmFair.ShowDay && window.Day.SeasonDay != TinyFarmFair.ShowDay - 1)
+            .Where(window => window.Day.SeasonDay != TinyFarmEvents.Harvest.SeasonDay && window.Day.SeasonDay != TinyFarmEvents.Harvest.SeasonDay - 1)
             .ToList();
         var retained = windows.Select(window => window.Id).ToHashSet();
         var candidates = village.Schedules.Candidates.Where(candidate => retained.Contains(candidate.WindowId)).ToList();
-        var square = TinyFarmSceneIds.Town;
+        var square = TinyFarmEvents.Harvest.Venue;
         var stops = new List<SceneAnchorDefinition>();
         var residents = new HashSet<ActorId>();
 
@@ -34,12 +34,12 @@ public static class TinyFarmFestivalContent
         var southern = Stop("south", 11, 9, ActorFacing.Up);
         var eastern = Stop("east", 12, 5, ActorFacing.Left);
 
-        const int dawn = TinyFarmCalendar.Dawn;
+        int dawn = TinyFarmEvents.Harvest.Opens;
         const int lunch = TinyFarmFestival.Noon;
         const int dusk = TinyFarmFestival.Dusk;
-        const int close = TinyFarmFair.Closing;
-        var fair = TinyFarmScheduleDay.EachSeason(TinyFarmFair.ShowDay);
-        windows.Add(new TinyFarmScheduleWindow(TinyFarmIds.Mara, TinyFarmScheduleDay.EachSeason(TinyFarmFair.ShowDay - 1),
+        int close = TinyFarmEvents.Harvest.Closes;
+        var fair = TinyFarmScheduleDay.On(TinyFarmEvents.Harvest);
+        windows.Add(new TinyFarmScheduleWindow(TinyFarmIds.Mara, TinyFarmScheduleDay.EachSeason(TinyFarmEvents.Harvest.SeasonDay - 1),
             dawn, dusk, table, 200, "Dress the square for tomorrow"));
 
         void Shift(ActorId actor, int start, int end, SceneAnchorId station, string duty)

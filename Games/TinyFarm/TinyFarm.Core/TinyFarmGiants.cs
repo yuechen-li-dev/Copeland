@@ -85,6 +85,7 @@ public static class TinyFarmGiants
         "chili" => 2500,
         "sweet-potato" => 14000,
         "peanut" => 2000,
+        "soybean" => 3600,
         "sunflower" => 9500,
         "bell-pepper" => 5500,
         _ => throw new ArgumentException("Unknown giant crop.", nameof(crop))

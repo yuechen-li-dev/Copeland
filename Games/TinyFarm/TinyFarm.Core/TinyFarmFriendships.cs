@@ -28,7 +28,7 @@ public static class TinyFarmFriendships
         return state.Slice?.Fair is not null
             && (state.DefinitionSetId?.StartsWith(VillagePrefix, StringComparison.Ordinal) == true
                 || TinyFarmCommerce.Enabled(state))
-            && id.Value is "mara" or "elias" or "sela" or "ada" or "bram" or "nell" or "iona" or "corin"
+            && id.Value is "mara" or "elias" or "sela" or "ada" or "bram" or "nell" or "iona" or "corin" or "hilda"
             && state.Actors.Any(actor => actor.Id == id && TinyFarmAgentPolicy.IsScheduled(actor));
     }
 
@@ -73,6 +73,22 @@ public static class TinyFarmFriendships
 
     public static bool CanOffer(TinyFarmDefinitions definitions, ProductId item)
     {
+        bool hasGuild = definitions.Identity.StartsWith(TinyFarmShow.Prefix, StringComparison.Ordinal)
+            || definitions.Identity.StartsWith(TinyFarmNursery.Prefix, StringComparison.Ordinal)
+            || definitions.Identity.StartsWith(TinyFarmGuild.Prefix, StringComparison.Ordinal);
+        if ((definitions.Identity.StartsWith(TinyFarmProvisioner.Prefix, StringComparison.Ordinal)
+            || definitions.Identity.StartsWith(TinyFarmBreakfast.Prefix, StringComparison.Ordinal)
+            || definitions.Identity.StartsWith(TinyFarmPasture.Prefix, StringComparison.Ordinal)
+            || definitions.Identity.StartsWith(TinyFarmBarn.Prefix, StringComparison.Ordinal)
+            || definitions.Identity.StartsWith(TinyFarmWool.Prefix, StringComparison.Ordinal)
+            || definitions.Identity.StartsWith(TinyFarmWoodland.Prefix, StringComparison.Ordinal)
+            || hasGuild
+            || definitions.Identity.StartsWith(TinyFarmDairy.Prefix, StringComparison.Ordinal)
+            || definitions.Identity.StartsWith(TinyFarmGrazing.Prefix, StringComparison.Ordinal))
+            && (TinyFarmCircle.Sampleable(item) || TinyFarmProvisioner.Stock.Any(row => row.Product == item)))
+        {
+            return true;
+        }
         if ((definitions.Identity.StartsWith(TinyFarmGrand.Prefix, StringComparison.Ordinal)
             || definitions.Identity.StartsWith(TinyFarmCircle.Prefix, StringComparison.Ordinal))
             && TinyFarmCircle.Sampleable(item))
@@ -83,6 +99,24 @@ public static class TinyFarmFriendships
         if (item == TinyFarmIds.SauteedHenOfTheWoods)
         {
             return false;
+        }
+        if (hasGuild
+            && TinyFarmGuild.Items.Any(product => product.Id == item && product.Food is not null))
+        {
+            return true;
+        }
+        if ((definitions.Identity.StartsWith(TinyFarmWoodland.Prefix, StringComparison.Ordinal)
+            || hasGuild)
+            && TinyFarmWoodland.Finds.Any(find => find.Id == item))
+        {
+            return true;
+        }
+        if ((definitions.Identity.StartsWith(TinyFarmWoodland.Prefix, StringComparison.Ordinal)
+            || hasGuild
+            || definitions.Identity.StartsWith(TinyFarmWool.Prefix, StringComparison.Ordinal))
+            && TinyFarmWool.Items.Any(product => product.Id == item))
+        {
+            return true;
         }
         if (TinyFarmVine.Fruits.Any(row => row.Raw.Id == item || row.Juice.Id == item)
             || TinyFarmCellar.IsJar(item) || TinyFarmTable.Specials.Any(special => special.Item == item)
@@ -126,6 +160,13 @@ public static class TinyFarmFriendships
         (_, "dark-chocolate" or "vanilla-truffles" or "dipped-rings" or "pineapple") => GiftTaste.Likes,
         ("bram", "hot-sauce" or "harvest-bowl") => GiftTaste.Loves,
         ("ada", "peanut-butter" or "pickled-beans") => GiftTaste.Loves,
+        ("hilda", "smokehouse-omelette" or "hand-pie") => GiftTaste.Loves,
+        ("nell", "orchard-custard" or "amber-flan") => GiftTaste.Loves,
+        ("ada", "cheese-wheels" or "drover-stew") => GiftTaste.Loves,
+        ("bram", "white-stew" or "cloud-omelette") => GiftTaste.Loves,
+        ("mara", "garden-omelette" or "fruit-turnover") => GiftTaste.Loves,
+        ("sela", "field-stew" or "baked-custard") => GiftTaste.Loves,
+        ("hilda", "purple-jam") => GiftTaste.Dislikes,
         ("nell", "purple-jam" or "squash-relish") => GiftTaste.Loves,
         ("sela", "peppers-in-oil") => GiftTaste.Loves,
         (_, "squash-relish" or "pickled-beans" or "peanut-butter" or "purple-jam"
@@ -155,6 +196,20 @@ public static class TinyFarmFriendships
         ("bram", "turnip" or "cabbage-rolls") => GiftTaste.Loves,
         ("bram", "cabbage" or "salted-turnip-soup") => GiftTaste.Likes,
         ("bram", "radish") => GiftTaste.Dislikes,
+        ("hilda", "soybean" or "daisy-beans" or "bacon-and-eggs") => GiftTaste.Loves,
+        ("hilda", "aged-wheel" or "reserve-wheel") => GiftTaste.Loves,
+        ("hilda", "warden-pie" or "trail-roll") => GiftTaste.Loves,
+        ("bram", "smoked-pheasant" or "amber-pork") => GiftTaste.Loves,
+        ("bram", "ivory-truffle" or "black-truffle") => GiftTaste.Loves,
+        ("mara", "chanterelle") => GiftTaste.Loves,
+        ("nell", "alpaca-rose" or "alpaca-leaf") => GiftTaste.Loves,
+        ("hilda", "bristle-fibre") => GiftTaste.Likes,
+        ("ada", "angora-rose" or "angora-leaf") => GiftTaste.Loves,
+        ("nell", "wool-rose" or "wool-leaf") => GiftTaste.Loves,
+        ("hilda", "down-rose" or "down-leaf") => GiftTaste.Loves,
+        ("ada", "yogurt") => GiftTaste.Loves,
+        ("bram", "young-wheel" or "aged-wheel" or "reserve-wheel") => GiftTaste.Loves,
+        ("hilda", "carrot" or "apple" or "egg") => GiftTaste.Likes,
         ("iona", "turnip" or "carrot") => GiftTaste.Loves,
         ("iona", "spinach" or "cabbage-rolls") => GiftTaste.Likes,
         ("iona", "mill-pie") => GiftTaste.Dislikes,

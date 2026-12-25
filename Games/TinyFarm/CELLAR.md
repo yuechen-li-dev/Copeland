@@ -35,8 +35,8 @@ Build on [farming](FARMING.md), [Willowmere](VILLAGE.md) and
 - [x] **C8 · The Grand Vintage**. Enter competitions, take overseas commissions
   and bring out old bottles at village gatherings. Recall the farm, charter,
   teacher and friends from that vintage.
-- [ ] **C9 · Milk & Rennet**. Wait for livestock and milk. Add culture pots,
-  yogurt, cultured butter, soft cheese, presses and long-aged wheels.
+- [x] **C9 · Milk & Rennet**. Follow named milkings through two culture
+  pots, yogurt, cultured butter, fresh cheese and long-aged wheels.
 
 ## Rules to carry forward
 
@@ -744,6 +744,93 @@ inventory again.
 
 [Rules](TinyFarm.Core/TinyFarmGrand.cs) · [Transactions](TinyFarm.Core/TinyFarmGrandResolver.cs) ·
 [Artwork and prompts](TinyFarm/Assets/art/vintage/README.md)
+
+## C9 · Milk & Rennet
+
+Two small blue pots sit on the left of the farmhouse stairs. On the
+right, a screw press can take one wheel each morning. The farm supplies
+the equipment, starter cultures and thistle rennet from the first day.
+Hilda sells milk for 8c. The [barn](LIVESTOCK.md#l4--a-barn-of-our-own)
+gives the player a reason to remember whose milk was in the pot.
+
+### From one milking
+
+- Press **Tab** then **Y** to read the dairy book anywhere. Work in the
+  farmhouse cellar. Press **E** beside a dairy table to open its station.
+- **Left / right** selects a pot, an aging shelf or Notes. In an empty
+  pot use **X** for the milk lot, **up / down** for the recipe and **R**
+  for the starter. **Enter** commits the displayed amount. A committed
+  batch retains its source, culture generation, recipe and set date.
+- At maturity press **Enter** to collect. For rennet curds choose
+  **Enter** to drain fresh cheese or **R** to press a wheel. The press
+  releases at dawn. A wheel takes the first free shelf until cut.
+  **Enter** cuts a ready wheel and fixes its age. **Up / down** in Notes
+  browses the last twelve finishes. Every control also has a button.
+- A mature pot, uncut wheel or full bag can wait. Time follows farm
+  dawns even away from home. Nothing spoils. No stirring or turning chore.
+
+### Cultures and returns
+
+| Pot | Bottles | Hearth | Brook | Base shipment |
+| --- | ---: | ---: | ---: | ---: |
+| Yogurt | 1 | 1 dawn | 2 dawns | 7c |
+| Cultured butter | 1 | 2 dawns | 1 dawn | 8c |
+| Rennet curds, drained fresh | 2 | 2 dawns | 2 dawns | 10c |
+
+Each emptied pot returns a spoonful to its starter and earns 2 Cellarmanship
+XP, including pots emptied into the press. The third generation of either
+starter sets curds in one dawn. Choose Hearth for a thick yogurt or Brook
+for a sharper spoonful. Butter and drained cheese use the same ingredients
+as Hilda's stock in pastry recipes. Yogurt and cut wheels can be eaten,
+gifted or shipped. Ada loves yogurt, Bram loves all wheels and Hilda loves
+the two older finishes.
+
+| Wheel age from pressing | Finish | Base shipment | Extra over draining fresh |
+| --- | --- | ---: | ---: |
+| 7–27 days | Young wheel | 21c | 11c |
+| 28–111 days | Autumn gold | 38c | 28c |
+| 112 days and up | Yearling reserve | 74c | 64c |
+
+A weekly young wheel gives about 1.57c extra per occupied shelf day.
+A whole year gives about 0.57c extra per day with one milking and one
+pressing. One shelf can turn over while a special wheel stays on the
+other. Rich milk adds 2c to a finished item at pickup. Buying milk for
+yogurt costs more than shipping the bowl earns. It is an early way to
+eat, give gifts or start a culture before restoring the barn.
+
+### Labels and saves
+
+A named bottle remembers the animal's name at collection, species, date
+of production, original feed and richness. Holding milk through a later
+breakfast keeps the first diet. Use two bottles from the same lot to make
+curds. Brush a goat before milking to get a pair. Shop milk and bottles
+already in inventory at migration form a shared plain lot. For an older
+milking still waiting in the stall the book marks the missing diet as
+an earlier milking.
+
+Save version 32 keeps labels alongside the real inventory. Transfers,
+eating, ordinary recipes and gifts take plain stock first, then the oldest
+label in stack order. At the dairy table the selected lot takes priority.
+A finished label stays with an item even when its note ages out of the
+book. The journal retains a copy after shipping or eating.
+
+### Play routes
+
+1. Start a new farm. Visit the Salt & Cleaver and buy one bottle.
+   Try curds with too little milk, then set Hearth yogurt. Return the
+   next morning and take a bowl. Check the first label.
+2. Load the L5 farm on Spring 1 of year three. Switch the silo to Auto.
+   Brush and milk Hazel and Pippin. Set Hearth yogurt and Brook butter
+   in parallel. Save and reload with both pots full. Collect on Spring 2.
+3. Use the new morning's two named lots to set curds. Drain Hazel's
+   rich cheese on Spring 4 and press Pippin's wheel. Check day 7, reload
+   at day 28 and cut at day 112. Reload on Spring 4 of year four. Check
+   the goat, hay diet, Brook generation, age and dates in Notes.
+
+[Rules and labels](TinyFarm.Core/TinyFarmDairy.cs) ·
+[Transactions](TinyFarm.Core/TinyFarmDairyResolver.cs) ·
+[Tests](TinyFarm.Core.Tests/TinyFarmDairyTests.cs) ·
+[Artwork](TinyFarm/Assets/art/provisions/README.md#milk--rennet--c9)
 
 ## Verification
 

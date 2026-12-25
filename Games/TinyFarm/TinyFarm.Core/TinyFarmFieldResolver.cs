@@ -30,7 +30,8 @@ public sealed partial class TinyFarmResolver
         {
             return;
         }
-        state.Slice = state.Slice with { Fields = fields.Update(fields.Soil(id).Adjust(-4, 0, 1)) };
+        int fertility = plant.Crop == TinyFarmProvisioner.Soy ? 4 : -4;
+        state.Slice = state.Slice with { Fields = fields.Update(fields.Soil(id).Adjust(fertility, 0, 1)) };
         Practice(state, actor.Id, 5);
     }
 
@@ -84,6 +85,17 @@ public sealed partial class TinyFarmResolver
             switch (intent.Action)
             {
                 case FieldAction.Compost:
+                    if (state.Slice.Barn is { Grazing: { Compost: > 0 } land } barn)
+                    {
+                        state.Slice = state.Slice with
+                        {
+                            Barn = barn with
+                            {
+                                Grazing = land with { Compost = land.Compost - 1 },
+                                Revision = checked(barn.Revision + 1)
+                            }
+                        };
+                    }
                     fields = fields.Update(site.Adjust(32, 12, 0) with { CompostDay = day });
                     break;
                 case FieldAction.Clover:

@@ -15,6 +15,11 @@ public readonly record struct TinyFarmScheduleDay
 
     public int? SeasonDay { get; }
 
+    public FarmSeason? Season { get; private init; }
+
+    public static TinyFarmScheduleDay On(VillageEvent date) =>
+        EachSeason(date.SeasonDay) with { Season = date.Season };
+
     public bool IsEveryDay => SpecificDay is null && SeasonDay is null;
 
     public static TinyFarmScheduleDay EachSeason(int day)
@@ -40,7 +45,8 @@ public readonly record struct TinyFarmScheduleDay
     {
         if (SeasonDay is int recurring)
         {
-            return TinyFarmCalendar.Date(day).Day == recurring;
+            var date = TinyFarmCalendar.Date(day);
+            return date.Day == recurring && (Season is null || date.Season == Season);
         }
         return SpecificDay is null || SpecificDay == day;
     }
@@ -49,7 +55,7 @@ public readonly record struct TinyFarmScheduleDay
     {
         if (SeasonDay is int recurring)
         {
-            return $"SeasonDay({recurring})";
+            return Season is null ? $"SeasonDay({recurring})" : $"{Season}({recurring})";
         }
         return SpecificDay is int day ? $"Day({day})" : "Every";
     }
@@ -377,6 +383,10 @@ public sealed class TinyFarmScheduleCatalog
             }
 
             int days = actorWindows.Any(window => window.Day.SeasonDay.HasValue) ? TinyFarmCalendar.SeasonLength : 7;
+            if (actorWindows.Any(window => window.Day.Season.HasValue))
+            {
+                days = TinyFarmCalendar.YearLength;
+            }
             // Coverage changes only at a window boundary.
             int[] boundaries = actorWindows.SelectMany(window => new[] { window.StartMinute, window.EndMinuteExclusive })
                 .Append(0).Where(minute => minute < MinutesPerDay).Distinct().Order().ToArray();

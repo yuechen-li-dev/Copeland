@@ -159,7 +159,7 @@ public sealed partial class TinyFarmResolver
                         envelope.Actor, Enemy: enemy.Id, EnemyKind: enemy.Kind, Amount: 2, Scene: enemy.Scene));
                     if (health == 0)
                     {
-                        slice = slice with { Defeats = slice.Defeats + 1 };
+                        slice = TinyFarmGuild.Defeat(state, slice);
                     }
                 }
             }
@@ -211,8 +211,16 @@ public sealed partial class TinyFarmResolver
                 dy = player.WorldPosition.YUnits - slice.SlimePosition.YUnits;
                 if (dx * dx + dy * dy < 650 * 650 && slice.HurtTicks == 0 && current.DodgeTicks == 0)
                 {
-                    slice = slice with { Health = Math.Max(0, slice.Health - 2), HurtTicks = 42 };
-                    events.Add(new GameEvent(GameEventKind.PlayerHurt, envelope.Actor, Amount: 2));
+                    if (slice.Guild is { Guard: > 0 } guild)
+                    {
+                        slice = slice with { Guild = guild with { Guard = guild.Guard - 1 }, HurtTicks = 42 };
+                        events.Add(new GameEvent(GameEventKind.GuardBlocked, envelope.Actor, Amount: 2));
+                    }
+                    else
+                    {
+                        slice = slice with { Health = Math.Max(0, slice.Health - 2), HurtTicks = 42 };
+                        events.Add(new GameEvent(GameEventKind.PlayerHurt, envelope.Actor, Amount: 2));
+                    }
                 }
             }
         }

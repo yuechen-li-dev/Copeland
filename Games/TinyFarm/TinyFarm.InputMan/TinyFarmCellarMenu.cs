@@ -12,10 +12,11 @@ public enum CellarButton
     Vault, Oak, Mulberry, WestRack, EastRack, Reserve, Blend, Swap, Parent,
     Master, House, Equipment, Trade, Ice, Forecast,
     Circle, Serve, History, Palates, Together, FirstSeat, SecondSeat,
-    Grand, GardenCup, CellarCup, Letters, Toast, Album
+    Grand, GardenCup, CellarCup, Letters, Toast, Album,
+    Dairy, PotLeft, PotRight, Upper, Lower, DairyNotes, MilkLot, MilkRecipe, MilkCulture, WheelPress
 }
 
-public enum CellarPage { Crocks, Cultures, Journal, Brews, Fruit, Vault, Master, Circle, Grand }
+public enum CellarPage { Crocks, Cultures, Journal, Brews, Fruit, Vault, Master, Circle, Grand, Dairy }
 
 public sealed partial class TinyFarmGame
 {
@@ -76,6 +77,10 @@ public sealed partial class TinyFarmGame
 
     private string? CellarNews()
     {
+        if (DairyNews() is string dairy)
+        {
+            return dairy;
+        }
         if (State.Slice?.Master?.Cooling?.Due == TinyFarmCommerce.Today(State))
         {
             return "Cold finish ready behind the snowflake door.   TAB then H   Cellarmaster";
@@ -177,6 +182,11 @@ public sealed partial class TinyFarmGame
 
     private void HandleCellarInput(InputFrame input)
     {
+        if (input.WasPressed(GameControls.DairyPage))
+        {
+            UseCellar(CellarButton.Dairy);
+            return;
+        }
         if (input.WasPressed(GameControls.GrandPage))
         {
             UseCellar(CellarButton.Grand);
@@ -220,6 +230,11 @@ public sealed partial class TinyFarmGame
         if (BookPage == CellarPage.Master)
         {
             HandleMasterInput(input);
+            return;
+        }
+        if (BookPage == CellarPage.Dairy)
+        {
+            HandleDairyInput(input);
             return;
         }
         if (BookPage == CellarPage.Grand)
@@ -328,6 +343,11 @@ public sealed partial class TinyFarmGame
 
     private void UseCellar(CellarButton button)
     {
+        if (button == CellarButton.Dairy && TinyFarmDairy.Enabled(State))
+        {
+            OpenDairy();
+            return;
+        }
         if (button == CellarButton.Grand && TinyFarmGrand.Enabled(State))
         {
             OpenGrand();
@@ -378,7 +398,7 @@ public sealed partial class TinyFarmGame
         }
         if (button is >= CellarButton.Crocks and <= CellarButton.Journal)
         {
-            if (BookPage is CellarPage.Brews or CellarPage.Fruit or CellarPage.Vault or CellarPage.Master or CellarPage.Circle or CellarPage.Grand)
+            if (BookPage is CellarPage.Brews or CellarPage.Fruit or CellarPage.Vault or CellarPage.Master or CellarPage.Circle or CellarPage.Grand or CellarPage.Dairy)
             {
                 SelectCrock(Vessel);
             }
@@ -403,6 +423,11 @@ public sealed partial class TinyFarmGame
         if (BookPage == CellarPage.Master)
         {
             UseMaster(button);
+            return;
+        }
+        if (BookPage == CellarPage.Dairy)
+        {
+            UseDairy(button);
             return;
         }
         if (BookPage == CellarPage.Grand)

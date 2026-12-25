@@ -87,7 +87,7 @@ public static partial class TinyFarmGrand
             {
                 case GrandPage.Garden:
                 case GrandPage.Cellar:
-                    if (TinyFarmCalendar.Date(row.Day).Day != TinyFarmFair.ShowDay
+                    if (!TinyFarmEvents.Harvest.FallsOn(row.Day)
                         || (row.Page == GrandPage.Cellar) != (row.Entry.Bottle is not null)
                         || row.Coins != Prize(definitions, row.Entry, row.Day))
                     {
@@ -96,7 +96,7 @@ public static partial class TinyFarmGrand
                     cups++;
                     break;
                 case GrandPage.Toast when row.Guest is { } guest:
-                    bool fair = TinyFarmCalendar.Date(row.Day).Day == TinyFarmFair.ShowDay
+                    bool fair = TinyFarmEvents.Harvest.FallsOn(row.Day)
                         && TinyFarmFestival.Guests.Any(choice => choice.Friend == guest);
                     bool feast = state.Slice!.Feast is { } supper && supper.Hosted == row.Day && supper.Menu.Friend == guest;
                     if (!fair && !feast || row.Coins != 0 || row.Gain is < 0 or > 3

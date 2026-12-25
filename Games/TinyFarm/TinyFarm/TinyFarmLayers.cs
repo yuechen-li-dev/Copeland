@@ -188,6 +188,7 @@ internal sealed partial class TinyFarmWorldPresenter(
             linearTextures.Add(painterlyResources.Resolve(village.AutumnRiver));
             linearTextures.Add(painterlyResources.Resolve(village.WinterRiver));
             linearTextures.Add(painterlyResources.Resolve(village.Cottages));
+            linearTextures.Add(painterlyResources.Resolve(village.Provisions));
             linearTextures.Add(painterlyResources.Resolve(village.Rooms));
             linearTextures.Add(painterlyResources.Resolve(village.Lane));
             foreach (var resource in village.Sprites)
@@ -947,7 +948,7 @@ internal sealed class TinyFarmNativeOverlay(
                 NativeAnalyticShapeKind.RoundedRect, new Native2DTint(.04f, .10f, .08f, game.Screen == TinyFarmScreen.Title ? .08f : .6f),
                 0, default, 0)));
         }
-        if (game.Presentation.HudVisible || game.Screen is TinyFarmScreen.Cellar or TinyFarmScreen.Feast or TinyFarmScreen.Glass or TinyFarmScreen.Almanac or TinyFarmScreen.Ferry or TinyFarmScreen.Lane or TinyFarmScreen.Trade or TinyFarmScreen.Friends or TinyFarmScreen.Fair or TinyFarmScreen.Giants or TinyFarmScreen.Fields or TinyFarmScreen.Inventory or TinyFarmScreen.Stats or TinyFarmScreen.Crafting or TinyFarmScreen.Container or TinyFarmScreen.Paused or TinyFarmScreen.Title)
+        if (game.Presentation.HudVisible || game.Screen is TinyFarmScreen.Cellar or TinyFarmScreen.Feast or TinyFarmScreen.Nursery or TinyFarmScreen.Wool or TinyFarmScreen.Barn or TinyFarmScreen.Pasture or TinyFarmScreen.Glass or TinyFarmScreen.Almanac or TinyFarmScreen.Ferry or TinyFarmScreen.Lane or TinyFarmScreen.Trade or TinyFarmScreen.Friends or TinyFarmScreen.Fair or TinyFarmScreen.Giants or TinyFarmScreen.Fields or TinyFarmScreen.Inventory or TinyFarmScreen.Stats or TinyFarmScreen.Crafting or TinyFarmScreen.Container or TinyFarmScreen.Paused or TinyFarmScreen.Title)
         {
             PresentSegment(context, baseSegments.Base);
         }

@@ -86,7 +86,7 @@ public static class TinyFarmFeast
 
     private static bool Crossing(TinyFarmState state, int day) =>
         (day - state.Slice!.Ferry!.Opened) % TinyFarmFerry.Interval == 0
-        && TinyFarmCalendar.Date(day).Day != TinyFarmFair.ShowDay;
+        && !TinyFarmEvents.Harvest.FallsOn(day);
 
     public static int Next(TinyFarmState state)
     {

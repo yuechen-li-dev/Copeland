@@ -23,6 +23,8 @@ internal sealed class TinyFarmCharacterPortraits
             "949300067804d07adbf969c8bc3bbd0f91516a9ee9e96980752524f42b700282");
         Add(assetDirectory, "bram", "bram-v2",
             "6ec3edd0a9cee669d98c6ce13afee78570e175799da2e2da79017cf398dadff8");
+        Add(assetDirectory, "hilda", "hilda-l1",
+            "58af00eeae454b8ddfcd704c21ccb0561c6d959d4ff3e5ffcaf9dd53c0e12d5e");
         Add(assetDirectory, "iona", "iona-v6",
             "079379221c9abf47347e304fe147a415f6c4359c7b406938181d59a982bb852f");
         Add(assetDirectory, "corin", "corin-v6",

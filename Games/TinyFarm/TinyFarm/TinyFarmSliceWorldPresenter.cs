@@ -128,10 +128,38 @@ internal sealed partial class TinyFarmWorldPresenter
     {
         if (frame.ActiveScene == TinyFarmCellar.Room || frame.ActiveScene == TinyFarmBrewing.Room
             || frame.ActiveScene == TinyFarmVine.Room || frame.ActiveScene == TinyFarmVault.Room
+            || frame.ActiveScene == TinyFarmPasture.Meadow || frame.ActiveScene == TinyFarmBarn.Yard || frame.ActiveScene == TinyFarmWool.Green
+            || frame.ActiveScene == TinyFarmNursery.Common
+            || frame.ActiveScene == TinyFarmGuild.Yard
+            || frame.ActiveScene == TinyFarmWoodland.Wood
             || frame.ActiveScene == TinyFarmMaster.Room)
         {
             var bounds = new Native2DRect(left, top, frame.SceneWidth * scale, frame.SceneHeight * scale);
             string room = "cellar-room";
+            if (frame.ActiveScene == TinyFarmNursery.Common)
+            {
+                room = "common";
+            }
+            if (frame.ActiveScene == TinyFarmGuild.Yard)
+            {
+                room = "smoke-yard";
+            }
+            if (frame.ActiveScene == TinyFarmWoodland.Wood)
+            {
+                room = light.Snow ? "snowwood" : "oakwood";
+            }
+            if (frame.ActiveScene == TinyFarmWool.Green)
+            {
+                room = light.Snow ? "whitegreen" : "green";
+            }
+            if (frame.ActiveScene == TinyFarmPasture.Meadow)
+            {
+                room = light.Snow ? "meadow-snow" : "meadow";
+            }
+            if (frame.ActiveScene == TinyFarmBarn.Yard)
+            {
+                room = light.Snow ? "paddock-snow" : "paddock";
+            }
             if (frame.ActiveScene == TinyFarmBrewing.Room)
             {
                 room = "brewhouse";

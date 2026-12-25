@@ -15,6 +15,8 @@ public sealed partial class TinyFarmGame
         var day = Celebration;
         return speaker.Value switch
         {
+            "hilda" when TinyFarmShow.Enabled(State) => "I stitched the smallest rosette for a hen. Bring a fed adult for judging from nine to six. H, then X.",
+            "hilda" => "I made the ribbons. That very small one is for the hen who laid the egg in Bram's pie.",
             "iona" => "I slipped a seed into each paper boat. We'll know where they landed when the bank blooms.",
             "corin" => "Fold the bow up just a little. There. She'll carry a wish all the way downriver.",
             "nell" when day.Rang => "You had the little bell singing. Even the children on the mill steps got the last note right.",
@@ -34,6 +36,10 @@ public sealed partial class TinyFarmGame
 
     private VillageRemark? Greet(ActorId speaker)
     {
+        if (ShowGreeting(speaker) is { } memory)
+        {
+            return memory;
+        }
         if (TinyFarmFestival.Playing(State) && FestivalGreeting(speaker) is string words)
         {
             return new VillageRemark(speaker, TinyFarmStories.All.Single(row => row.Speaker == speaker).Role, words);
@@ -44,6 +50,19 @@ public sealed partial class TinyFarmGame
         bool alternate = State.Day % 3 == 0;
         bool InsideWith(ActorId other) => State.ActorScene(other).Scene == place;
 
+        if (speaker == TinyFarmProvisioner.Hilda)
+        {
+            var wagon = TinyFarmProvisioner.Ledger(State);
+            string hello = place switch
+            {
+                _ when place == TinyFarmSceneIds.Tavern => "Bram orders for twelve. Every Thursday I ask him who the other eleven are.",
+                _ when place == TinyFarmSceneIds.Town => "A daisy under each string. That's how my niece knows which parcels are hers.",
+                _ when wagon.Previous >= TinyFarmProvisioner.Target => "A full wagon last week! My brother sent an extra crate. A coin off everything this week.",
+                _ when wagon.Lifetime > 0 => "Duchess kicks the trough if her breakfast is late. She's a hen. A very particular hen.",
+                _ => "My brother sends the cuts down from the hills. I send feed back. Take soybeans to Ada, then press M here."
+            };
+            return new VillageRemark(speaker, "Butcher", hello);
+        }
         if (speaker == TinyFarmLane.Orchard.Resident)
         {
             string wordsFromIona = place switch

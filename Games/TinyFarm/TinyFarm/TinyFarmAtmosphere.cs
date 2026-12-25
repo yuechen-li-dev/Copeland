@@ -218,6 +218,19 @@ internal sealed partial class TinyFarmWorldPresenter
             Pool(pass, 18.66f, 2.4f, 1.36f, 1.33f, new Native2DTint(1, .6f, .14f, .51f));
             Pool(pass, 20.41f, 2.4f, 1.36f, 1.33f, new Native2DTint(1, .6f, .14f, .51f));
         }
+        if (frame.ActiveScene == TinyFarmBarn.Yard && game.State.Slice?.Barn is not null)
+        {
+            float glow = light.WindowGlow * (.92f + .08f * MathF.Sin(time * 3));
+            Pool(pass, 8, 2.35f, 1.4f, 1.2f, new Native2DTint(1, .65f, .22f, .65f * glow));
+            Pool(pass, 8, 4.15f, 3.5f, 2.4f, new Native2DTint(1, .62f, .15f, .52f * glow));
+        }
+        if (frame.ActiveScene == TinyFarmPasture.Meadow && game.State.Slice?.Pasture is { Coop: > 0 })
+        {
+            float glow = light.WindowGlow * (.94f + .06f * MathF.Sin(time * 3));
+            Pool(pass, 8, 2.39f, .84f, .84f, new Native2DTint(1, .76f, .25f, .89f * glow));
+            Pool(pass, 8, 3.44f, 1.32f, 1.54f, new Native2DTint(1, .64f, .18f, .75f * glow));
+            Pool(pass, 8, 4.44f, 3.6f, 1.95f, new Native2DTint(1, .69f, .26f, .41f * glow));
+        }
         if (frame.ActiveScene == TinyFarmSceneIds.Farm)
         {
             float power = light.WindowGlow;

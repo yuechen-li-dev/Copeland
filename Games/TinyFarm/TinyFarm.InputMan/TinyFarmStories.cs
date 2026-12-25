@@ -105,7 +105,16 @@ public static class TinyFarmStories
                 "Corin asked me for linseed oil. You can read every name now. One of them is my brother's."),
             new("Keep them safe underneath.",
                 "Like the old days. You'd have to lie on the deck to see them. I'll leave room for someone small to crawl under.",
-                "I lay in the dust to read the names under Corin's seat. Found my brother's. Worth every bit of washing."))
+                "I lay in the dust to read the names under Corin's seat. Found my brother's. Worth every bit of washing.")),
+        new(TinyFarmProvisioner.Hilda, TinyFarmFestival.Bram, "Butcher",
+            "I used to eat soybeans straight from the pan. The ones that caught were the best.",
+            "A place in the ledger",
+            "Between two pages of Hilda's order book lies a pressed daisy. Below it, in a child's hand, are twelve names. 'The first hens I ever knew. I wrote down what they liked for breakfast.'",
+            "My niece has a flock now. What shall I send her?",
+            new("A blank book of her own", "I'll rule the columns. Name, breakfast, favourite hiding place. That last one wants a whole page.",
+                "Hilda asked me for a fresh book. I gave her my biggest. Apparently there's a hen that sleeps in a boot."),
+            new("A daisy for each hen", "Twelve for the old girls and six for the new. Help me find a yellow one for Duchess.",
+                "Hilda left one flower on my doorstep. Apparently I'm an honorary member of the flock."))
     ];
 
     public static string Note(ActorId speaker, bool postscript) => (speaker.Value, postscript) switch
@@ -120,6 +129,8 @@ public static class TinyFarmStories
         ("ada", true) => "There's a second hook for a coat. I made it your height.",
         ("bram", false) => "I caught myself humming while I washed up. First time since the ferry. I think it was the sound of you laughing in the next room.",
         ("bram", true) => "I've started setting a thirteenth place. Don't make me eat two suppers.",
+        ("hilda", false) => "The wagon came back with a note. Duchess laid her first egg on my brother's good hat.",
+        ("hilda", true) => "He's wearing his other hat. She's still using that one.",
         ("iona", false) => "I found a seed in the seam of my apron. For once I know exactly where I want to plant it.",
         ("iona", true) => "Keep the sunny side of your gate free for me.",
         ("corin", false) => "I've stopped checking the knots on the cottage every morning. Took a while to trust the land to stay still.",
@@ -131,7 +142,12 @@ public static class TinyFarmStories
 
     public static string? Echo(TinyFarmState state, ActorId listener)
     {
-        var story = All.Single(entry => entry.Confidant == listener);
+        var story = All.Where(entry => entry.Confidant == listener)
+            .OrderByDescending(entry => TinyFarmFriendships.Get(state, entry.Speaker).MemoryDay).FirstOrDefault();
+        if (story is null)
+        {
+            return null;
+        }
         var bond = TinyFarmFriendships.Get(state, story.Speaker);
         if (bond.MemoryDay == 0 || bond.MemoryDay >= TinyFarmFriendships.Today(state))
         {
@@ -147,6 +163,7 @@ public static class TinyFarmStories
         ("sela", GiftTaste.Loves) => "The skin goes almost black over the coals. Inside, it's as soft as butter. How did you know?",
         ("ada", GiftTaste.Loves) => "That's got a kick! You can hear the crunch over the millstones.",
         ("bram", GiftTaste.Loves) => "Now there's a proper supper. Pull up a stool. I can always stretch it to one more.",
+        ("hilda", GiftTaste.Loves) => "I know that smell. You've brought me a little piece of home.",
         ("iona", GiftTaste.Loves) => "Oh, a beauty! I'll have half with lunch and save the rest for my walk.",
         ("corin", GiftTaste.Loves) => "Put that right here on the bench. Both hands free now. Best part of the day.",
         ("nell", GiftTaste.Loves) => "You came all this way with my favourite? Come sit a minute. Let me look at you.",

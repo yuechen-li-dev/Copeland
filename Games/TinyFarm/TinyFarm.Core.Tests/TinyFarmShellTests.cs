@@ -298,6 +298,8 @@ public sealed class TinyFarmShellTests
         Assert.Equal("eggplant", app.Game.State.SelectedCrop.Value);
         Assert.Equal(0, app.Game.State.FarmPlots[1].Count);
         Pad(session, GamepadButton.LeftStick);
+        Assert.Equal(TinyFarmProvisioner.Soy, app.Game.State.SelectedCrop);
+        Pad(session, GamepadButton.LeftStick);
         Assert.Equal(TinyFarmIds.TurnipCrop, app.Game.State.SelectedCrop);
         Pad(session, GamepadButton.North);
         Assert.Equal(1, app.Game.State.FarmPlots[1].Count);
@@ -313,7 +315,7 @@ public sealed class TinyFarmShellTests
         Tap(session, KeyboardKey.E);
         Assert.True(app.Command("walk chest"));
         Tap(session, KeyboardKey.E);
-        Assert.Equal(6, game.KnownCropCount);
+        Assert.Equal(7, game.KnownCropCount);
         foreach (var crop in game.Definitions.Crops.Where(row => TinyFarmExchange.Imported(row.Id)))
         {
             Assert.Equal(0, game.State.ProductCount(TinyFarmIds.ShippingChest, crop.SeedItemId));

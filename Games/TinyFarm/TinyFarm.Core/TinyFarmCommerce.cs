@@ -1,8 +1,9 @@
 namespace TinyFarm.Core;
 
 // The first six values also index the painted shop sheet, left to right.
-public enum TradePage { Shelves, Scales, Mill, Forge, Tavern, Board, Crock }
-public enum TradeAction { Wheat, Bundle, Seed, Sell, Grind, Collect, Forge, Soup, Special, Bake, Accept, Deliver, Pepper, LocalSeed, HouseMeal, Pack, Unseal, HarvestBowl, Nursery, Parcel, HoneyCake, MillBrew, TavernBrew }
+public enum TradePage { Shelves, Scales, Mill, Forge, Tavern, Board, Crock, Butcher, Guild, Smoke }
+public enum TradeAction { Wheat, Bundle, Seed, Sell, Grind, Collect, Forge, Soup, Special, Bake, Accept, Deliver, Pepper, LocalSeed, HouseMeal, Pack, Unseal, HarvestBowl, Nursery, Parcel, HoneyCake, MillBrew, TavernBrew, Provision, Barter, Breakfast,
+    GuildSale, DressGame, Identify, Outfit, Smoke, Unrack, PackRation }
 
 public sealed record TradeIntent(TradeAction Action, int Day, ProductId? Product = null) : GameIntent;
 
@@ -69,6 +70,14 @@ public static class TinyFarmCommerce
 
     public static TradePage LocalPage(SceneId? scene)
     {
+        if (scene == TinyFarmGuild.Yard)
+        {
+            return TradePage.Smoke;
+        }
+        if (scene == TinyFarmProvisioner.Shop)
+        {
+            return TradePage.Butcher;
+        }
         if (scene == TinyFarmSceneIds.GeneralStore)
         {
             return TradePage.Shelves;
@@ -86,11 +95,14 @@ public static class TinyFarmCommerce
 
     public static TradePage Page(TradeAction action) => action switch
     {
+        TradeAction.GuildSale or TradeAction.DressGame or TradeAction.Identify or TradeAction.Outfit => TradePage.Guild,
+        TradeAction.Smoke or TradeAction.Unrack or TradeAction.PackRation => TradePage.Smoke,
+        TradeAction.Provision or TradeAction.Barter => TradePage.Butcher,
         TradeAction.Wheat or TradeAction.Bundle or TradeAction.Seed or TradeAction.Pepper or TradeAction.LocalSeed or TradeAction.Nursery => TradePage.Shelves,
         TradeAction.Sell or TradeAction.Parcel => TradePage.Scales,
         TradeAction.Grind or TradeAction.Collect or TradeAction.MillBrew => TradePage.Mill,
         TradeAction.Forge => TradePage.Forge,
-        TradeAction.Soup or TradeAction.Special or TradeAction.Bake or TradeAction.HouseMeal or TradeAction.HarvestBowl or TradeAction.HoneyCake or TradeAction.TavernBrew => TradePage.Tavern,
+        TradeAction.Breakfast or TradeAction.Soup or TradeAction.Special or TradeAction.Bake or TradeAction.HouseMeal or TradeAction.HarvestBowl or TradeAction.HoneyCake or TradeAction.TavernBrew => TradePage.Tavern,
         TradeAction.Pack or TradeAction.Unseal => TradePage.Crock,
         TradeAction.Accept or TradeAction.Deliver => TradePage.Board,
         _ => throw new ArgumentOutOfRangeException(nameof(action))
@@ -101,11 +113,16 @@ public static class TinyFarmCommerce
         TradePage.Shelves or TradePage.Scales => Store,
         TradePage.Mill or TradePage.Forge => Workshop,
         TradePage.Tavern => Kitchen,
+        TradePage.Butcher or TradePage.Guild => TinyFarmProvisioner.Counter,
         _ => null
     };
 
     public static string? Closed(TinyFarmState state, TradeAction action)
     {
+        if (Page(action) == TradePage.Smoke)
+        {
+            return state.CurrentScene == TinyFarmGuild.Yard ? null : "Take the east door inside the Salt & Cleaver.";
+        }
         if (Page(action) == TradePage.Crock)
         {
             return state.CurrentScene == TinyFarmSceneIds.Residence ? null : "Use the crock inside your farmhouse.";
@@ -315,6 +332,13 @@ public static class TinyFarmCommerce
                         price, "Sell one", [new(produce.Id, 1)]));
                 }
                 break;
+            case TradePage.Guild:
+            case TradePage.Smoke:
+                TinyFarmGuild.AddOffers(offers, state, page);
+                break;
+            case TradePage.Butcher:
+                TinyFarmProvisioner.AddOffers(offers, state);
+                break;
             case TradePage.Crock:
                 TinyFarmProcessing.AddOffers(offers, state, TradeAction.Pack);
                 break;
@@ -325,13 +349,22 @@ public static class TinyFarmCommerce
                         $"One sack makes two bags of flour in {GrindTime(state)} min. Take them to Bram or check the board.",
                         -MillFee(state), "Start mill", [new(Wheat, 1)]));
                     TinyFarmProcessing.AddOffers(offers, state, TradeAction.Grind);
+                    if (TinyFarmProvisioner.Enabled(state))
+                    {
+                        foreach (var feed in TinyFarmProvisioner.Feeds.Where(row => row.Wave <= TinyFarmGold.Wave(state)))
+                        {
+                            var grind = new TradeIntent(TradeAction.Grind, day, feed.Output);
+                            offers.Add(new TradeOffer(grind, feed.Name, feed.Story +
+                                $" Hilda covers the fee. {GrindTime(state)} min.", 0, "Mill for Hilda", feed.Ingredients));
+                        }
+                    }
                 }
                 else
                 {
                     bool ready = state.Minute >= book.MillReady;
                     string timing = ready ? "Ready for pickup." : $"Ready at {Clock(book.MillReady)}.";
                     var batch = TinyFarmProcessing.Find(state.Slice?.Gold?.MillProduct);
-                    string label = batch?.Name ?? "Flour x2";
+                    string label = batch is null ? "Flour x2" : $"{batch.Name} x{batch.Count}";
                     offers.Add(new(new(TradeAction.Collect, day, batch?.Output), label,
                         timing + " Your order stays safe here overnight. Collect even when Ada is away.",
                         0, "Collect", [], batch?.Output ?? Flour, batch?.Count ?? 2, ready ? null : timing));
@@ -359,6 +392,13 @@ public static class TinyFarmCommerce
                         "Order one", [], house.Item));
                 }
                 TinyFarmProcessing.AddOffers(offers, state, TradeAction.HarvestBowl);
+                if (TinyFarmBreakfast.Special(state) is { } breakfast)
+                {
+                    var serving = definitions.Item(breakfast.Product);
+                    offers.Add(new(new(TradeAction.Breakfast, day, breakfast.Product), breakfast.Name,
+                        "Bram's breakfast board. From your recipe book. " + Meal(serving),
+                        -serving.SellPrice - 3, "Order breakfast", [], serving.Id));
+                }
                 break;
             case TradePage.Board:
                 var order = Commission(state, definitions);

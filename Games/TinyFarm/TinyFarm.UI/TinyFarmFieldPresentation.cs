@@ -74,6 +74,10 @@ internal static partial class TinyFarmMenuPresentation
             {
                 label += "  /  Built";
             }
+            else if (action == FieldAction.Compost && state.Slice?.Barn?.Grazing is { Compost: > 0 })
+            {
+                label += "  /  Barn";
+            }
             else if (price > 0)
             {
                 label += $"  /  {price}c";

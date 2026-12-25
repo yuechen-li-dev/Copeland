@@ -46,6 +46,38 @@ public sealed partial class TinyFarmGame
     {
         get
         {
+            if (State.CurrentScene == TinyFarmProvisioner.Shop && TinyFarmGuild.Enabled(State))
+            {
+                return "THE SALT & CLEAVER";
+            }
+            if (State.CurrentScene == TinyFarmNursery.Common)
+            {
+                return "WILLOW COMMON";
+            }
+            if (State.CurrentScene == TinyFarmGuild.Yard)
+            {
+                return "THE SMOKE YARD";
+            }
+            if (State.CurrentScene == TinyFarmSceneIds.DungeonEntrance && TinyFarmGuild.Enabled(State))
+            {
+                return "OLD BURROW";
+            }
+            if (State.CurrentScene == TinyFarmWool.Green)
+            {
+                return "Spinner's Green";
+            }
+            if (State.CurrentScene == TinyFarmWoodland.Wood)
+            {
+                return "WHISPER WOOD";
+            }
+            if (State.CurrentScene == TinyFarmBarn.Yard)
+            {
+                return "The Barnyard";
+            }
+            if (State.CurrentScene == TinyFarmPasture.Meadow)
+            {
+                return "The Old Pasture";
+            }
             if (State.CurrentScene == TinyFarmVine.Room)
             {
                 return "THE ORCHARD";
@@ -125,6 +157,92 @@ public sealed partial class TinyFarmGame
                 new JournalEntry($"Reserve   /   {vault.Count(BottleStore.Reserve)}")
             ];
         }
+        if (State.CurrentScene == TinyFarmProvisioner.Shop && TinyFarmGuild.Enabled(State))
+        {
+            var guild = TinyFarmGuild.Progress(State);
+            bool supplied = guild.Delivered == TinyFarmCommerce.Today(State);
+            return
+            [
+                new JournalEntry("M   Butcher   /   Guild"),
+                new JournalEntry("East   Smoke yard"),
+                new JournalEntry(supplied ? "Scouts away until dawn" : "Scouts need a roll or pie"),
+                new JournalEntry("South   Willowmere")
+            ];
+        }
+        if (State.CurrentScene == TinyFarmNursery.Common)
+        {
+            var book = TinyFarmNursery.Book(State);
+            string due = "Nursery open";
+            if (book.Pending is { } pair)
+            {
+                int arrival = TinyFarmNursery.Due(pair);
+                due = arrival <= TinyFarmCommerce.Today(State) ? "Youngster ready" : "Due   " + TinyFarmCalendar.Date(arrival);
+            }
+            int visitor = VisitingElder >= 0 && VisitingElder < book.Retired.Count ? VisitingElder : book.Retired.Count - 1;
+            string name = visitor < 0 ? "No retirees yet" : "Willow   " + book.Retired[visitor].Animal.Name;
+            return [new JournalEntry("E   Family register"), new JournalEntry(due),
+                new JournalEntry(name), new JournalEntry("South   Old Pasture")];
+        }
+        if (State.CurrentScene == TinyFarmGuild.Yard
+            || State.CurrentScene == TinyFarmSceneIds.DungeonEntrance && TinyFarmGuild.Enabled(State))
+        {
+            return GuildJournal();
+        }
+        if (State.CurrentScene == TinyFarmWoodland.Wood)
+        {
+            return HuntJournal();
+        }
+        if (State.CurrentScene == TinyFarmWool.Green)
+        {
+            var wool = TinyFarmWool.Progress(State);
+            var lines = new List<JournalEntry> { new("E   Wool & Whiskers") };
+            foreach (var animal in wool.Animals)
+            {
+                string text = animal.Ready ? animal.Profile.Chore : $"{animal.Goal}   Feed {animal.Rack.Count}";
+                lines.Add(new JournalEntry($"{animal.Name}   {text}"));
+            }
+            if (wool.Bath is { } bath)
+            {
+                lines.Add(new JournalEntry(bath.Dyed < TinyFarmCommerce.Today(State) ? "Dye ready" : "Dye soaking"));
+            }
+            return lines.ToArray();
+        }
+        if (State.CurrentScene == TinyFarmBarn.Yard)
+        {
+            var stalls = new List<JournalEntry>();
+            if (State.Slice?.Barn is { } barn)
+            {
+                foreach (var animal in barn.Herd)
+                {
+                    stalls.Add(new JournalEntry($"{animal.Name}  /  {animal.Goal}"));
+                    stalls.Add(new JournalEntry($"Feed {animal.Meals.Count}   Milk {animal.Yield(TinyFarmCommerce.Today(State))}"));
+                }
+            }
+            else
+            {
+                stalls.Add(new JournalEntry(TinyFarmBarn.Ready(State) ? "18c   Restore barn" : "First raise a laying hen"));
+            }
+            stalls.Add(new JournalEntry("E   Stall book"));
+            return stalls.ToArray();
+        }
+        if (State.CurrentScene == TinyFarmPasture.Meadow && State.Slice?.Pasture is { } yard)
+        {
+            if (yard.Coop == 0)
+            {
+                return [new JournalEntry("E   Repair the roof"), new JournalEntry("1 wood or 6 coins")];
+            }
+            return
+            [
+                new JournalEntry($"Flock   {yard.Flock.Count} / 3"),
+                new JournalEntry($"Feed   {yard.Feed.Count} / 12"),
+                new JournalEntry($"Eggs   {yard.Eggs}"),
+                new JournalEntry("E   Visit the coop"),
+                new JournalEntry("West   /   Spinner's Green"),
+                new JournalEntry("East   /   Barnyard"),
+                new JournalEntry("NW   /   Willow Common")
+            ];
+        }
+
         if (State.CurrentScene == TinyFarmVine.Room)
         {
             var rows = new List<JournalEntry>();
@@ -220,13 +338,18 @@ public sealed partial class TinyFarmGame
         if (TinyFarmFestival.Playing(State))
         {
             var day = Celebration;
-            return
-            [
+            var programme = new List<JournalEntry>
+            {
                 TaskEntry(day.Rang, "06:00   Nell's bells"),
                 TaskEntry(day.Guest is not null, "12:00   Bram's table"),
                 TaskEntry(day.Wish is not null, "18:00   Wish lanterns"),
                 new JournalEntry(EnteredToday ? "Ribbon awarded" : "Judging until 22:00")
-            ];
+            };
+            if (TinyFarmShow.Enabled(State))
+            {
+                programme.Add(new JournalEntry("H then X   Show 9-18"));
+            }
+            return programme.ToArray();
         }
         if (State.Version >= TinyFarmState.EconomySaveVersion && TinyFarmSpring.IsRestored(State)
             && State.CurrentScene == TinyFarmSceneIds.Farm)
@@ -264,7 +387,7 @@ public sealed partial class TinyFarmGame
                 TaskEntry(TinyFarmSupper.SeedPlanted(State), "Plant a seed / 1 + K"),
                 TaskEntry(TinyFarmSupper.HasCookedMushrooms(State), "Saute river mushrooms at home"),
                 TaskEntry(TinyFarmSupper.HasMint(State), "Pick wild mint by the river"),
-                TaskEntry(TinyFarmSupper.BurrowCleared(State), "Clear Old Burrow"),
+                TaskEntry(TinyFarmSupper.HasClearedBurrow(State), "Clear Old Burrow"),
                 TaskEntry(false, Chapter == TinyFarmChapter.Village ? $"Supper for Mara / {MaraLocation}" : "Bring supper to Mara / E"),
             ];
         }

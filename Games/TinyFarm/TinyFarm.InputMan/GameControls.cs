@@ -23,6 +23,7 @@ public static class GameControls
     public static readonly ActionId Pause = new("Pause");
     public static readonly ActionId ToggleInventory = new("ToggleInventory");
     public static readonly ActionId ToggleStats = new("ToggleStats");
+    public static readonly ActionId DairyPage = new("UI.DairyPage");
     public static readonly ActionId GrandPage = new("UI.GrandPage");
     public static readonly ActionId CirclePage = new("UI.CirclePage");
     public static readonly ActionId MasterPage = new("UI.MasterPage");
@@ -139,8 +140,8 @@ public static class GameControls
                 ]),
                 Input.Map(TextEntry, 400, [
                     Bind.Action(Controls.Key(KeyboardKey.Enter), UiSearchFinish),
-                    Bind.Action(Controls.Key(KeyboardKey.Escape), UiSearchFinish),
-                    Bind.Action(Controls.Gamepad(GamepadButton.East), UiSearchFinish)
+                    Bind.Action(Controls.Key(KeyboardKey.Escape), UiCancel),
+                    Bind.Action(Controls.Gamepad(GamepadButton.East), UiCancel)
                 ]),
                 Input.Map(
                     Dialogue,
@@ -161,6 +162,7 @@ public static class GameControls
                     Ui,
                     100,
                     [
+                        Bind.Action(Controls.Key(KeyboardKey.Y), DairyPage),
                         Bind.Action(Controls.Key(KeyboardKey.G), GrandPage),
                         Bind.Action(Controls.Key(KeyboardKey.T), CirclePage),
                         Bind.Action(Controls.Key(KeyboardKey.H), MasterPage),

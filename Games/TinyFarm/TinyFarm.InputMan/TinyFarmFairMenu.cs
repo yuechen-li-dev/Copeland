@@ -38,7 +38,9 @@ public sealed partial class TinyFarmGame
     private void OpenFair()
     {
         Remark = null;
-        ProgrammeOpen = false;
+        contestIndex = -1;
+        confirmedEntry = null;
+        programmeSelected = false;
         fairSelection = State.Slice!.Fair!.Display ?? Collection().FirstOrDefault()?.Id;
         FairFocus = fairSelection is null ? FairChoice.Deliver : FairChoice.Display;
         if (FairChoiceAvailable(FairChoice.Enter))
@@ -75,6 +77,16 @@ public sealed partial class TinyFarmGame
 
     private void HandleFairInput(InputFrame input)
     {
+        if (input.WasPressed(GameControls.Kitchen) && Definitions.Contests.Events.Count > 0)
+        {
+            NextProgramme();
+            return;
+        }
+        if (ContestOpen)
+        {
+            HandleContestInput(input);
+            return;
+        }
         if (ProgrammeOpen)
         {
             HandleFestivalInput(input);

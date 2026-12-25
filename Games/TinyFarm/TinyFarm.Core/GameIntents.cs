@@ -58,6 +58,15 @@ namespace TinyFarm.Core;
 [JsonDerivedType(typeof(BrewIntent), "brew")]
 [JsonDerivedType(typeof(CellarIntent), "cellar")]
 [JsonDerivedType(typeof(FeastIntent), "feast")]
+[JsonDerivedType(typeof(GrazingIntent), "grazing")]
+[JsonDerivedType(typeof(DairyIntent), "dairy")]
+[JsonDerivedType(typeof(WoolIntent), "wool")]
+[JsonDerivedType(typeof(DigIntent), "woodland-dig")]
+[JsonDerivedType(typeof(ContestIntent), "contest")]
+[JsonDerivedType(typeof(NurseryIntent), "nursery")]
+[JsonDerivedType(typeof(BurrowIntent), "guild-burrow")]
+[JsonDerivedType(typeof(BarnIntent), "barn")]
+[JsonDerivedType(typeof(PastureIntent), "pasture")]
 [JsonDerivedType(typeof(GlassIntent), "glass-garden")]
 [JsonDerivedType(typeof(HarbourIntent), "harbour")]
 [JsonDerivedType(typeof(FerryIntent), "ferry")]
@@ -242,7 +251,14 @@ public enum IntentReason
     HarbourUnavailable,
     GlassUnavailable,
     FeastUnavailable,
-    CellarUnavailable
+    CellarUnavailable,
+    PastureUnavailable,
+    BarnUnavailable,
+    GrazingUnavailable,
+    DairyUnavailable,
+    WoolUnavailable,
+    BurrowUnavailable,
+    NurseryUnavailable
 }
 
 public enum GameEventKind
@@ -317,7 +333,16 @@ public enum GameEventKind
     HarbourChanged,
     GlassChanged,
     FeastChanged,
-    CellarChanged
+    CellarChanged,
+    PastureChanged,
+    BarnChanged,
+    GrazingChanged,
+    DairyChanged,
+    WoolChanged,
+    BurrowChanged,
+    ContestJudged,
+    NurseryChanged,
+    GuardBlocked
 }
 
 public enum DialogueTopic

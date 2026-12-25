@@ -8,9 +8,23 @@ public sealed partial class TinyFarmGame
     public TradePage ShopPage { get; private set; }
     public int TradeIndex { get; private set; }
     public string TradeNotice { get; private set; } = "";
-    public IReadOnlyList<TradeOffer> TradeRows => TinyFarmCommerce.Offers(State, Definitions, ShopPage);
+    public IReadOnlyList<TradeOffer> TradeRows
+    {
+        get
+        {
+            var rows = TinyFarmCommerce.Offers(State, Definitions, ShopPage);
+            return ShopPage == TradePage.Butcher
+                ? rows.Where(row => row.Intent.Action == TradeAction.Provision).ToArray() : rows;
+        }
+    }
 
-    public int TradePageCount => TinyFarmGold.Wave(State) > 0 ? 7 : 6;
+    public TradeOffer FeedOffer => TinyFarmCommerce.Offers(State, Definitions, TradePage.Butcher)
+        .Where(row => row.Intent.Action == TradeAction.Barter).ElementAt(TradeIndex);
+
+    public TradePage[] TradePages => Enum.GetValues<TradePage>()
+        .Where(page => page != TradePage.Crock || TinyFarmGold.Wave(State) > 0)
+        .Where(page => page is not (TradePage.Guild or TradePage.Smoke) || TinyFarmGuild.Enabled(State))
+        .Where(page => page != TradePage.Butcher || TinyFarmProvisioner.Enabled(State)).ToArray();
 
     private void OpenTrade()
     {
@@ -36,9 +50,9 @@ public sealed partial class TinyFarmGame
         bool left = input.WasPressed(GameControls.UiLeft);
         if (left || input.WasPressed(GameControls.UiRight))
         {
-            int pages = TradePageCount;
-            int next = ((int)ShopPage + (left ? -1 : 1) + pages) % pages;
-            SelectTrade((TradePage)next, 0);
+            var pages = TradePages;
+            int next = (Array.IndexOf(pages, ShopPage) + (left ? -1 : 1) + pages.Length) % pages.Length;
+            SelectTrade(pages[next], 0);
         }
         bool up = input.WasPressed(GameControls.UiUp);
         if (up || input.WasPressed(GameControls.UiDown))
@@ -46,7 +60,11 @@ public sealed partial class TinyFarmGame
             int count = TradeRows.Count;
             SelectTrade(ShopPage, (TradeIndex + (up ? -1 : 1) + count) % count);
         }
-        if (input.WasPressed(GameControls.UiConfirm))
+        if (ShopPage == TradePage.Butcher && input.WasPressed(GameControls.Kitchen))
+        {
+            ApplyTrade(barter: true);
+        }
+        else if (input.WasPressed(GameControls.UiConfirm))
         {
             ApplyTrade();
         }
@@ -70,11 +88,11 @@ public sealed partial class TinyFarmGame
         return null;
     }
 
-    private void ApplyTrade()
+    private void ApplyTrade(bool barter = false)
     {
-        var offer = TradeRows[TradeIndex];
+        var offer = barter ? FeedOffer : TradeRows[TradeIndex];
         int wait = TinyFarmCommerce.WaitMinutes(State, offer.Intent.Action);
-        if (wait > 0)
+        if (!barter && wait > 0)
         {
             Execute(new WaitIntent(wait));
             TradeNotice = offer.Intent.Action == TradeAction.Collect
@@ -89,6 +107,10 @@ public sealed partial class TinyFarmGame
             return;
         }
         int before = 0;
+        if (offer.Intent.Action == TradeAction.Outfit)
+        {
+            before = TinyFarmFriendships.Get(State, TinyFarmProvisioner.Hilda).Points;
+        }
         if (offer.Intent.Action == TradeAction.Deliver)
         {
             var client = TinyFarmCommerce.Commission(State, Definitions).Client;
@@ -99,6 +121,8 @@ public sealed partial class TinyFarmGame
             var keeper = TinyFarmCommerce.Counter(ShopPage)!.Keeper;
             before = TinyFarmFriendships.Get(State, keeper).Points;
         }
+        bool learn = offer.Intent.Product?.Value is "bacon" or "egg"
+            && State.Actor(TinyFarmIds.Player).Rpg?.Crafting?.Knows(TinyFarmProvisioner.Breakfast) == false;
         var result = Execute(offer.Intent).Results[0];
         if (result.Status != IntentResultStatus.Accepted)
         {
@@ -106,11 +130,34 @@ public sealed partial class TinyFarmGame
                 ? "Make room in your bag first." : "Trade unavailable. Check the offer again.";
             return;
         }
-        TradeIndex = Math.Min(TradeIndex, TradeRows.Count - 1);
+        var refreshed = TradeRows;
+        TradeIndex = Math.Min(TradeIndex, refreshed.Count - 1);
+        if (offer.Intent.Action == TradeAction.Collect && offer.Intent.Product is ProductId milled)
+        {
+            // Keep the same recipe in reach when milling several bags in a row.
+            for (int i = 0; i < refreshed.Count; i++)
+            {
+                if (refreshed[i].Intent.Product == milled)
+                {
+                    TradeIndex = i;
+                    break;
+                }
+            }
+        }
         TradeNotice = offer.Intent.Action switch
         {
+            TradeAction.Barter or TradeAction.Provision when learn =>
+                $"{offer.Label} packed. Hilda gives you her recipe! Fry one bacon and one egg at your stove.",
+            TradeAction.Barter => $"{offer.Label} packed. The wagon takes {offer.Inputs.Sum(row => row.Count)} feed.",
+            TradeAction.Grind when offer.Coins == 0 => "Feed on the stones. Hilda has paid Ada for the work.",
             TradeAction.Accept => "Job taken. Return to the square with the goods within three days.",
-            TradeAction.Deliver or TradeAction.MillBrew or TradeAction.TavernBrew => Receipt(result.Events[0].Target!.Value, before, offer.Coins),
+            TradeAction.GuildSale => $"Hilda pays {offer.Coins}c. The guild seal goes on the wrapper.",
+            TradeAction.DressGame => "Pheasant fillet packed. Enter the smoke yard under the green banner.",
+            TradeAction.Identify => "Amber jelly! Sell the sealed jar here or glaze pork in the oak house.",
+            TradeAction.Smoke => "Fire lit. The batch will keep until you collect it.",
+            TradeAction.Unrack => "Batch collected. Pack a trail roll or warden pie below.",
+            TradeAction.PackRation => $"{offer.Label} packed. R in Old Burrow to eat or supply Hilda's scouts.",
+            TradeAction.Outfit or TradeAction.Deliver or TradeAction.MillBrew or TradeAction.TavernBrew => Receipt(result.Events[0].Target!.Value, before, offer.Coins),
             TradeAction.Grind => $"Mill started   /   {-offer.Coins}c paid. You can leave and come back later.",
             TradeAction.Collect => $"{offer.Label} collected. Check your bag.",
             TradeAction.Pack => $"{offer.Label} sealed. Return to the farmhouse after dawn.",
@@ -120,6 +167,11 @@ public sealed partial class TinyFarmGame
             TradeAction.Sell => $"Sold one {offer.Label} for {offer.Coins}c.",
             _ => $"{offer.Label} added to your bag   /   {-offer.Coins}c paid."
         };
+        if (offer.Intent.Action == TradeAction.Barter && State.Slice?.Pasture is null
+            && State.Slice?.Wagon is { Lifetime: >= TinyFarmProvisioner.Target })
+        {
+            TradeNotice = $"{offer.Label} packed. Hilda will visit the west gate of your farm tomorrow.";
+        }
         Status = TradeNotice;
     }
 

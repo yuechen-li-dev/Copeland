@@ -55,6 +55,49 @@ public static class TinyFarmChapterUpgrade
     public static JsonNode AddCommerce(JsonNode node, TinyFarmDefinitions current) =>
         UpgradeVillage(node, current, TinyFarmCommerce.Prefix);
 
+    public static JsonNode AddShow(JsonNode node, TinyFarmDefinitions current) =>
+        UpgradeVillage(node, current, TinyFarmShow.Prefix);
+
+    public static JsonNode AddNursery(JsonNode node, TinyFarmDefinitions current) =>
+        UpgradeVillage(node, current, TinyFarmNursery.Prefix);
+
+    public static JsonNode AddGuild(JsonNode node, TinyFarmDefinitions current) =>
+        UpgradeVillage(node, current, TinyFarmGuild.Prefix);
+
+    public static JsonNode AddWoodland(JsonNode node, TinyFarmDefinitions current) =>
+        UpgradeVillage(node, current, TinyFarmWoodland.Prefix);
+
+    public static JsonNode AddWool(JsonNode node, TinyFarmDefinitions current) =>
+        UpgradeVillage(node, current, TinyFarmWool.Prefix);
+
+    public static JsonNode AddDairy(JsonNode node, TinyFarmDefinitions current) =>
+        UpgradeVillage(node, current, TinyFarmDairy.Prefix);
+
+    public static JsonNode AddGrazing(JsonNode node, TinyFarmDefinitions current) =>
+        UpgradeVillage(node, current, TinyFarmGrazing.Prefix);
+
+    public static JsonNode AddBarn(JsonNode node, TinyFarmDefinitions current) =>
+        UpgradeVillage(node, current, TinyFarmBarn.Prefix);
+
+    public static JsonNode AddPasture(JsonNode node, TinyFarmDefinitions current)
+    {
+        var type = TinyFarmDeliverancePersistence.SnapshotJson;
+        var saved = UpgradeVillage(node, current, TinyFarmPasture.Prefix).Deserialize(type)!;
+        TinyFarmPasture.Invite(saved.World, TinyFarmCommerce.Today(saved.World));
+        return JsonSerializer.SerializeToNode(saved, type)!;
+    }
+
+    public static JsonNode AddBreakfast(JsonNode node, TinyFarmDefinitions current) =>
+        UpgradeVillage(node, current, TinyFarmBreakfast.Prefix);
+
+    public static JsonNode AddProvisioner(JsonNode node, TinyFarmDefinitions current)
+    {
+        var type = TinyFarmDeliverancePersistence.SnapshotJson;
+        var renamed = UpgradeVillage(node, current, TinyFarmProvisioner.Prefix).Deserialize(type)!;
+        var world = TinyFarmProvisionContent.Populate(renamed.World, current);
+        return JsonSerializer.SerializeToNode(renamed with { World = world }, type)!;
+    }
+
     public static JsonNode AddGrand(JsonNode node, TinyFarmDefinitions current) =>
         UpgradeVillage(node, current, TinyFarmGrand.Prefix);
 

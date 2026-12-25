@@ -173,7 +173,7 @@ public sealed partial class TinyFarmResolver
             {
                 continue;
             }
-            string station = TinyFarmCalendar.Date(day).Day == TinyFarmFair.ShowDay ? "fair" : "home";
+            string station = TinyFarmEvents.Harvest.FallsOn(day) ? "fair" : "home";
             var stop = Scenes.GetAnchor(new SceneAnchorId($"{house.Resident.Value}.{station}"));
             var agent = new TinyFarmAgentState(house.Role.ToLowerInvariant().Replace(' ', '-'),
                 TinyFarmAgentKind.Character, TinyFarmAgentControl.Schedule, new TinyFarmAgentHealth(12, 12),

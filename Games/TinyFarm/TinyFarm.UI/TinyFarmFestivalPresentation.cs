@@ -102,7 +102,9 @@ internal static partial class TinyFarmMenuPresentation
             hint = game.FairNotice;
         }
         Label("hint", hint, 79, 603, 1116, true);
-        Label("help", "LEFT / RIGHT   Activity     UP / DOWN   Choose     ENTER   Join     *   Completed", 79, 640, 1126);
+        Label("help", "LEFT / RIGHT   Activity     UP / DOWN   Choose     ENTER   Join", 79, 640, 1126);
+
+        ContestLink(nodes, game);
 
         static string Note(char pitch) => pitch == 'L' ? "LOW" : "HIGH";
 

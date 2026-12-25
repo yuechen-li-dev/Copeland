@@ -70,7 +70,7 @@ public sealed class TinyFarmApp : IGame
             game.Persistence.Validate,
             Restore)
         {
-            Version = 26,
+            Version = 37,
             Migrations =
             [
                 new GameSaveMigration(1, node => TinyFarmChapterUpgrade.AddCalendar(node, TinyFarmCalendarContent.Load())),
@@ -97,7 +97,18 @@ public sealed class TinyFarmApp : IGame
                 new GameSaveMigration(22, node => TinyFarmChapterUpgrade.AddVault(node, TinyFarmVaultContent.Load())),
                 new GameSaveMigration(23, node => TinyFarmChapterUpgrade.AddMaster(node, TinyFarmMasterContent.Load())),
                 new GameSaveMigration(24, node => TinyFarmChapterUpgrade.AddCircle(node, TinyFarmCircleContent.Load())),
-                new GameSaveMigration(25, node => TinyFarmChapterUpgrade.AddGrand(node, game.Definitions))
+                new GameSaveMigration(25, node => TinyFarmChapterUpgrade.AddGrand(node, TinyFarmGrandContent.Load())),
+                new GameSaveMigration(26, node => TinyFarmChapterUpgrade.AddProvisioner(node, TinyFarmProvisionContent.Load())),
+                new GameSaveMigration(27, node => TinyFarmChapterUpgrade.AddBreakfast(node, TinyFarmBreakfastContent.Load())),
+                new GameSaveMigration(28, node => TinyFarmChapterUpgrade.AddPasture(node, TinyFarmPastureContent.Load())),
+                new GameSaveMigration(29, node => TinyFarmChapterUpgrade.AddBarn(node, TinyFarmBarnContent.Load())),
+                new GameSaveMigration(30, node => TinyFarmChapterUpgrade.AddGrazing(node, TinyFarmBarnContent.WithPaddocks())),
+                new GameSaveMigration(31, node => TinyFarmChapterUpgrade.AddDairy(node, TinyFarmBarnContent.WithDairy())),
+                new GameSaveMigration(32, node => TinyFarmChapterUpgrade.AddWool(node, TinyFarmWoolContent.BeforeWoodland())),
+                new GameSaveMigration(33, node => TinyFarmChapterUpgrade.AddWoodland(node, TinyFarmWoolContent.Load())),
+                new GameSaveMigration(34, node => TinyFarmChapterUpgrade.AddGuild(node, TinyFarmGuildContent.Load())),
+                new GameSaveMigration(35, node => TinyFarmChapterUpgrade.AddNursery(node, TinyFarmNurseryContent.Load())),
+                new GameSaveMigration(36, node => TinyFarmChapterUpgrade.AddShow(node, game.Definitions))
             ],
             Legacy = () => TinyFarmLegacySaves.Import(legacy, game.Definitions),
         };
@@ -119,7 +130,7 @@ public sealed class TinyFarmApp : IGame
     {
         get
         {
-            if (game.IsAgentMenu && game.Menus.SearchFocused)
+            if (game.NamingAnimal || game.IsAgentMenu && game.Menus.SearchFocused)
             {
                 return [TinyFarmShellInput.Text];
             }
@@ -238,7 +249,9 @@ public sealed class TinyFarmApp : IGame
         }
         if (words.Length == 2 && words[0] == "approach")
         {
-            new TinyFarmWalkthrough(game).ApproachObject(SceneObjectKind.Portal, words[1]);
+            var scene = game.Definitions.Scenes.Get(game.State.ActorScene(TinyFarmIds.Player).Scene);
+            var target = scene.Object(new SceneObjectId(words[1]));
+            new TinyFarmWalkthrough(game).ApproachObject(target.Kind, words[1]);
             return true;
         }
         if (words.Length != 2 || words[0] != "walk")
@@ -295,6 +308,7 @@ public sealed class TinyFarmApp : IGame
                 walkthrough.Walk(new GridPosition(8, 6));
                 break;
             case "elias":
+            case "hilda":
             case "iona":
             case "corin":
             case "ada":
@@ -332,6 +346,12 @@ public sealed class TinyFarmApp : IGame
                 break;
             case "cave":
                 walkthrough.Portal("dungeon-entrance");
+                break;
+            case "slime":
+                walkthrough.Approach(game.State.Slice!.SlimePosition);
+                break;
+            case "leave-burrow":
+                walkthrough.LeaveBurrow();
                 break;
             case "burrow":
                 game.Start();
@@ -440,6 +460,91 @@ public sealed class TinyFarmApp : IGame
                 facts.Set("tinyfarm.grand.score", TinyFarmGrand.Score(entry, game.Keepsake?.Day ?? TinyFarmFair.NextShow(state)));
             }
         }
+        var nursery = TinyFarmNursery.Book(state);
+        facts.Set("tinyfarm.family.retired", nursery.Retired.Count);
+        facts.Set("tinyfarm.family.mate", nursery.Pending?.Mate.ToString() ?? "none");
+        facts.Set("tinyfarm.family.last", nursery.Retired.LastOrDefault()?.Animal.Name ?? "none");
+        foreach (var resident in TinyFarmNursery.Residents(state))
+        {
+            var line = TinyFarmNursery.Line(state, resident.Home);
+            string family = "tinyfarm.family." + resident.Home.ToString().ToLowerInvariant();
+            facts.Set(family + ".gen", line.Generation);
+            facts.Set(family + ".coat", line.Coat.ToString());
+            facts.Set(family + ".temper", resident.Temper.ToString());
+            facts.Set(family + ".name", resident.Name);
+            facts.Set(family + ".trust", resident.Trust);
+            facts.Set(family + ".output", resident.Output);
+            facts.Set(family + ".fed", resident.Fed);
+        }
+        var guild = TinyFarmGuild.Progress(state);
+        facts.Set("tinyfarm.guild.trap", guild.Trapped);
+        facts.Set("tinyfarm.guild.caught", guild.Caught);
+        facts.Set("tinyfarm.guild.sample", guild.SampleWaiting);
+        facts.Set("tinyfarm.guild.slain", guild.Slain);
+        facts.Set("tinyfarm.guild.sales", guild.Sales);
+        facts.Set("tinyfarm.guild.assayed", guild.Identified);
+        facts.Set("tinyfarm.guild.dressed", guild.Dressed);
+        facts.Set("tinyfarm.guild.trips", guild.Trips);
+        facts.Set("tinyfarm.guild.alder", guild.Alder);
+        facts.Set("tinyfarm.guild.oak", guild.Oak);
+        facts.Set("tinyfarm.guild.guard", guild.Guard);
+        facts.Set("tinyfarm.guild.hp", state.Slice?.Health ?? 0);
+        foreach (var item in TinyFarmGuild.Items)
+        {
+            facts.Set("tinyfarm.guild." + item.Id.Value, state.ProductCount(TinyFarmIds.Player, item.Id));
+        }
+        var wool = TinyFarmWool.Progress(state);
+        facts.Set("tinyfarm.wool.count", wool.Animals.Count);
+        facts.Set("tinyfarm.wood.trips", wool.Hunt?.Trips ?? 0);
+        facts.Set("tinyfarm.wood.find", wool.Hunt?.Find.ToString() ?? "none");
+        facts.Set("tinyfarm.wood.ivory", wool.Hunt?.Ivory ?? 0);
+        facts.Set("tinyfarm.wood.brush", wool.Brush ? "yes" : "no");
+        facts.Set("tinyfarm.wood.trail", TinyFarmWoodland.Trail(TinyFarmCommerce.Today(state)).ToString());
+        foreach (var find in TinyFarmWoodland.Finds)
+        {
+            facts.Set("tinyfarm.wood." + find.Id.Value, state.ProductCount(TinyFarmIds.Player, find.Id));
+        }
+        facts.Set("tinyfarm.wool.samples", wool.Samples.Count);
+        facts.Set("tinyfarm.wool.tub", wool.Bath?.Stage.ToString() ?? "empty");
+        facts.Set("tinyfarm.wool.last", wool.Samples.FirstOrDefault()?.Producer ?? "none");
+        facts.Set("tinyfarm.wool.page", game.WoolPage.ToString());
+        facts.Set("tinyfarm.wool.notice", game.WoolNotice);
+        foreach (var animal in wool.Animals)
+        {
+            string id = "tinyfarm." + animal.Kind.ToString().ToLowerInvariant();
+            facts.Set(id + ".name", animal.Name);
+            facts.Set(id + ".goal", animal.Goal.ToString());
+            facts.Set(id + ".growth", animal.Growth);
+            facts.Set(id + ".coat", animal.Coat);
+            facts.Set(id + ".trust", animal.Trust);
+            facts.Set(id + ".rack", animal.Rack.Count);
+            foreach (var stage in Enum.GetValues<YarnStage>())
+            {
+                if (animal.Kind == FibreKind.Pig && stage != YarnStage.Raw)
+                {
+                    continue;
+                }
+                var product = TinyFarmWool.Item(animal.Kind, stage).Id;
+                facts.Set(id + "." + stage.ToString().ToLowerInvariant(), state.ProductCount(TinyFarmIds.Player, product));
+            }
+        }
+        var dairy = TinyFarmDairy.Progress(state);
+        facts.Set("tinyfarm.dairy.started", dairy.Started);
+        facts.Set("tinyfarm.dairy.hearth", dairy.Generation(DairyCulture.Hearth));
+        facts.Set("tinyfarm.dairy.brook", dairy.Generation(DairyCulture.Brook));
+        facts.Set("tinyfarm.dairy.notes", dairy.Journal.Count);
+        facts.Set("tinyfarm.dairy.last", dairy.Journal.FirstOrDefault()?.Product.Value ?? "none");
+        facts.Set("tinyfarm.dairy.origin", dairy.Journal.FirstOrDefault()?.Batch.Source?.Name ?? "plain");
+        facts.Set("tinyfarm.dairy.milk", state.ProductCount(TinyFarmIds.Player, TinyFarmBarn.Milk));
+        facts.Set("tinyfarm.dairy.age", dairy.Upper?.Age(TinyFarmCommerce.Today(state)) ?? -1);
+        if (game.Screen == TinyFarmScreen.Cellar && game.BookPage == CellarPage.Dairy)
+        {
+            facts.Set("tinyfarm.dairy.station", game.DairyStation);
+            facts.Set("tinyfarm.dairy.choice", game.SelectedMilk?.Source?.Name ?? "plain");
+            facts.Set("tinyfarm.dairy.recipe", game.MilkRecipe.ToString());
+            facts.Set("tinyfarm.dairy.culture", game.MilkCulture.ToString());
+            facts.Set("tinyfarm.dairy.notice", game.CellarNotice);
+        }
         var circle = TinyFarmCircle.Progress(state);
         facts.Set("tinyfarm.circle.history", circle.History.Count);
         facts.Set("tinyfarm.circle.recipes", circle.Guests.Count(row => row.Cooked > 0));
@@ -478,6 +583,66 @@ public sealed class TinyFarmApp : IGame
         facts.Set("tinyfarm.wading", game.Host.Session.Field.Contains(playerScene.Scene, playerScene.WorldPosition));
         facts.Set("tinyfarm.water-disturbed", game.Host.Session.Field.RecentEvents.Any(item => item.Kind == "movement-disturbance"));
         facts.Set("tinyfarm.search", game.Menus.Search);
+        if (game.Screen == TinyFarmScreen.Fields && game.FieldBed is { } bed && game.State.Slice?.Fields is { } fields)
+        {
+            var soil = fields.Soil(bed.Id);
+            facts.Set("tinyfarm.bed.fertility", soil.Fertility);
+            facts.Set("tinyfarm.bed.health", soil.Health);
+        }
+        facts.Set("tinyfarm.barn", game.State.Slice?.Barn?.Herd.Count ?? 0);
+        if (game.State.Slice?.Barn is { } barn)
+        {
+            if (barn.Grazing is { } land)
+            {
+                facts.Set("tinyfarm.hay", land.Hay);
+                facts.Set("tinyfarm.feeder", land.Feeder.ToString());
+                facts.Set("tinyfarm.manure", land.Manure);
+                facts.Set("tinyfarm.compost", land.Compost);
+                facts.Set("tinyfarm.heap", land.ReadyDay);
+                facts.Set("tinyfarm.grazing", land.Mode.ToString());
+                foreach (var side in Enum.GetValues<PaddockSide>())
+                {
+                    var plot = land.Get(side);
+                    string field = "tinyfarm." + side.ToString().ToLowerInvariant();
+                    facts.Set(field + ".crop", plot.Crop?.ToString() ?? "bare");
+                    facts.Set(field + ".stock", plot.Portions);
+                    facts.Set(field + ".soil", plot.Soil);
+                }
+            }
+            foreach (var animal in barn.Herd)
+            {
+                string key = "tinyfarm." + animal.Kind.ToString().ToLowerInvariant();
+                facts.Set(key + ".name", animal.Name);
+                facts.Set(key + ".growth", animal.Growth);
+                facts.Set(key + ".goal", animal.Goal.ToString());
+                facts.Set(key + ".met", animal.Met);
+                facts.Set(key + ".trust", animal.Trust);
+                facts.Set(key + ".rack", animal.Meals.Count);
+                facts.Set(key + ".milk", animal.Yield(TinyFarmCommerce.Today(game.State)));
+                facts.Set(key + ".bottles", animal.Bottles);
+                string meal = animal.Breakfast?.ToString() ?? "none";
+                if (animal.FieldMeal is { } pastureMeal)
+                {
+                    meal = pastureMeal.Crop?.ToString() ?? "Hay";
+                }
+                facts.Set(key + ".meal", meal);
+            }
+        }
+        if (game.State.Slice?.Pasture is { } yard)
+        {
+            facts.Set("tinyfarm.pasture", yard.Coop > 0 ? "coop" : yard.Gate > 0 ? "gate" : "invited");
+            facts.Set("tinyfarm.hens", yard.Flock.Count);
+            facts.Set("tinyfarm.trough", yard.Feed.Count);
+            facts.Set("tinyfarm.nest", yard.Eggs);
+            for (int i = 0; i < yard.Flock.Count; i++)
+            {
+                var bird = yard.Flock[i];
+                facts.Set($"tinyfarm.hen{i}.name", bird.Name);
+                facts.Set($"tinyfarm.hen{i}.growth", bird.Growth);
+                facts.Set($"tinyfarm.hen{i}.trust", bird.Trust);
+                facts.Set($"tinyfarm.hen{i}.morning", bird.Morning.ToString());
+            }
+        }
         facts.Set("tinyfarm.search-focused", game.Menus.SearchFocused);
         facts.Set("tinyfarm.inspector-visible", game.Presentation.InspectorVisible);
         facts.Set("tinyfarm.stats-agent", game.Menus.StatsAgent.Value);
@@ -521,6 +686,18 @@ public sealed class TinyFarmApp : IGame
         facts.Set("tinyfarm.wood", state.ProductCount(TinyFarmIds.Player, TinyFarmIds.Wood));
         facts.Set("tinyfarm.rock-salt", state.ProductCount(TinyFarmIds.Player, TinyFarmFerry.Salt));
         facts.Set("tinyfarm.packet-day", state.Slice?.Lane?.PacketDay ?? 0);
+        var album = TinyFarmContests.Album(state);
+        facts.Set("tinyfarm.show.entries", album.Count);
+        facts.Set("tinyfarm.show.gold", TinyFarmShow.Wins(state).Count());
+        facts.Set("tinyfarm.show.winner", album.FirstOrDefault()?.Entry.Producer?.Name ?? "none");
+        facts.Set("tinyfarm.show.greeting", game.Remark?.Text ?? "none");
+        if (game.Screen == TinyFarmScreen.Fair && game.ContestOpen)
+        {
+            facts.Set("tinyfarm.show.page", game.BrowsingAwards ? "honours" : game.ContestCategory.Id);
+            facts.Set("tinyfarm.show.exhibit", game.Exhibit?.Title ?? "none");
+            facts.Set("tinyfarm.show.score", game.Exhibit?.Score.Points ?? 0);
+            facts.Set("tinyfarm.show.result", game.Judged?.Ribbon.ToString() ?? "none");
+        }
         var festival = TinyFarmFestival.Today(state);
         facts.Set("tinyfarm.festival", TinyFarmFestival.Playing(state));
         facts.Set("tinyfarm.bells", festival.Rang);
@@ -573,6 +750,14 @@ public sealed class TinyFarmApp : IGame
         {
             facts.Set($"tinyfarm.dish.{dish.Id.Value}", state.ProductCount(TinyFarmIds.Player, dish.Id));
         }
+        facts.Set("tinyfarm.plates", game.BreakfastCount);
+        facts.Set("tinyfarm.board-dish", TinyFarmBreakfast.Special(state)?.Id ?? "none");
+        if (game.AtBreakfast)
+        {
+            facts.Set("tinyfarm.plate", game.BreakfastDish.Id);
+            facts.Set("tinyfarm.plate-sp", game.CraftQuote.SpiritCost);
+            facts.Set("tinyfarm.plate-ready", game.CraftQuote.IngredientsAvailable);
+        }
         facts.Set("tinyfarm.peppers", state.ProductCount(TinyFarmIds.Player, TinyFarmKitchen.Pepper));
         facts.Set("tinyfarm.sauce", state.ProductCount(TinyFarmIds.Player, TinyFarmKitchen.Sauce));
         facts.Set("tinyfarm.technique", game.Technique.ToString());
@@ -584,6 +769,19 @@ public sealed class TinyFarmApp : IGame
         facts.Set("tinyfarm.seeds", state.ProductCount(TinyFarmIds.Player, TinyFarmIds.TurnipSeed));
         var commerce = TinyFarmCommerce.Progress(state);
         facts.Set("tinyfarm.trade-page", game.ShopPage.ToString());
+        var wagon = TinyFarmProvisioner.Ledger(state);
+        facts.Set("tinyfarm.wagon", wagon.Portions);
+        facts.Set("tinyfarm.wagon.previous", wagon.Previous);
+        facts.Set("tinyfarm.feed", TinyFarmProvisioner.FeedCount(state));
+        foreach (var item in TinyFarmProvisioner.Stock)
+        {
+            facts.Set("tinyfarm.provisions." + item.Id, state.ProductCount(TinyFarmIds.Player, item.Product));
+        }
+        facts.Set("tinyfarm.breakfast", state.ProductCount(TinyFarmIds.Player, TinyFarmProvisioner.Skillet));
+        if (game.Screen == TinyFarmScreen.Trade)
+        {
+            facts.Set("tinyfarm.offer", game.TradeRows[game.TradeIndex].Intent.Product?.Value ?? "none");
+        }
         facts.Set("tinyfarm.trade-notice", game.TradeNotice);
         facts.Set("tinyfarm.wheat", state.ProductCount(TinyFarmIds.Player, TinyFarmCommerce.Wheat));
         facts.Set("tinyfarm.flour", state.ProductCount(TinyFarmIds.Player, TinyFarmCommerce.Flour));

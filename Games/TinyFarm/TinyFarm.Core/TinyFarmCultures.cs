@@ -60,7 +60,8 @@ public static class TinyFarmCultures
     public static Flavour Goal(Pickle recipe) => Palates[(int)recipe].Goal;
 
     public static int Experience(TinyFarmState state) =>
-        (state.Slice?.Cellar?.Book?.Experience ?? 0) + (state.Slice?.Brewery?.Experience ?? 0);
+        (state.Slice?.Cellar?.Book?.Experience ?? 0) + (state.Slice?.Brewery?.Experience ?? 0)
+        + (state.Slice?.Dairy?.Experience ?? 0);
 
     public static int Level(int xp) => xp switch
     {
@@ -208,7 +209,8 @@ public static class TinyFarmCultures
             }
             remaining -= note.XP;
             day = note.Lifted;
-            if (remaining < 0 || (int)batch.Style >= Level(remaining + (state.Slice?.Brewery?.Experience ?? 0))
+            if (remaining < 0 || (int)batch.Style >= Level(remaining + (state.Slice?.Brewery?.Experience ?? 0)
+                    + (state.Slice?.Dairy?.Experience ?? 0))
                 || batch.Culture == JarCulture.Abbey && remaining == 0)
             {
                 throw new InvalidDataException("Invalid cellar skill history.");

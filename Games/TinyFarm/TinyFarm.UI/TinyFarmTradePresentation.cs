@@ -25,12 +25,20 @@ internal static partial class TinyFarmMenuPresentation
         Label("purse", $"{coins} coins", 881, 68, 145, true);
         nodes.Add(StandardUI.Button("Close / ESC", TinyFarmUiActions.Close, 1032, 57, 168, style: TinyFarmUiTheme.Button()));
 
-        string[] titles = ["Store", "Sell crops", "Mill", "Smithy", "Tavern", "Commissions", "Crock"];
-        int tab = 1146 / game.TradePageCount;
-        foreach (TradePage page in Enum.GetValues<TradePage>().Take(game.TradePageCount))
+        string[] titles = ["Store", "Crops", "Mill", "Smithy", "Tavern", "Jobs", "Crock", "Butcher", "Guild", "Smoke"];
+        var pages = game.TradePages;
+        int tab = 1146 / pages.Length;
+        for (int index = 0; index < pages.Length; index++)
         {
+            var page = pages[index];
             nodes.Add(StandardUI.Button(titles[(int)page], TinyFarmUiActions.Shops[page],
-                68 + (int)page * tab, 114, tab - 10, style: TinyFarmUiTheme.Button(selected: game.ShopPage == page)));
+                68 + index * tab, 114, tab - 10, style: TinyFarmUiTheme.Button(selected: game.ShopPage == page)));
+        }
+
+        if (game.ShopPage == TradePage.Butcher)
+        {
+            ProvisionCounter(nodes, game, measurer);
+            return;
         }
 
         Panel("picture", 68, 167, 340, 411, 0x25483DFF);
@@ -42,6 +50,15 @@ internal static partial class TinyFarmMenuPresentation
             host = "Farmhouse pantry";
             hours = "One jar overnight";
         }
+        if (game.ShopPage == TradePage.Smoke)
+        {
+            host = "The Smoke Yard";
+            hours = "Open day and night";
+        }
+        if (game.ShopPage == TradePage.Guild)
+        {
+            host = "Hilda   /   Game counter";
+        }
         Label("host", host, 91, 509, 300, true);
         Label("hours", hours, 91, 540, 300);
 
@@ -51,8 +68,8 @@ internal static partial class TinyFarmMenuPresentation
         int end = paged ? Math.Min(first + 10, rows.Count) : rows.Count;
         if (paged)
         {
-            string label = first == 0 ? "More stock  >" : "<  First page";
-            int target = first == 0 ? 10 : 0;
+            string label = end < rows.Count ? "More stock  >" : "<  First page";
+            int target = end < rows.Count ? end : 0;
             nodes.Add(StandardUI.Button(label, TinyFarmUiActions.Offers[target], 428, 543, 334,
                 style: TinyFarmUiTheme.Button()));
         }
@@ -62,6 +79,20 @@ internal static partial class TinyFarmMenuPresentation
             string price = row.Coins == 0 ? "" : $"     {row.Coins:+0;-0}c";
             nodes.Add(StandardUI.Button(row.Label + price, TinyFarmUiActions.Offers[i],
                 428, 171 + (i - first) * spacing, 334, style: TinyFarmUiTheme.Button(selected: game.TradeIndex == i)));
+        }
+        if (game.ShopPage == TradePage.Guild)
+        {
+            var guild = TinyFarmGuild.Progress(state);
+            Label("log", "GUILD REGISTER", 442, 491, 317, true);
+            Label("trips", $"Sales {guild.Sales}    Expeditions {guild.Trips}", 442, 535, 317);
+        }
+        if (game.ShopPage == TradePage.Smoke)
+        {
+            var guild = TinyFarmGuild.Progress(state);
+            Label("houses", "FIRE WATCH", 442, 406, 317, true);
+            Label("alder", "Alder    " + TinyFarmGuild.Rack(today, guild.Alder, 1), 442, 451, 317);
+            Label("oak", "Oak       " + TinyFarmGuild.Rack(today, guild.Oak, 2), 442, 494, 317);
+            Label("pantry", $"Guard   {guild.Guard}", 442, 538, 317);
         }
         if (game.ShopPage == TradePage.Board)
         {
@@ -87,14 +118,17 @@ internal static partial class TinyFarmMenuPresentation
                     441, 381, 310, true);
             }
         }
-        if (game.ShopPage == TradePage.Mill && TinyFarmGold.Wave(state) > 0)
+        if (game.ShopPage == TradePage.Mill && (TinyFarmGold.Wave(state) > 0 || TinyFarmProvisioner.Enabled(state)))
         {
-            Label("mill", "WILLOW MILL", 442, 487, 312, true);
-            Label("millHint", "Collect here, even after hours.", 442, 529, 320);
+            if (rows.Count <= 6)
+            {
+                Label("mill", "WILLOW MILL", 442, 490, 312, true);
+                Label("millHint", "Collect here, even after hours.", 442, 529, 320);
+            }
         }
         else if (game.ShopPage == TradePage.Tavern && rows.Count > 6)
         {
-            if (rows.Count <= 8)
+            if (rows.Count == 7)
             {
                 Label("house", "U   Table with Bram", 442, 550, 312, true);
             }

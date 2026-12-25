@@ -58,16 +58,22 @@ public sealed partial class TinyFarmResolver
 
     private IntentResult ResolveFair(TinyFarmState state, ActorState actor, IntentEnvelope envelope, EnterFairIntent intent)
     {
-        if (!AtFairBoard(state, actor) || !TinyFarmFair.Open(state)
-            || TinyFarmFestival.Enabled(state) && !TinyFarmFestival.InSquare(state))
+        if (!AtFairBoard(state, actor))
         {
             return Rejected(envelope, IntentReason.FairClosed);
         }
         FairProgress fair = state.Slice!.Fair!;
         int day = TinyFarmFair.Today(state);
-        if (fair.Last?.Day == day)
+        // The original farm-only chapter predates the move into town.
+        var date = TinyFarmEvents.Harvest;
+        if (!TinyFarmFestival.Enabled(state))
         {
-            return Rejected(envelope, IntentReason.AlreadyEntered);
+            date = date with { Venue = TinyFarmSceneIds.Farm };
+        }
+        var reason = date.Admission(state, day, fair.Last?.Day == day);
+        if (reason != IntentReason.None)
+        {
+            return Rejected(envelope, reason);
         }
         ItemState? item = FindItem(state, intent.Item);
         if (item?.Specimen is not GiantSpecimen entry || item.Id != fair.Display || entry.Ship

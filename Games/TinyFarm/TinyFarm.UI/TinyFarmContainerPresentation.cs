@@ -137,7 +137,7 @@ internal static partial class TinyFarmMenuPresentation
         }
         foreach (CropDefinition crop in TinyFarmExchange.LocalCrops(game.Definitions))
         {
-            int y = 206 + 49 * crop.Seasons!.ArtRow;
+            int y = 199 + 43 * crop.Seasons!.ArtRow;
             bool active = crop.Id == game.Packet.Id;
             int level = TinyFarmFields.Level(state, crop.Id);
             string packet = game.CropName(crop.Id);
@@ -162,7 +162,10 @@ internal static partial class TinyFarmMenuPresentation
                     color: active ? TinyFarmUiTheme.Accent : TinyFarmUiTheme.Text));
             }
         }
-        nodes.Add(StandardUI.Label("Net per spot on fresh soil. Water daily and ship each harvest before 09:00.",
+        string note = game.Packet.Id == TinyFarmProvisioner.Soy
+            ? "Adds 4 fertility per plant. Mill the beans for feed, then barter at Hilda's red door by the south gate."
+            : "Net per spot on fresh soil. Water daily and ship each harvest before 09:00.";
+        nodes.Add(StandardUI.Label(note,
             72, 506, 1110, id: key.Child("estimate"), color: TinyFarmUiTheme.Text));
         int unit = game.Definitions.Item(game.Packet.SeedItemId).BuyPrice;
         bool free = game.Packet.Id == TinyFarmIds.TurnipCrop && TinyFarmSpring.NeedsStarterSeed(state, unit);

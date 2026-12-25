@@ -99,10 +99,13 @@ internal static class TinyFarmVillage
             layout[index] = new SceneLayoutRow(new SceneObjectId(id), x, y, width, height, 0);
         }
 
-        public void Solid(string id, string name, int x, int y, int width, int height)
+        public void Solid(string id, string name, int x, int y, int width, int height) =>
+            Landmark(id, name, x, y, width, height, blocksMovement: true);
+
+        public void Landmark(string id, string name, int x, int y, int width, int height, bool blocksMovement)
         {
             var key = new SceneObjectId(id);
-            objects.Add(new SceneObjectDefinition(key, SceneObjectKind.Landmark, name, true));
+            objects.Add(new SceneObjectDefinition(key, SceneObjectKind.Landmark, name, blocksMovement));
             layout.Add(new SceneLayoutRow(key, x, y, width, height, 0));
         }
 

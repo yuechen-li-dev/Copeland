@@ -663,6 +663,14 @@ public static class TinyFarmChunkedSaveCodec
         TinyFarmMaster.Validate(state);
         TinyFarmCircle.Validate(state);
         TinyFarmGrand.Validate(state, definitions);
+        TinyFarmProvisioner.Validate(state);
+        TinyFarmPasture.Validate(state);
+        TinyFarmNursery.Validate(state);
+        TinyFarmBarn.Validate(state);
+        TinyFarmDairy.Validate(state);
+        TinyFarmWool.Validate(state);
+        TinyFarmGuild.Validate(state);
+        TinyFarmContests.Validate(state, definitions);
         FairProgress? fair = state.Slice?.Fair;
         if ((state.Version >= TinyFarmState.FairSaveVersion) != (fair is not null))
         {
@@ -681,7 +689,7 @@ public static class TinyFarmChunkedSaveCodec
         if (fair.Last is FairResult result)
         {
             GiantSpecimen entry = result.Entry;
-            if (result.Day < 1 || result.Day > today || TinyFarmCalendar.Date(result.Day).Day != TinyFarmFair.ShowDay
+            if (result.Day < 1 || result.Day > today || !TinyFarmEvents.Harvest.FallsOn(result.Day)
                 || fair.Ribbons > 1 + (result.Day - 1) / TinyFarmCalendar.SeasonLength
                 || entry?.Care is null || entry.Ship || entry.Site.Value is null || entry.Care.Wet < 1
                 || !definitions.Crops.Any(row => row.Id == entry.Crop)

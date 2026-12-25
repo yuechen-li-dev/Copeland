@@ -30,13 +30,14 @@ public sealed partial class TinyFarmGame
     private static readonly CookingRecipeId[] DishSprites =
     [
         TinyFarmCraftingContent.Recipe, TinyFarmIds.SauteedHenOfTheWoodsRecipe, TinyFarmEconomyContent.Pickles,
-        TinyFarmEconomyContent.Rolls, TinyFarmEconomyContent.Stew, TinyFarmEconomyContent.Roast, TinyFarmVine.Slaw
+        TinyFarmEconomyContent.Rolls, TinyFarmEconomyContent.Stew, TinyFarmEconomyContent.Roast, TinyFarmVine.Slaw,
+        TinyFarmProvisioner.Breakfast
     ];
 
     public static int DishArt(CookingRecipeId id) => Array.IndexOf(DishSprites, id);
 
     public IEnumerable<CookingRecipeDefinition> StoveRecipes => Definitions.CookingRecipes
-        .Where(recipe => recipe.Crafting is not null && recipe.Note is null)
+        .Where(recipe => recipe.Crafting is not null && recipe.Note is null && TinyFarmBreakfast.Find(recipe.Id) is null)
         .OrderBy(recipe => recipe.Id == TinyFarmIds.SauteedHenOfTheWoodsRecipe ? -1 : DishArt(recipe.Id));
 
     public ItemDefinition[] StoveIngredients()
@@ -60,6 +61,16 @@ public sealed partial class TinyFarmGame
 
     private void HandleCraftInput(InputFrame input)
     {
+        if (input.WasPressed(GameControls.CirclePage) || input.WasPressed(GameControls.FruitPage))
+        {
+            ToggleBreakfast();
+            return;
+        }
+        if (AtBreakfast)
+        {
+            HandleBreakfastInput(input);
+            return;
+        }
         if (input.WasPressed(GameControls.Kitchen))
         {
             ToggleKitchen();
@@ -110,6 +121,16 @@ public sealed partial class TinyFarmGame
 
     private void HandleCraftAction(TinyFarmMenuMessage action)
     {
+        if (action is Command(Kind.Breakfast))
+        {
+            ToggleBreakfast();
+            return;
+        }
+        if (AtBreakfast)
+        {
+            HandleBreakfastAction(action);
+            return;
+        }
         if (action is Command(Kind.Kitchen))
         {
             ToggleKitchen();
@@ -193,6 +214,7 @@ public sealed partial class TinyFarmGame
             uiFlow.ReturnTo(TinyFarmScreen.Playing);
             uiFlow.Push(TinyFarmScreen.Crafting);
             CraftStation = station;
+            CraftingState.Breakfast = null;
             Status = TinyFarmKitchen.Open(State)
                 ? "Press X to try Amaru's kitchen notes or select a home recipe here."
                 : "Select a recipe or try one turnip and one water. The stove supplies water.";
@@ -227,6 +249,7 @@ public sealed partial class TinyFarmGame
                 IntentReason.InsufficientSpirit => "Not enough SP. Exhausted; ingredients retained. Eat or rest before trying again.",
                 IntentReason.ExperimentFailed => "No recipe matched. 2 SP spent; ingredients retained.",
                 IntentReason.MissingIngredient => "Missing ingredients. Nothing spent.",
+                IntentReason.InventoryFull => "Make space for the finished dish. Nothing spent.",
                 _ when result.Status == IntentResultStatus.Rejected => "Craft rejected: " + result.Reason + ". Nothing spent.",
                 _ => "Cooked! " + (result.Events.Any(item => item.Kind == GameEventKind.RecipeLearned) ? "Recipe discovered. " : "")
                     + result.Events.Where(item => item.Kind == GameEventKind.SpiritSpent).Sum(item => item.Amount) + " SP spent   /   "

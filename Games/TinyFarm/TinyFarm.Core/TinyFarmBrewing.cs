@@ -201,7 +201,8 @@ public static class TinyFarmBrewing
             }
             Check(batch);
             remaining -= Award(batch);
-            int priorXP = remaining + (state.Slice?.Cellar?.Book?.Experience ?? 0);
+            int priorXP = remaining + (state.Slice?.Cellar?.Book?.Experience ?? 0)
+                + (state.Slice?.Dairy?.Experience ?? 0);
             if (note.Bottled < Due(batch) || (int)batch.Style >= TinyFarmCultures.Level(priorXP))
             {
                 throw new InvalidDataException("Impossible brewing history.");

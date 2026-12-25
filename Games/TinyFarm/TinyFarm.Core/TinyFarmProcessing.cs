@@ -33,7 +33,8 @@ public static class TinyFarmProcessing
             "Sweet green slices under a layer of gold.", [new(Oil, 1), new(TinyFarmKitchen.Pepper, 2)])
     ];
 
-    public static FarmBatch? Find(ProductId? product) => Batches.FirstOrDefault(row => row.Output == product);
+    public static FarmBatch? Find(ProductId? product) => Batches.FirstOrDefault(row => row.Output == product)
+        ?? TinyFarmProvisioner.Feeds.FirstOrDefault(row => row.Output == product);
 
     public static void AddOffers(List<TradeOffer> offers, TinyFarmState state, TradeAction action)
     {
@@ -103,6 +104,7 @@ public static class TinyFarmProcessing
         if (log.MealDay < 0 || log.MealDay > today || log.MealDay > 0 && (wave == 0 || log.MealDay < arrival)
             || log.FirstJar < 0 || log.FirstJar > today || log.FirstJar > 0 && (wave == 0 || log.FirstJar <= arrival)
             || log.MillProduct is not null && (TinyFarmCommerce.Progress(state).MillReady == 0
+                || !TinyFarmProvisioner.Enabled(state) && TinyFarmProvisioner.Feeds.Any(feed => feed.Output == log.MillProduct)
                 || Find(log.MillProduct) is not { Action: TradeAction.Grind } mill || mill.Wave > wave)
             || log.Crock is null && log.Packed != 0
             || log.Crock is not null && (log.Packed < arrival || log.Packed > today

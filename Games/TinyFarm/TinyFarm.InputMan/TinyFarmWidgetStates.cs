@@ -37,6 +37,8 @@ internal sealed class TinyFarmPauseViewState
 
 internal sealed class TinyFarmCraftingViewState
 {
+    public BreakfastPage? Breakfast { get; set; }
+    public CookingRecipeInput?[] BreakfastChoices { get; } = new CookingRecipeInput?[3];
     public KitchenTechnique Technique { get; set; }
     public CookingRecipeId? Pinned { get; set; }
     public string Advice { get; set; } = "";

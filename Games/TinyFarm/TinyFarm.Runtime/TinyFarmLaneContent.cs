@@ -61,8 +61,8 @@ public static class TinyFarmLaneContent
             candidates.Add(new TinyFarmUtilityCandidate(breakId, home, "shelter", .39, .05));
             Shift(1020, 1140, work, "Close up the yard");
             Shift(1140, 1440, home, "Settle in for the night");
-            windows.Add(new TinyFarmScheduleWindow(house.Resident, TinyFarmScheduleDay.EachSeason(TinyFarmFair.ShowDay),
-                TinyFarmCalendar.Dawn, TinyFarmFair.Closing, fair, 200, orchard ? "Dress the stand" : "Trim the boats"));
+            windows.Add(new TinyFarmScheduleWindow(house.Resident, TinyFarmScheduleDay.On(TinyFarmEvents.Harvest),
+                TinyFarmEvents.Harvest.Opens, TinyFarmEvents.Harvest.Closes, fair, 200, orchard ? "Dress the stand" : "Trim the boats"));
         }
 
         scenes[town.Id] = town.Build(width: 35);

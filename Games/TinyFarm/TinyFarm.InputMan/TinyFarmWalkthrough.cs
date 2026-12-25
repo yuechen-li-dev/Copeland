@@ -64,6 +64,11 @@ public sealed class TinyFarmWalkthrough(TinyFarmGame game)
         {
             throw new InvalidOperationException("The slime survived the walkthrough's swings.");
         }
+        LeaveBurrow();
+    }
+
+    public void LeaveBurrow()
+    {
         Portal("dungeon-exit");
         CrossBridge(eastward: false);
         Portal("farm-entrance");

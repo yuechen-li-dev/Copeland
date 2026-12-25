@@ -48,6 +48,21 @@ public sealed partial class TinyFarmResolver
         ActorId? client = null;
         switch (trade.Action)
         {
+            case TradeAction.Outfit:
+                client = TinyFarmProvisioner.Hilda;
+                TinyFarmFriendships.Store(state, TinyFarmFriendships.Get(state, client.Value), 2);
+                TinyFarmGuild.Record(state, trade);
+                break;
+            case TradeAction.GuildSale:
+            case TradeAction.DressGame:
+            case TradeAction.Identify:
+            case TradeAction.Smoke:
+            case TradeAction.Unrack:
+                TinyFarmGuild.Record(state, trade);
+                break;
+            case TradeAction.Barter:
+                TinyFarmProvisioner.Deliver(state, trade.Day, offer.Inputs.Sum(item => item.Count));
+                break;
             case TradeAction.Wheat:
                 book = book with { Sacks = book.Sacks + 1 };
                 break;
@@ -133,6 +148,10 @@ public sealed partial class TinyFarmResolver
         if (offer.Output is ProductId product)
         {
             SetProductCount(state, actor.Id, product, state.ProductCount(actor.Id, product) + offer.Quantity);
+        }
+        if (trade.Action is TradeAction.Provision or TradeAction.Barter && trade.Product?.Value is "bacon" or "egg")
+        {
+            actor = actor with { Rpg = LearnRecipe(actor.Rpg!, TinyFarmProvisioner.Breakfast, "Hilda") };
         }
         ReplaceActor(state, actor with { Money = (int)balance });
         state.Slice = state.Slice! with { Commerce = book };

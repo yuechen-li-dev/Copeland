@@ -118,6 +118,10 @@ public sealed partial class TinyFarmResolver
 
     private void AdvanceClock(TinyFarmState state, ActorId actor, int targetMinute, List<GameEvent> events)
     {
+        if (state.Slice?.Barn is not null || state.Slice?.Wool is not null)
+        {
+            TinyFarmBarn.Advance(state, definitions!, targetMinute);
+        }
         int previous = GrowthDay(state);
         state.Minute = targetMinute;
         CollectShipments(state, events);

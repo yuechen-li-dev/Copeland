@@ -19,7 +19,7 @@ public static partial class TinyFarmGrand
     public const string Prefix = "tinyfarm-grand-vintage-c8;";
     public const int Pages = 16;
 
-    public static bool Enabled(TinyFarmState state) => state.Slice?.Fair is not null
+    public static bool Enabled(TinyFarmState state) => TinyFarmProvisioner.Enabled(state) || state.Slice?.Fair is not null
         && state.DefinitionSetId?.StartsWith(Prefix, StringComparison.Ordinal) == true;
 
     public static VintageOrigin? Capture(TinyFarmState state)

@@ -9,6 +9,7 @@ internal sealed partial class TinyFarmWorldPresenter
 {
     private void AddCrocks(TimeSpan elapsed)
     {
+        AddDairy(elapsed);
         int day = TinyFarmCommerce.Today(game.State);
         var cellar = TinyFarmCellar.Progress(game.State);
         for (int i = 0; i < TinyFarmCellar.Capacity; i++)
@@ -89,6 +90,11 @@ internal sealed partial class TinyFarmWorldPresenter
 
     private void PresentCellar(NativeLayerFrameContext context)
     {
+        if (game.BookPage == CellarPage.Dairy)
+        {
+            PresentDairy(context);
+            return;
+        }
         if (game.BookPage == CellarPage.Grand)
         {
             PresentGrand(context);

@@ -23,13 +23,16 @@ public static class TinyFarmSupper
     public static bool BurrowCleared(TinyFarmState state) =>
         state.Enemies.Any(enemy => enemy.Id == TinyFarmIds.DungeonSlime && enemy.Lifecycle == EnemyLifecycle.Defeated);
 
+    public static bool HasClearedBurrow(TinyFarmState state) =>
+        BurrowCleared(state) || TinyFarmGuild.Enabled(state) && state.Slice is { Defeats: > 0 };
+
     public static bool IsReady(TinyFarmState state)
     {
         return IsRequested(state)
             && HasMint(state)
             && HasCookedMushrooms(state)
             && SeedPlanted(state)
-            && BurrowCleared(state);
+            && HasClearedBurrow(state);
     }
 
     /// <summary>The Sleeping Spring content that carries the chapter: a craftable mushroom recipe for the stove.</summary>
@@ -65,6 +68,11 @@ public static class TinyFarmOpeningRoutes
         if (target == TinyFarmSceneIds.Farm || target == TinyFarmSceneIds.Residence
             || target == TinyFarmMaster.Room && TinyFarmMaster.Enabled(state)
             || target == TinyFarmVault.Room && TinyFarmVault.Enabled(state)
+            || target == TinyFarmWoodland.Wood && TinyFarmWool.Enabled(state) && TinyFarmWoodland.Closed(state) is null
+            || target == TinyFarmNursery.Common && TinyFarmNursery.Enabled(state) && state.Slice.Pasture is { Coop: > 0 }
+            || target == TinyFarmWool.Green && state.Slice.Pasture is { Coop: > 0 }
+            || target == TinyFarmBarn.Yard && state.Slice.Pasture is { Coop: > 0 }
+            || target == TinyFarmPasture.Meadow && state.Slice.Pasture is { Gate: > 0 }
             || target == TinyFarmVine.Room && TinyFarmVine.Enabled(state)
             || target == TinyFarmBrewing.Room && TinyFarmBrewing.Enabled(state)
             || target == TinyFarmCellar.Room && TinyFarmCellar.Enabled(state)

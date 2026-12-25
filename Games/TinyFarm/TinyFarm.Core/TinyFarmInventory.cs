@@ -223,6 +223,48 @@ public static class TinyFarmInventory
                 }
             }
             int value = TinyFarmMarket.NextPrice(state, definition);
+            if (stack.Product == TinyFarmGuild.Sample)
+            {
+                description = "Sealed dungeon sample. Have Hilda identify it at the Guild counter before use.";
+            }
+            else if (stack.Product == TinyFarmGuild.Pheasant)
+            {
+                description = "Take to Hilda's Guild counter for 10c or a free fillet.";
+            }
+            else if (stack.Product == TinyFarmGuild.Cut)
+            {
+                description = "Smoke over alder for one night. Enter the yard under Hilda's green banner.";
+            }
+            else if (stack.Product == TinyFarmGuild.Jelly)
+            {
+                description = "Hilda pays 12c for the sealed jar. Smoke with pork over oak for two nights.";
+            }
+            int hits = TinyFarmGuild.Protection(stack.Product);
+            if (hits > 0)
+            {
+                string blocks = hits == 1 ? "one hit" : "two hits";
+                description = $"Restores {definition.Food!.HealthRestore} HP and {definition.Food.SpiritRestore} SP. Blocks {blocks}. No stacking.";
+            }
+            if (state.Slice?.Wool is { } wool && wool.Labels.FirstOrDefault(label =>
+                label.Owner == owner && label.Lot.Product == stack.Product)?.Lot is { } fibre)
+            {
+                string grade = fibre.Soft ? "Soft   +3c" : "Standard";
+                description = $"{fibre.Producer}   /   {TinyFarmDairy.Stamp(fibre.Gathered)}   {fibre.Feed}   {grade}.";
+            }
+            if (state.Slice?.Dairy is { } dairy && TinyFarmDairy.Tracks(stack.Product))
+            {
+                var labels = TinyFarmDairy.Stack(dairy, owner, stack.Product).ToArray();
+                if (labels.Length > 0)
+                {
+                    var nextLabel = labels[0];
+                    var origin = nextLabel.Milk ?? nextLabel.Note?.Batch.Source;
+                    string source = origin is null ? "Plain milk" : $"{origin.Name}   {TinyFarmDairy.Stamp(origin.Produced)}";
+                    string detail = nextLabel.Note is { } note
+                        ? $"{note.Batch.Culture}   {note.Batch.Age(note.Finished)} days aged   +{note.Bonus}c"
+                        : "TAB then Y to choose a milking.";
+                    description = $"{stack.Count - labels.Length} plain first.   {source}   {detail}";
+                }
+            }
             if (state.Slice?.Vault is { } vault && TinyFarmVault.IsDrink(stack.Product)
                 && TinyFarmVault.Stack(vault, owner, stack.Product).FirstOrDefault() is { } next)
             {

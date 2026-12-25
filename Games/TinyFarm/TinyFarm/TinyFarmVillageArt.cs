@@ -1,5 +1,6 @@
 using Aurelian.GameWorld2D;
 using Aurelian.Spatial2D;
+using TinyFarm.Core;
 
 namespace TinyFarm.Native;
 
@@ -9,6 +10,8 @@ internal sealed class TinyFarmVillageArt
 
     public SpriteAtlasResource Paving { get; } = Sheet("paving", "37dd28c02e0dc3a60ef33eb77c421e225e4aed70c4df815e71cd54c7d20cba89");
     public SpriteAtlasResource Rooms { get; } = Sheet("rooms", "59b16b0be0160672368d5bc7515a3017a93837c03f1a9e1d7cdfd9bd3051010a");
+    public SpriteAtlasResource Provisions { get; } = ProvisionSheet("room",
+        "ccbb93a7ba22a380a9fa1a105a94ea5cc465e71069ff28a42293a1f543a7b512", 0);
     public SpriteAtlasResource Cottages { get; } = TinyFarmM24Assets.LoadResource("east-interiors",
             Path.Combine(AppContext.BaseDirectory, "Assets/art/lane/rooms.png"),
             "5bf9806f04cc0a59cca708286d7602785ebec43008f04a0e19f67e43e6391da9", SpriteSampling.Linear);
@@ -73,6 +76,69 @@ internal sealed class TinyFarmVillageArt
         var brewhouse = BrewingSheet("room", "f642327e239c7656c50b9909335eff8269b250170ac081aa744da1c33db83c7d", 0);
         var vats = BrewingSheet("sheet", "a9562ce4fcd6c9e0762e914bf35ef1631cb96dc6f2c8ba85e3775a0ae1adca0f", 100);
         var door = BrewingSheet("details", "625d8424de95b2499b4497ec1ad006372a116ce9c1fdd81fc189c96ecca8fa72", 100);
+        var cleaver = ProvisionSheet("facades", "2ab8899dea43ea6e8df3cb8ad75e23abc75aa3f4d64adb5711574da0dfad51b1", 98);
+        var goods = ProvisionSheet("goods", "9edafbaf66fc46801782a7ccbbcd5b83a108292a65a70963ca21aa3fb43599f3", 98);
+        var beans = ProvisionSheet("beans", "73f26bbaf44e8cf7e2a67711dd96f4570c0ba29cbd832ca918b2f41ec100eae7", 98);
+        var dish = ProvisionSheet("dish", "a8dab93ab77683b2e827761e31c2e6751dd7fcf1f561c77d300e405964783914", 98);
+        var breakfast = ProvisionSheet("breakfast", "5d4bd5f140fa1fc735ef7c5ed3179fd27ec20f830566d099686f37a425d33f77", 110);
+        var yard = ProvisionSheet("yard", "6caaf6959930e31955ba070f339ef2e519494a1ffccc57ae2d579beb6c130156", 95);
+        var hens = ProvisionSheet("hens", "314019873625f9f138de3182b6491286f78fd88ab65ee39947921c49727fde81", 95);
+        var pasture = ProvisionSheet("pasture", "af6a8e65b36bd64431cf5594781c8d4c0e51711fae3119eadfc0dbe3afedaad0", 0);
+        var snow = ProvisionSheet("snow", "4233154f2986a523d9dfa0e48d07833784bbdfcecd416661e3910a5b5917311a", 0);
+        var barn = ProvisionSheet("barn", "7557c5292ba3461e986523d4e69975b8cb8fb489d52e62ca81b1d783d47a7151", 105);
+        var cows = ProvisionSheet("cow", "0c7e676953797642602693d8df0928e12ac0d4cd75813fa237adca8c8c6649e5", 105);
+        var paddock = ProvisionSheet("barnfield", "e3163ac1526d85dd4c4f99d6e333dce1dc420a8fc446eb742b98361edf3e3cc4", 0);
+        var frost = ProvisionSheet("barnfrost", "137cbf4001aafa56aa4ee48b076867bda86c5634dd0e739ff8ba0cca926148d3", 0);
+        var rennet = ProvisionSheet("rennet", "cb71d36f4f40536cc537e9da209cd0fea1cf2604522e3fcec6ea93c437f04f0a", 106);
+        var fibre = ProvisionSheet("wool", "9583b6a4fc35aa140aba0b8333ca414693f3221473f91e08afbe52cc8c42a7f4", 104);
+        var distaff = ProvisionSheet("distaff", "6d4e6e40bc3a63e52617b87853482a9a52d6bfae0b1178d339e7f239e5b397fc", 104);
+        var green = ProvisionSheet("green", "d603539e28b348a1cb397cf26105878f499fd9557205bee8c156736d7fb93299", 0);
+        var show = ProvisionSheet("show", "1f56ec281ed016cecd405241f6c960637ff5ead5d1f93b13ef5090d062860204", 104);
+        var common = ProvisionSheet("common", "54bf20f472b0439d1d04d6eeca813d532864d090f08b94ce15d27bcff7119201", 0);
+        var coats = ProvisionSheet("coats", "80398bf796800ea07f6a4672cc579008bd441acb9782e9a07a974178d752a93b", 104);
+        var babies = ProvisionSheet("babies", "6d09873f47a370d7cc92dbee1d9c679c22a3353c033847c19852194afb69217a", 104);
+        Piece("common", common, 0, 0, (int)common.Width, (int)common.Height, (int)common.Width / 2, 1);
+        Piece("coats-Hen-Chestnut", coats, 30, 24, 300, 312, 165, 1.02);
+        Piece("coats-Hen-Dapple", coats, 327, 23, 605, 312, 466, 1.02);
+        Piece("coats-Cow-Chestnut", coats, 612, 15, 934, 307, 773, 1.86);
+        Piece("coats-Cow-Dapple", coats, 936, 16, 1254, 307, 1095, 1.86);
+        Piece("coats-Goat-Chestnut", coats, 8, 316, 304, 615, 156, 1.44);
+        Piece("coats-Goat-Dapple", coats, 313, 318, 607, 614, 460, 1.44);
+        Piece("coats-Duck-Chestnut", coats, 625, 329, 922, 610, 773, 1.05);
+        Piece("coats-Duck-Dapple", coats, 944, 328, 1245, 608, 1094, 1.05);
+        Piece("coats-Rabbit-Chestnut", coats, 20, 618, 310, 908, 165, 1.03);
+        Piece("coats-Rabbit-Dapple", coats, 318, 618, 610, 904, 464, 1.03);
+        Piece("coats-Sheep-Chestnut", coats, 615, 631, 933, 909, 774, 1.48);
+        Piece("coats-Sheep-Dapple", coats, 934, 624, 1251, 909, 1092, 1.48);
+        Piece("coats-Alpaca-Chestnut", coats, 23, 909, 306, 1250, 164, 2.01);
+        Piece("coats-Alpaca-Dapple", coats, 318, 910, 604, 1250, 461, 2.01);
+        Piece("coats-Pig-Chestnut", coats, 615, 976, 921, 1217, 768, 1.35);
+        Piece("coats-Pig-Dapple", coats, 930, 974, 1236, 1217, 1083, 1.35);
+        Piece("babies-Hen-Chestnut", babies, 46, 27, 292, 305, 169, 0.67);
+        Piece("babies-Hen-Dapple", babies, 343, 22, 584, 306, 463, 0.67);
+        Piece("babies-Cow-Chestnut", babies, 615, 11, 912, 305, 763, 1.18);
+        Piece("babies-Cow-Dapple", babies, 937, 10, 1227, 305, 1082, 1.18);
+        Piece("babies-Goat-Chestnut", babies, 26, 316, 298, 615, 162, 0.92);
+        Piece("babies-Goat-Dapple", babies, 326, 313, 604, 615, 465, 0.92);
+        Piece("babies-Duck-Chestnut", babies, 646, 334, 913, 615, 779, 0.68);
+        Piece("babies-Duck-Dapple", babies, 951, 334, 1215, 615, 1083, 0.68);
+        Piece("babies-Rabbit-Chestnut", babies, 3, 626, 300, 918, 151, 0.69);
+        Piece("babies-Rabbit-Dapple", babies, 307, 627, 601, 918, 454, 0.69);
+        Piece("babies-Sheep-Chestnut", babies, 610, 626, 925, 917, 767, 0.91);
+        Piece("babies-Sheep-Dapple", babies, 928, 624, 1247, 917, 1087, 0.91);
+        Piece("babies-Alpaca-Chestnut", babies, 25, 925, 299, 1254, 162, 1.15);
+        Piece("babies-Alpaca-Dapple", babies, 325, 926, 600, 1254, 462, 1.15);
+        Piece("babies-Pig-Chestnut", babies, 621, 973, 911, 1244, 766, 0.81);
+        Piece("babies-Pig-Dapple", babies, 940, 973, 1228, 1244, 1084, 0.81);
+        var guild = ProvisionSheet("guild", "127a82f09d247d432823259bc11bcf3837af87c9df050c8843e96a58b88f82e5", 104);
+        var smokeYard = ProvisionSheet("smokeyard", "cbddde4cb42bb4ffe1bc36941b6ef3f0835877b04917fcebb5ae871aa5ba2840", 0);
+        var forage = ProvisionSheet("forager", "549358254bcc01ce27616c44c6d1baff1deb5e00160f0cd8ff3fd4c10d9de23f", 104);
+        var leftPoses = LeftFacingAnimals(forage);
+        var oakwood = ProvisionSheet("oakwood", "229cfe7fa66c24474a658a67035896acc0b59ea706df2ad65e1a18453c69d8f9", 0);
+        var snowwood = ProvisionSheet("snowwood", "4f2b8db3797ff643057278a064334fd802eb824e4821090634eb4e36b15eca57", 0);
+        var whiteGreen = ProvisionSheet("whitegreen", "6df6c0bc7eb39d05dfcf6738835218184a0cdf7a2fd3ed8aef92bfb010ae3245", 0);
+        var leys = ProvisionSheet("leys", "4d70be6550d63ffdec679fc67e5265702eb1af410565a118542c7862f81c563f", 105);
+        var dairy = ProvisionSheet("dairy", "8b888ed7421f61fa60eb1c78ed52f678e3572c0c37eb3bc2e1bca117edd85346", 105);
         var pavilion = VintageSheet("pavilion", "8f0e537c287754ed2c1841a0c3220bc79029aee61958a160956a2c7d73fb87e8", 0);
         var prizes = VintageSheet("prizes", "4d279ee560ee6f8c0e9a9587d0d193027362524630dcfda24c12c817e2123b9c", 92);
         var tasting = TastingSheet("table", "bae59aea5ebff4414830363d0b1f4e53e6fc6f5ab75fa1b6463897dfa415baa7", 0);
@@ -89,7 +155,168 @@ internal sealed class TinyFarmVillageArt
         Sprites = [facades, street, market, winter, roses, trim, feast, houses, works, winterHouses, winterWorks,
             pier, visitors, amaru, pantry, passengers, quay, letters, canopy, botany, sweets, glasshouse, dusk, roots, supper, solstice, cheers,
             cellar, vessels, pickles, shelf, starters, brewhouse, vats, door, orchard, trees, regrowth, fruit, juice,
-            hall, fittings, chamber, tools, tasting, recipes, pavilion, prizes];
+            hall, fittings, chamber, tools, tasting, recipes, pavilion, prizes, cleaver, goods, beans, dish, breakfast,
+            yard, hens, pasture, snow, barn, dairy, cows, paddock, frost, leys, rennet, fibre, distaff, green, whiteGreen,
+            forage, leftPoses, oakwood, snowwood, guild, smokeYard, common, coats, babies, show];
+
+        Piece("show-Bronze", show, 74, 0, 392, 415, 231, 1.07);
+        Piece("show-Silver", show, 467, 0, 780, 415, 624, 1.07);
+        Piece("show-Gold", show, 866, 0, 1186, 414, 1026, 1.07);
+        Piece("show-arch", show, 23, 415, 403, 828, 213, 3.02);
+        Piece("show-table", show, 420, 437, 885, 830, 652, 1.86);
+        Piece("show-flag", show, 919, 414, 1184, 831, 1051, 2);
+        Piece("show-trophy", show, 40, 829, 356, 1252, 198, 1.25);
+        Piece("show-eggs", show, 393, 830, 823, 1252, 608, 1.02);
+        Piece("show-album", show, 829, 836, 1253, 1252, 1041, 1.3);
+
+        Piece("smoke-yard", smokeYard, 0, 0, (int)smokeYard.Width, (int)smokeYard.Height, (int)smokeYard.Width / 2, 1);
+        Piece("guild-trap", guild, 3, 23, 313, 300, 153, 1.56);
+        Piece("guild-catch", guild, 327, 1, 633, 301, 472, 1.64);
+        Piece("guild-bell", guild, 640, 9, 935, 314, 785, 1.91);
+        Piece("burrow-sample", guild, 955, 14, 1249, 318, 1100, .93);
+        Piece("wild-pheasant", guild, 0, 321, 312, 608, 155, .87);
+        Piece("pheasant-cut", guild, 315, 323, 626, 616, 470, .89);
+        Piece("amber-jelly", guild, 643, 322, 913, 603, 786, .91);
+        Piece("smoked-pheasant", guild, 933, 350, 1254, 606, 1099, 1.04);
+        Piece("amber-pork", guild, 0, 631, 317, 909, 155, 1.06);
+        Piece("trail-roll", guild, 319, 623, 633, 895, 473, .9);
+        Piece("warden-pie", guild, 634, 631, 934, 904, 781, .94);
+        Piece("guild-pack", guild, 943, 606, 1254, 919, 1093, 1.21);
+        Piece("smoke-idle", guild, 0, 921, 314, 1254, 155, 3.88);
+        Piece("smoke-lit", guild, 316, 896, 629, 1254, 477, 4.17);
+        Piece("guild-scales", guild, 633, 935, 939, 1244, 783, 1.24);
+        Piece("guild-banner", guild, 945, 925, 1250, 1251, 1090, 1.86);
+
+        Piece("oakwood", oakwood, 0, 0, (int)oakwood.Width, (int)oakwood.Height, (int)oakwood.Width / 2, 1);
+        Piece("snowwood", snowwood, 0, 0, (int)snowwood.Width, (int)snowwood.Height, (int)snowwood.Width / 2, 1);
+        Piece("wool-9", forage, 49, 361, 282, 636, 157, 1.14);
+        Piece("wool-10", forage, 310, 302, 606, 638, 460, 2.01);
+        Piece("wool-11", forage, 644, 302, 916, 640, 780, 1.97);
+        Piece("alpaca-graze", forage, 924, 378, 1254, 643, 1073, 1.52);
+        Piece("wool-12", forage, 45, 87, 286, 295, 160, .84);
+        Piece("wool-13", forage, 315, 31, 626, 294, 464, 1.41);
+        Piece("wool-14", forage, 634, 60, 935, 298, 778, 1.22);
+        Piece("hog-proud", forage, 947, 12, 1231, 300, 1083, 1.46);
+        foreach (string pose in new[] { "wool-9", "wool-10", "wool-11", "alpaca-graze",
+            "wool-12", "wool-13", "wool-14", "hog-proud" })
+        {
+            var frame = Frame(pose);
+            int right = (int)leftPoses.Width - frame.AtlasX;
+            Piece(pose + "-left", leftPoses, right - frame.Width, frame.AtlasY, right, frame.AtlasY + frame.Height,
+                right - (int)frame.PivotX, frame.Height * frame.Scale / 48);
+        }
+        Piece("raw-Pig", forage, 9, 667, 308, 940, 160, .73);
+        Piece("raw-Alpaca", forage, 308, 660, 618, 942, 467, .76);
+        Piece("hog-brush", forage, 629, 667, 933, 932, 780, .64);
+        Piece("hunt-basket", forage, 940, 646, 1253, 944, 1096, 1.13);
+        Piece("find-Black", forage, 6, 967, 306, 1235, 156, .72);
+        Piece("find-Ivory", forage, 325, 953, 612, 1236, 467, .86);
+        Piece("find-Chanterelle", forage, 619, 976, 929, 1224, 773, .76);
+        Piece("root-patch", forage, 931, 996, 1254, 1217, 1090, .87);
+
+        Piece("green", green, 0, 0, (int)green.Width, (int)green.Height, (int)green.Width / 2, 1);
+        Piece("whitegreen", whiteGreen, 0, 0, (int)whiteGreen.Width, (int)whiteGreen.Height, (int)whiteGreen.Width / 2, 1);
+        Piece("wool-0", fibre, 77, 71, 318, 373, 193, .88);
+        Piece("wool-1", fibre, 408, 11, 788, 377, 588, 1.27);
+        Piece("wool-2", fibre, 833, 75, 1216, 368, 986, 1.02);
+        Piece("wool-3", fibre, 62, 431, 322, 770, 184, .8);
+        Piece("wool-4", fibre, 392, 389, 788, 786, 586, 1.17);
+        Piece("wool-5", fibre, 823, 405, 1219, 727, 1015, .97);
+        Piece("wool-6", fibre, 16, 850, 339, 1196, 162, 1.18);
+        Piece("wool-7", fibre, 349, 790, 796, 1210, 559, 1.84);
+        Piece("wool-8", fibre, 816, 884, 1251, 1195, 976, 1.34);
+        Piece("spinner", distaff, 34, 5, 412, 424, 211, 1.75);
+        Piece("dyepot", distaff, 440, 20, 805, 402, 629, 1.39);
+        Piece("shears", distaff, 843, 20, 1237, 400, 1045, .71);
+        Piece("raw-Duck", distaff, 16, 426, 413, 812, 215, .65);
+        Piece("raw-Rabbit", distaff, 418, 422, 834, 806, 628, .69);
+        Piece("raw-Sheep", distaff, 836, 421, 1243, 805, 1037, .77);
+        Piece("yarn-Natural", distaff, 19, 814, 399, 1249, 210, .88);
+        Piece("yarn-Rose", distaff, 430, 813, 810, 1249, 615, .88);
+        Piece("yarn-Leaf", distaff, 848, 813, 1237, 1249, 1040, .88);
+
+        Piece("milk-bottle", rennet, 82, 8, 346, 416, 211, .9);
+        Piece("milk-pot", rennet, 458, 46, 789, 403, 625, .84);
+        Piece("milk-rennet", rennet, 933, 43, 1212, 393, 1070, .76);
+        Piece("milk-Yogurt", rennet, 17, 452, 400, 793, 210, .76);
+        Piece("milk-Butter", rennet, 430, 465, 827, 794, 625, .62);
+        Piece("milk-Curd", rennet, 862, 457, 1214, 795, 1040, .72);
+        Piece("milk-press", rennet, 16, 830, 398, 1249, 210, 1.56);
+        Piece("milk-wheel", rennet, 434, 875, 814, 1214, 625, .8);
+        Piece("milk-aged", rennet, 834, 862, 1246, 1220, 1035, .86);
+
+        Piece("ley-Grass", leys, 0, 10, 416, 363, 210, .9);
+        Piece("ley-Clover", leys, 418, 10, 829, 363, 626, .83);
+        Piece("ley-Alfalfa", leys, 832, 0, 1254, 363, 1044, 1.1);
+        Piece("ley-Wildflowers", leys, 0, 370, 416, 732, 210, .96);
+        Piece("ley-WinterRye", leys, 418, 366, 829, 735, 626, 1.15);
+        Piece("ley-stubble", leys, 835, 427, 1254, 718, 1044, .77);
+        Piece("ley-silo", leys, 22, 735, 390, 1238, 206, 3.29);
+        Piece("ley-heap", leys, 392, 759, 826, 1220, 611, 2.05);
+        Piece("ley-bale", leys, 834, 824, 1254, 1196, 1041, 1.08);
+
+        Piece("paddock", paddock, 0, 0, (int)paddock.Width, (int)paddock.Height, 793, 1);
+        Piece("paddock-snow", frost, 0, 0, (int)frost.Width, (int)frost.Height, 793, 1);
+
+        Piece("barn-ruin", barn, 0, 0, 626, 600, 310, 4.35);
+        Piece("barn", barn, 627, 0, 1254, 600, 941, 4.5);
+        Piece("cow-sign", barn, 14, 610, 592, 1254, 308, 1.98);
+        Piece("manger", barn, 607, 652, 1254, 1244, 930, 1.62);
+        for (int i = 0; i < 16; i++)
+        {
+            // The adult cow's long tail needs wider margins than the other animals.
+            if (i is >= 4 and < 8)
+            {
+                int center = i % 2 == 0 ? 310 : 935;
+                int bottom = i < 6 ? 493 : 1099;
+                Piece("dairy-" + i, cows, center - 238, bottom - 440,
+                    center + 238, bottom, center, 2.13);
+                continue;
+            }
+            int row = i / 4;
+            int col = i % 4;
+            int x = col * 1254 / 4;
+            int end = (col + 1) * 1254 / 4;
+            int y = row * 1254 / 4;
+            double height = row switch { 0 => 1.62, 2 => 1.26, _ => 1.77 };
+            Piece("dairy-" + i, dairy, x, y, end, y + 306, (x + end) / 2, height);
+        }
+
+        Piece("meadow", pasture, 0, 0, (int)pasture.Width, (int)pasture.Height, (int)pasture.Width / 2, 1);
+        Piece("meadow-snow", snow, 0, 0, (int)snow.Width, (int)snow.Height, (int)snow.Width / 2, 1);
+        Piece("coop-ruin", yard, 0, 75, 610, 680, 310, 3.55);
+        Piece("coop", yard, 640, 0, 1254, 699, 940, 4.2);
+        Piece("gate-ruin", yard, 0, 710, 597, 1240, 300, 2.2);
+        Piece("gate-open", yard, 601, 703, 1254, 1248, 933, 2.35);
+        for (int i = 0; i < 16; i++)
+        {
+            int col = i % 4;
+            int row = i / 4;
+            double height = row switch { 0 => .86, 3 => 1.65, _ => 1.22 };
+            Piece("bird-" + i, hens, col * (int)hens.Width / 4, row * (int)hens.Height / 4,
+                (col + 1) * (int)hens.Width / 4, (row + 1) * (int)hens.Height / 4, (2 * col + 1) * (int)hens.Width / 8, height);
+        }
+
+        int[] cuts = [0, 365, 720, 1086];
+        for (int i = 0; i < TinyFarmBreakfast.Plates.Length; i++)
+        {
+            int column = i % 3;
+            int top = i / 3 * 362;
+            Piece(TinyFarmBreakfast.Plates[i].Id, breakfast, cuts[column], top, cuts[column + 1],
+                top + 362, (cuts[column] + cuts[column + 1]) / 2, 1);
+        }
+
+        Piece("cleaver-wall", cleaver, 0, 0, 887, 887, 460, 3.7);
+        Piece("snow-cleaver-wall", cleaver, 887, 0, 1774, 887, 1351, 3.7);
+        Piece("joint-8", dish, 0, 0, 1254, 1254, 627, 1);
+        Piece("heritage-6", beans, 1310, 0, 1774, 390, 1542, 1);
+        for (int index = 0; index < 16; index++)
+        {
+            int x = index % 4;
+            int y = index / 4;
+            Piece("supply-" + index, goods, x * (int)goods.Width / 4, y * (int)goods.Height / 4,
+                (x + 1) * (int)goods.Width / 4, (y + 1) * (int)goods.Height / 4, (2 * x + 1) * (int)goods.Width / 8, 1);
+        }
         Piece("pavilion", pavilion, 0, 0, 1672, 941, 836, 1);
         for (int i = 0; i < 6; i++)
         {
@@ -292,6 +519,23 @@ internal sealed class TinyFarmVillageArt
         Piece(prefix + "Post", works, 615, 589, 1246, 1240, 930, 3.15);
     }
 
+    // Native quad UVs must be ordered. Reflect just the two animal rows
+    // once on load so both headings use ordinary atlas frames.
+    private static SpriteAtlasResource LeftFacingAnimals(SpriteAtlasResource sheet)
+    {
+        const int height = 644;
+        int stride = (int)sheet.Width * 4;
+        byte[] pixels = sheet.Rgba8.AsSpan(0, height * stride).ToArray();
+        var rows = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(pixels.AsSpan());
+        for (int y = 0; y < height; y++)
+        {
+            rows.Slice(y * (int)sheet.Width, (int)sheet.Width).Reverse();
+        }
+        string hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(pixels));
+        return new SpriteAtlasResource(new SpriteAssetId("forager-left"), hash,
+            sheet.Width, height, pixels, sheet.Sampling);
+    }
+
     public SpriteAssetId Texture(string id) => pieces[id].Sheet.Id;
     public SpriteFrameMetadata Frame(string id) => pieces[id].Frame;
 
@@ -314,6 +558,12 @@ internal sealed class TinyFarmVillageArt
             (double)right / sheet.Width, (double)bottom / sheet.Height);
         var frame = new SpriteFrameMetadata(id, x, y, right - x, h, pivot - x, h, 0, 0, height * 48 / h, uv);
         pieces.Add(id, (sheet, frame));
+    }
+
+    private static SpriteAtlasResource ProvisionSheet(string id, string hash, byte cutoff)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "Assets", "art", "provisions", id + ".png");
+        return TinyFarmM24Assets.LoadResource("provisions-" + id, path, hash, SpriteSampling.Linear, cutoff);
     }
 
     private static SpriteAtlasResource VintageSheet(string id, string hash, byte cutoff)

@@ -6,7 +6,7 @@ namespace TinyFarm.Core.Tests;
 
 public sealed class TinyFarmKitchenTests
 {
-    private readonly TinyFarmDefinitions definitions = TinyFarmGrandContent.Load();
+    private readonly TinyFarmDefinitions definitions = TinyFarmShowContent.Load();
     private static readonly ActorId Player = TinyFarmIds.Player;
     private static readonly SceneObjectId Stove = TinyFarmIds.HearthHouseKitchen;
 

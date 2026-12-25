@@ -41,7 +41,7 @@ public sealed record TinyFarmActiveCondition(TinyFarmConditionKind Kind, SceneOb
 
 public sealed record TinyFarmCraftQuote(CookingRecipeDefinition? Recipe, ProductId? Output,
     int Difficulty, int SpiritCost, int Experience, int FireExperience, bool Known,
-    bool IngredientsAvailable, string Description);
+    bool IngredientsAvailable, string Description, int IngredientSaving = 0);
 
 /// <summary>Shared deterministic preview policy; the resolver recomputes it from semantic state.</summary>
 public static class TinyFarmCrafting
@@ -77,15 +77,26 @@ public static class TinyFarmCrafting
             {
                 continue;
             }
+            var plate = TinyFarmBreakfast.Find(recipe.Id);
+            if (plate is not null && (!plate.Matches(inputs)
+                || inputs.Any(input => !TinyFarmBreakfast.Available(state, input.Product))))
+            {
+                continue;
+            }
             TinyFarmCraftingRules rules = recipe.Crafting!;
             foreach (TinyFarmRecipeModifier? modifier in new TinyFarmRecipeModifier?[] { null }.Concat(rules.Modifiers))
             {
-                CookingRecipeInput[] required = modifier is null ? recipe.Inputs.ToArray()
-                    : recipe.Inputs.Append(new CookingRecipeInput(modifier.Ingredient, 1)).ToArray();
-                if (inputs.Count != required.Length || required.Any(input =>
-                    !inputs.Any(candidate => candidate.Product == input.Product && candidate.Count == input.Count)))
+                if (plate is null)
                 {
-                    continue;
+                    var required = recipe.Inputs;
+                    if (modifier is not null)
+                    {
+                        required = required.Append(new CookingRecipeInput(modifier.Ingredient, 1)).ToArray();
+                    }
+                    if (inputs.Count != required.Count || !required.All(inputs.Contains))
+                    {
+                        continue;
+                    }
                 }
                 int difficulty = rules.Level + (modifier?.DifficultyBonus ?? 0);
                 int rank = profile is null ? 0 : Rank(profile, TinyFarmSkill.Cooking);
@@ -97,6 +108,8 @@ public static class TinyFarmCrafting
                 {
                     cost = (cost * 3 + 1) / 2;
                 }
+                int saving = plate is null ? 0 : Math.Min(cost - 1, TinyFarmBreakfast.Saving(plate, inputs));
+                cost -= saving;
                 int experience;
                 if (gap < 0)
                 {
@@ -109,7 +122,7 @@ public static class TinyFarmCrafting
                 }
                 return new TinyFarmCraftQuote(recipe, modifier?.Output ?? recipe.OutputProduct, difficulty, cost,
                     experience, Math.Min(5, experience / 4), known, available,
-                    modifier?.Description ?? definitions.Item(recipe.OutputProduct).Name);
+                    modifier?.Description ?? definitions.Item(recipe.OutputProduct).Name, saving);
             }
         }
         return new TinyFarmCraftQuote(null, null, 0, ExperimentCost, 0, 0, false, available,

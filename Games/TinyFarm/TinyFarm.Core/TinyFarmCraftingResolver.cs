@@ -202,7 +202,9 @@ public sealed partial class TinyFarmResolver
         int maximum = actor.IsPlayer && state.Slice is not null ? 12 : actor.Agent?.Health?.Maximum ?? 0;
         int healed = Math.Min(food.HealthRestore, maximum - health);
         int spirit = Math.Min(food.SpiritRestore, profile.SpiritMaximum - profile.SpiritCurrent);
-        if (healed == 0 && spirit == 0)
+        int guard = actor.IsPlayer && TinyFarmGuild.Enabled(state) ? TinyFarmGuild.Protection(product.Value) : 0;
+        bool protect = guard > TinyFarmGuild.Progress(state).Guard;
+        if (healed == 0 && spirit == 0 && !protect)
         {
             return NoOp(envelope, IntentReason.None);
         }
@@ -216,6 +218,10 @@ public sealed partial class TinyFarmResolver
         if (actor.IsPlayer && state.Slice is not null)
         {
             state.Slice = state.Slice with { Health = health + healed };
+            if (protect)
+            {
+                state.Slice = state.Slice with { Guild = TinyFarmGuild.Progress(state) with { Guard = guard } };
+            }
         }
         return Accepted(envelope, new GameEvent(GameEventKind.PlayerHealed, actor.Id, Amount: healed, Product: product),
             new GameEvent(GameEventKind.SpiritRecovered, actor.Id, Amount: spirit, Product: product));

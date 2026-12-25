@@ -9,7 +9,8 @@ public enum FestivalButton { Bells, Table, Lanterns, Judging, Wait, Begin, Low, 
 
 public sealed partial class TinyFarmGame
 {
-    public bool ProgrammeOpen { get; private set; }
+    private bool programmeSelected;
+    public bool ProgrammeOpen => programmeSelected && !ContestOpen;
     public FestivalActivity Activity { get; private set; }
     public int FestivalIndex { get; private set; }
     public string? Peal { get; private set; }
@@ -50,7 +51,7 @@ public sealed partial class TinyFarmGame
 
     private void ShowProgramme(FestivalActivity activity)
     {
-        ProgrammeOpen = true;
+        programmeSelected = true;
         Activity = activity;
         FairNotice = "";
         FestivalIndex = 0;
@@ -104,6 +105,21 @@ public sealed partial class TinyFarmGame
         }
     }
 
+    private void WaitForActivity(int minutes)
+    {
+        while (minutes > 0)
+        {
+            int step = Math.Min(240, minutes);
+            if (Execute(new WaitIntent(step)).Results[0].Status != IntentResultStatus.Accepted)
+            {
+                FairNotice = "Could not advance the clock.";
+                return;
+            }
+            minutes -= step;
+        }
+        FairNotice = $"The clock reads {TinyFarmCommerce.Clock(State.Minute)}.";
+    }
+
     private void UseFestivalButton(FestivalButton button)
     {
         switch (button)
@@ -114,7 +130,7 @@ public sealed partial class TinyFarmGame
                 ShowProgramme((FestivalActivity)button);
                 return;
             case FestivalButton.Judging:
-                ProgrammeOpen = false;
+                programmeSelected = false;
                 FairFocus = FairChoiceAvailable(FairChoice.Enter) ? FairChoice.Enter : FairChoice.Programme;
                 FairNotice = "";
                 return;
@@ -127,16 +143,7 @@ public sealed partial class TinyFarmGame
         }
         if (button == FestivalButton.Wait)
         {
-            while (UntilActivity > 0)
-            {
-                int step = Math.Min(240, UntilActivity);
-                if (Execute(new WaitIntent(step)).Results[0].Status != IntentResultStatus.Accepted)
-                {
-                    FairNotice = "Could not advance the clock.";
-                    return;
-                }
-            }
-            FairNotice = $"The square clock reads {TinyFarmCommerce.Clock(State.Minute)}.";
+            WaitForActivity(UntilActivity);
             return;
         }
         if (button == FestivalButton.Begin)

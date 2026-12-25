@@ -83,6 +83,26 @@ public sealed partial class TinyFarmGame
             HandleFeastInput(input);
             return;
         }
+        if (Screen == TinyFarmScreen.Nursery)
+        {
+            HandleNurseryInput(input);
+            return;
+        }
+        if (Screen == TinyFarmScreen.Wool)
+        {
+            HandleWoolInput(input);
+            return;
+        }
+        if (Screen == TinyFarmScreen.Barn)
+        {
+            HandleBarnInput(input);
+            return;
+        }
+        if (Screen == TinyFarmScreen.Pasture)
+        {
+            HandlePastureInput(input);
+            return;
+        }
         if (Screen == TinyFarmScreen.Glass)
         {
             HandleGlassInput(input);
@@ -233,7 +253,7 @@ public sealed partial class TinyFarmGame
         {
             CancelProject();
         }
-        else if (Screen is TinyFarmScreen.Cellar or TinyFarmScreen.Feast or TinyFarmScreen.Glass or TinyFarmScreen.Almanac or TinyFarmScreen.Ferry or TinyFarmScreen.Lane or TinyFarmScreen.Trade or TinyFarmScreen.Friends or TinyFarmScreen.Stats or TinyFarmScreen.Inventory or TinyFarmScreen.Fields or TinyFarmScreen.Giants or TinyFarmScreen.Fair)
+        else if (Screen is TinyFarmScreen.Cellar or TinyFarmScreen.Feast or TinyFarmScreen.Nursery or TinyFarmScreen.Wool or TinyFarmScreen.Barn or TinyFarmScreen.Pasture or TinyFarmScreen.Glass or TinyFarmScreen.Almanac or TinyFarmScreen.Ferry or TinyFarmScreen.Lane or TinyFarmScreen.Trade or TinyFarmScreen.Friends or TinyFarmScreen.Stats or TinyFarmScreen.Inventory or TinyFarmScreen.Fields or TinyFarmScreen.Giants or TinyFarmScreen.Fair)
         {
             uiFlow.Back();
         }
@@ -308,6 +328,42 @@ public sealed partial class TinyFarmGame
             }
             return;
         }
+        if (Screen == TinyFarmScreen.Nursery)
+        {
+            if (message is TinyFarmMenuMessage.Nursery family)
+            {
+                UseFamily(family.Button);
+            }
+            return;
+        }
+        if (Screen == TinyFarmScreen.Wool)
+        {
+            if (message is TinyFarmMenuMessage.Wool wool)
+            {
+                UseWool(wool.Button);
+            }
+            return;
+        }
+        if (Screen == TinyFarmScreen.Barn)
+        {
+            if (message is TinyFarmMenuMessage.Grazing grazing)
+            {
+                UseGrazing(grazing.Button);
+            }
+            else if (!PaddockBook && message is TinyFarmMenuMessage.Barn barn)
+            {
+                UseBarn(barn.Button);
+            }
+            return;
+        }
+        if (Screen == TinyFarmScreen.Pasture)
+        {
+            if (message is TinyFarmMenuMessage.Pasture pasture)
+            {
+                UsePasture(pasture.Button);
+            }
+            return;
+        }
         if (Screen == TinyFarmScreen.Glass)
         {
             if (message is TinyFarmMenuMessage.Glass glass)
@@ -353,7 +409,10 @@ public sealed partial class TinyFarmGame
         {
             switch (message)
             {
-                case TinyFarmMenuMessage.Shop shop when Enum.IsDefined(shop.Page) && (int)shop.Page < TradePageCount:
+                case Command(Kind.Barter) when ShopPage == TradePage.Butcher:
+                    ApplyTrade(barter: true);
+                    break;
+                case TinyFarmMenuMessage.Shop shop when TradePages.Contains(shop.Page):
                     SelectTrade(shop.Page, 0);
                     break;
                 case TinyFarmMenuMessage.Offer offer when offer.Index >= 0 && offer.Index < TradeRows.Count:
@@ -372,6 +431,22 @@ public sealed partial class TinyFarmGame
                 ApplyFriendAction(friend.Button);
             }
             return;
+        }
+        if (Screen == TinyFarmScreen.Fair && Definitions.Contests.Events.Count > 0)
+        {
+            if (message is TinyFarmMenuMessage.Contest button && (ContestOpen || button.Button == ContestButton.Programme))
+            {
+                UseContest(button.Button);
+                return;
+            }
+            if (ContestOpen)
+            {
+                if (message is TinyFarmMenuMessage.CategoryTab tab)
+                {
+                    SelectClass(tab.Index);
+                }
+                return;
+            }
         }
         if (Screen == TinyFarmScreen.Fair && ProgrammeOpen)
         {
@@ -540,8 +615,35 @@ public sealed partial class TinyFarmGame
         }
     }
 
+    private void FinishAnimalName(bool cancel)
+    {
+        if (Screen == TinyFarmScreen.Wool)
+        {
+            UseWool(cancel ? WoolButton.CancelName : WoolButton.SaveName);
+        }
+        else if (Screen == TinyFarmScreen.Barn)
+        {
+            UseBarn(cancel ? BarnButton.CancelName : BarnButton.SaveName);
+        }
+        else
+        {
+            UsePasture(cancel ? PastureButton.CancelName : PastureButton.SaveName);
+        }
+    }
+
     public void EnterMenuText(string text)
     {
+        if (NamingAnimal)
+        {
+            foreach (char c in text)
+            {
+                if (AnimalDraft!.Length < TinyFarmPasture.NameLimit && (char.IsAsciiLetter(c) || c is ' ' or '-' or '\''))
+                {
+                    AnimalDraft += c;
+                }
+            }
+            return;
+        }
         if (IsAgentMenu && Menus.SearchFocused)
         {
             string printable = new(text.Where(character => !char.IsControl(character)).ToArray());
@@ -551,6 +653,11 @@ public sealed partial class TinyFarmGame
 
     public void EditMenuSearch(bool clear)
     {
+        if (NamingAnimal)
+        {
+            AnimalDraft = clear || AnimalDraft!.Length == 0 ? "" : AnimalDraft[..^1];
+            return;
+        }
         if (IsAgentMenu && Menus.SearchFocused)
         {
             string next = "";

@@ -9,7 +9,7 @@ namespace TinyFarm.Core.Tests;
 public sealed class TinyFarmCommerceTests
 {
     private static readonly ActorId Player = TinyFarmIds.Player;
-    private readonly TinyFarmDefinitions definitions = TinyFarmGrandContent.Load();
+    private readonly TinyFarmDefinitions definitions = TinyFarmShowContent.Load();
 
     [Fact]
     public void StoreChecksVenueHoursAndClerkAndReservesTheSamePacketsAsHome()
@@ -213,7 +213,18 @@ public sealed class TinyFarmCommerceTests
         var vault = TinyFarmChapterUpgrade.AddVault(vine, TinyFarmVaultContent.Load());
         var master = TinyFarmChapterUpgrade.AddMaster(vault, TinyFarmMasterContent.Load());
         var circle = TinyFarmChapterUpgrade.AddCircle(master, TinyFarmCircleContent.Load());
-        var updated = TinyFarmChapterUpgrade.AddGrand(circle, definitions);
+        var grand = TinyFarmChapterUpgrade.AddGrand(circle, TinyFarmGrandContent.Load());
+        var wagon = TinyFarmChapterUpgrade.AddProvisioner(grand, TinyFarmProvisionContent.Load());
+        var breakfast = TinyFarmChapterUpgrade.AddBreakfast(wagon, TinyFarmBreakfastContent.Load());
+        var pasture = TinyFarmChapterUpgrade.AddPasture(breakfast, TinyFarmPastureContent.Load());
+        var barn = TinyFarmChapterUpgrade.AddBarn(pasture, TinyFarmBarnContent.Load());
+        var paddocks = TinyFarmChapterUpgrade.AddGrazing(barn, TinyFarmBarnContent.WithPaddocks());
+        var dairy = TinyFarmChapterUpgrade.AddDairy(paddocks, TinyFarmBarnContent.WithDairy());
+        var green = TinyFarmChapterUpgrade.AddWool(dairy, TinyFarmWoolContent.BeforeWoodland());
+        var wood = TinyFarmChapterUpgrade.AddWoodland(green, TinyFarmWoolContent.Load());
+        var guild = TinyFarmChapterUpgrade.AddGuild(wood, TinyFarmGuildContent.Load());
+        var nursery = TinyFarmChapterUpgrade.AddNursery(guild, TinyFarmNurseryContent.Load());
+        var updated = TinyFarmChapterUpgrade.AddShow(nursery, definitions);
         var state = RoundTrip(updated.Deserialize(schema)!.World);
         Assert.Equal(5, TinyFarmFriendships.Get(state, TinyFarmVillageLife.Nell).Points);
         Assert.Null(state.Slice!.Commerce);

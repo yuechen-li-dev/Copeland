@@ -45,8 +45,8 @@ public static class TinyFarmFestival
         TinyFarmLane.Enabled(state)
         || state.Slice?.Fair is not null && state.DefinitionSetId?.StartsWith(Prefix, StringComparison.Ordinal) == true;
 
-    public static bool InSquare(TinyFarmState state) => Enabled(state) && state.CurrentScene == TinyFarmSceneIds.Town;
-    public static bool Playing(TinyFarmState state) => InSquare(state) && TinyFarmFair.Open(state);
+    public static bool InSquare(TinyFarmState state) => Enabled(state) && state.CurrentScene == TinyFarmEvents.Harvest.Venue;
+    public static bool Playing(TinyFarmState state) => Enabled(state) && TinyFarmEvents.Harvest.Playing(state);
 
     public static FestivalSeason Season(TinyFarmState state)
     {
@@ -118,7 +118,7 @@ public static class TinyFarmFestival
         int today = TinyFarmFair.Today(state);
         int time = state.Minute % 1440;
         if (!Enabled(state) || saved.Day < 1 || saved.Day > today
-            || TinyFarmCalendar.Date(saved.Day).Day != TinyFarmFair.ShowDay
+            || !TinyFarmEvents.Harvest.FallsOn(saved.Day)
             || !saved.Rang && saved.Guest is null && saved.Wish is null
             || saved.Guest is not null && (Guests.All(option => option.Key != saved.Guest) || saved.Day == today && time < Noon)
             || saved.Wish is not null && (Wishes.All(option => option.Key != saved.Wish) || saved.Day == today && time < Dusk))
@@ -132,23 +132,23 @@ public sealed partial class TinyFarmResolver
 {
     private IntentResult ResolveFestival(TinyFarmState state, ActorState actor, IntentEnvelope envelope, FestivalIntent intent)
     {
-        if (!actor.IsPlayer || !TinyFarmFestival.Playing(state) || intent.Day != TinyFarmFair.Today(state)
-            || !Enum.IsDefined(intent.Activity) || state.Minute % 1440 < TinyFarmFestival.Opens(intent.Activity))
+        if (!actor.IsPlayer || !TinyFarmFestival.Enabled(state) || !Enum.IsDefined(intent.Activity))
         {
             return Rejected(envelope, IntentReason.FairClosed);
         }
         var day = TinyFarmFestival.Today(state);
-        if (day.Joined(intent.Activity))
+        var reason = TinyFarmEvents.Activity(intent.Activity).Admission(state, intent.Day,
+            day.Joined(intent.Activity), TinyFarmFestival.Host(intent.Activity));
+        if (reason != IntentReason.None)
         {
-            return Rejected(envelope, IntentReason.AlreadyEntered);
+            return Rejected(envelope, reason);
         }
         var choice = TinyFarmFestival.Choice(state, intent.Activity, intent.Answer);
         if (choice is null)
         {
             return Rejected(envelope, IntentReason.InvalidFestivalChoice);
         }
-        if (state.ActorScene(TinyFarmFestival.Host(intent.Activity)).Scene != TinyFarmSceneIds.Town
-            || state.ActorScene(choice.Friend).Scene != TinyFarmSceneIds.Town)
+        if (state.ActorScene(choice.Friend).Scene != TinyFarmEvents.Harvest.Venue)
         {
             return Rejected(envelope, IntentReason.TargetAbsent);
         }

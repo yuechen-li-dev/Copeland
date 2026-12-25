@@ -256,7 +256,7 @@ public static class TinyFarmSceneIds
 
     public static bool IsTownRoom(SceneId? scene)
     {
-        return scene == Tavern || scene == Chapel || scene == Mill
+        return scene == Tavern || scene == Chapel || scene == Mill || scene == TinyFarmProvisioner.Shop || scene == TinyFarmGuild.Yard
             || scene == TinyFarmLane.Orchard.Home || scene == TinyFarmLane.Harbour.Home;
     }
 }
@@ -387,7 +387,7 @@ public static class TinyFarmScenes
     public static LocationId LocationForScene(SceneId scene)
     {
         if (scene == TinyFarmSceneIds.Farm || scene == TinyFarmSceneIds.Residence || scene == TinyFarmCellar.Room || scene == TinyFarmBrewing.Room
-                || scene == TinyFarmVine.Room || scene == TinyFarmVault.Room || scene == TinyFarmMaster.Room)
+                || scene == TinyFarmNursery.Common || scene == TinyFarmWoodland.Wood || scene == TinyFarmWool.Green || scene == TinyFarmBarn.Yard || scene == TinyFarmPasture.Meadow || scene == TinyFarmVine.Room || scene == TinyFarmVault.Room || scene == TinyFarmMaster.Room)
         {
             return TinyFarmIds.Farmhouse;
         }
@@ -409,7 +409,7 @@ public static class TinyFarmScenes
     {
         return SceneForLocation(location) == scene
             || (scene == TinyFarmSceneIds.Residence || scene == TinyFarmCellar.Room || scene == TinyFarmBrewing.Room
-                || scene == TinyFarmVine.Room || scene == TinyFarmVault.Room || scene == TinyFarmMaster.Room) && location == TinyFarmIds.Farmhouse
+                || scene == TinyFarmNursery.Common || scene == TinyFarmWoodland.Wood || scene == TinyFarmWool.Green || scene == TinyFarmBarn.Yard || scene == TinyFarmPasture.Meadow || scene == TinyFarmVine.Room || scene == TinyFarmVault.Room || scene == TinyFarmMaster.Room) && location == TinyFarmIds.Farmhouse
             || TinyFarmSceneIds.IsTownRoom(scene) && location == TinyFarmIds.TownSquare
             || scene == TinyFarmFerry.Landing && location == TinyFarmIds.TownSquare
             || scene == TinyFarmSceneIds.Overworld && location == TinyFarmIds.TownSquare

@@ -59,6 +59,161 @@ Give one to the board for 8c. Save the other for a pie at the Copper Kettle.
 The [market guide](VILLAGE.md#v4--local-commerce) lists hours, prices and the four-day playtest.
 See the [six painted shop scenes](TinyFarm/Assets/art/commerce-v4.md).
 
+### The Salt & Cleaver
+
+Look for the striped awning just west of the south gate. Hilda sells meat,
+smoked cuts, dairy and eggs from 08:00 to 18:00. On fair days find her
+in the square. Press **M** inside her shop. **Enter** pays in coins and
+**X** trades the feed shown on the receipt. The buttons also work by mouse.
+
+Start with the soybean packet in the chest. Sela sells more for 3c each.
+Water for six spring mornings, four in summer or nine in winter. Each plant
+restores four fertility at harvest. Ada mills a bean into two feed at no
+charge. After Amaru introduces maize, one ear also makes two feed. Mill
+both together for five. Visit Willow Mill early or leave the order overnight.
+
+An egg costs two feed and bacon costs seven. Either purchase teaches
+**Bacon and eggs** at home. Send eight or more feed in a week for a 1c
+discount on everything Hilda sells the following week. See the
+[livestock ladder and prices](LIVESTOCK.md) and [new art](TinyFarm/Assets/art/provisions/README.md).
+
+### The Old Pasture
+
+Trade **eight portions of feed** at the Salt & Cleaver, across as many
+weeks as you like. The following morning, face the broken gate west of
+the farmyard and press **E** to meet Hilda. Use one wood or 4c for the gate.
+Press **E** again to enter, then **E** inside to fix the coop for one wood
+or 6c. Pip comes with four breakfasts.
+
+In the pasture, **E** opens the coop. Use **left / right** to switch birds,
+**up / down** and **Enter** to act, or click a button. Give your chick a
+name, tend her and top up the shared feeder. The first three fed mornings
+grow a chick into a hen. The fourth brings an egg. A hungry bird waits
+safely for food. In winter, tend her the day before, build four trust,
+or give balanced feed. Each nest holds three eggs. Gather them for the
+stove, the shipping bin or a gift. Face the opening in the south fence
+and press **E** to return home.
+
+### A Barn of Our Own
+
+Once the coop is up, follow the **cow sign** on the east side of the
+Old Pasture. After a hen lays her first egg, **18c** repairs the dairy
+and brings home your choice of a calf or kid. The other stall costs
+**20c** to fill. Each arrival brings eight meals.
+
+Press **E** in the barnyard for the stall book. Use **left / right** to
+choose the cow or goat, **up / down** for chores and **Enter** to act.
+Brush once a day, ideally before milking. Fill each rack separately
+with protein, grain or balanced feed. A kid grows in three fed mornings
+and a calf in four. Milk starts on the next fed morning. One milking
+will wait safely until collected. Try a bottle with an egg at the stove
+for Baked Custard.
+
+Watch for the herd leaving the manger at 08:00, finding each other near
+midday or taking cover in bad weather. The south path returns to the
+coop. See the [livestock notes](LIVESTOCK.md#l4--a-barn-of-our-own)
+for milk yields and how the herd spends a day.
+
+### Greener Pastures
+
+In the stall book press **X** to divide the yard for free. The west grass
+is ready. Sow clover on the east side, then choose **Rotate**. Check the
+bottom line for tomorrow's breakfast. Rain keeps the herd indoors.
+
+**Cut for hay** fills the silo. Set it to **Auto** for year-round backup
+after grazing and rack meals, or **Winter** to save hay for the cold.
+Budget **28 hay per animal** for a winter indoors. Only winter rye grows
+in the snow. The hens still need their own feed.
+
+Rest tired ground or grow wildflowers there. Start a heap with four
+manure and wait two mornings. Spread compost on a paddock or press **F**
+by a vegetable bed to use it instead of paying 4c. See the
+[forage table and play routes](LIVESTOCK.md#l5--greener-pastures).
+
+### Wool & Whiskers
+
+Follow the spinning wheel west of the repaired coop to Spinner's Green.
+Welcome a duckling, a rabbit kit and a lamb. Gather loose down, comb
+angora and shear wool. On wet days tend the sheep first to dry her
+fleece. Each youngster comes with eight meals. Refill the duck's rack
+with milled feed. Rabbits and sheep can also eat hay from the barn.
+
+Press **E** to open the book and **X** to turn the page. Spin a bundle,
+then leave a natural skein in the dye bath overnight. Radishes and
+wildflowers make Rose. Spinach and clover make Leaf. Each field dye
+costs a grazing portion. The [livestock guide](LIVESTOCK.md#l6--wool--whiskers)
+covers soft fibre, winter care, yarn prices and gifts.
+
+### The Woodland Forager
+
+Use the pig and alpaca pens in the same book. Brush a pig for bristles
+and bind one bundle into a lasting truffle brush at the wheel. Amaru can
+send an alpaca after you accept her first potato seeds. Dry and shear
+its fleece, then spin and dye it like sheep's wool.
+
+Take your fed adult hog to the basket east of the wheel before 18:00.
+In Whisper Wood press **E** by a mound to inspect it, then **E** again
+to dig. You can compare all three scents before choosing one find each
+day. The [woodland guide](LIVESTOCK.md#l7--the-woodland-forager) covers
+ivory weather, trust and prices.
+
+### The Willowmere Livestock Show
+
+Visit the square on the **21st of any season**. Press **H**, then **X**
+to open the show. Judging runs from **09:00 until 18:00**. If you arrive
+early, you can wait in the menu. Preview entries from the farm any day.
+
+Use **Left / Right** to change classes and **Up / Down** to browse.
+Press **Enter** twice to commit. Hilda judges fed adults, Bram takes
+one nest egg or labelled farm product and Ada takes one finished item.
+You keep your animal. Each class has its own prize. Browse **Honours book**
+for previous scorecards and visit retired champions at Willow Common.
+
+See the [show guide](LIVESTOCK.md#l10--the-willowmere-livestock-show)
+and [festival authoring notes](FESTIVALS.md).
+
+### Generations
+
+Follow the lamb northwest of the repaired henhouse to **Willow Common**.
+Press **E** to open the nursery. Choose a fed adult with three trust
+and compare Briar and Brook sires. You can also foster an unrelated
+youngster for any adult. Six coins cover nursery care. After two dawns
+for birds or three for other animals, collect any waiting produce and
+confirm retirement to bring the youngster home.
+
+Press **X** to browse the pedigree and retired register. Select an elder
+to visit beneath the willow. The [family guide](LIVESTOCK.md#l9--generations)
+covers coats, inherited traits, feed and producer records.
+
+### The Provisioner's Guild
+
+Cross the eastern bridge and clear Old Burrow with **J**. Press **E**
+at the northwest bell to take slime gel and at the southeast basket to
+set a pheasant trap. Come back after dawn for the bird. Ring again for
+another fight when you're ready.
+
+At the Salt & Cleaver press **M** and go right to **Guild**. Hilda buys
+wild pheasant, dresses it for the alder house and identifies gel for
+the oak house. Take the east door under the green banner to smoke and
+pack food at any hour. Supply a patrol or survey for coins and friendship,
+or take a ration back to Old Burrow to block slime hits. See the
+[guild guide](LIVESTOCK.md#l8--the-provisioners-guild) for prices and timing.
+
+### The Breakfast Table
+
+Press **E** at the farmhouse stove, then **T** or **Breakfast**. This book
+is open from Spring 1. Pick an omelette, stew, custard or pastry. The stove
+suggests a combination from your bag. Use the arrows beside each category
+to substitute ingredients. Check the dish, recovery, SP cost and shipping
+values before you cook. **Enter** cooks, **R** eats a serving and **T**
+returns to the home book.
+
+For a first breakfast, harvest the ripe turnip and buy an egg from Hilda
+for 5c. Use water from the tap. Try a second egg for a Cloud Omelette
+or smoked sausage in place of the turnip. Once you cook a dish, click its
+entry to recall it with available ingredients. Bram rotates your discoveries
+at the Copper Kettle. See the [complete recipe guide](LIVESTOCK.md#l2--the-breakfast-table).
+
 ## Restore East Lane
 
 Walk past Sela's shop to the east. Press **L** to compare plans, then confirm twice
@@ -96,7 +251,7 @@ The packet stays there if you miss the boat.
 Use **Left / Right** to change tabs, **Up / Down** to browse and **Enter** to confirm.
 Plant with **1** and **K**. In **Crops**, save one potato for planting or dry two seeds
 from one ripe tomato. If you lose the last of a line, open its page beside Amaru for a spare.
-Sela still sells the six local crops. Ship the new harvests at the farm chest.
+Sela still sells the seven local crops. Ship the new harvests at the farm chest.
 
 See the [exchange notes](EXCHANGE.md), [Almanac artwork](TinyFarm/Assets/art/exchange/README.md)
 and [playable tour](Playtests/exchange-native.json).
@@ -333,7 +488,8 @@ give a neighbour an idea. An accepted gift with **P** can count too.
 
 Bring both ingredients to **Cook together** at the tavern. After
 the first collaboration you can repeat it from that page at home.
-All eight recipes are alcohol-free. Nell and Elias prefer an
+All nine recipes are alcohol-free. Try soybeans and butter with Hilda for Daisy Beans.
+Nell and Elias prefer an
 alcohol-free table. Bottle gifts use the cheapest matching lot in
 your bag. Store any keepsakes on a rack.
 
@@ -362,6 +518,21 @@ automatically at the fair, at a hosted feast and by the trading ferry.
 
 See [The Grand Vintage](CELLAR.md#c8--the-grand-vintage) for scoring,
 trade terms and the cellar playtests.
+
+## Milk & Rennet
+
+Press **Tab** then **Y** to check the dairy book. Work downstairs at
+the two blue pots beside the farmhouse stairs. Choose a pot with
+**left / right**, a milking with **X**, a recipe with **up / down**
+and a culture with **R**. Press **Enter** to set or collect.
+
+Hearth makes yogurt overnight. Brook does the same for butter.
+Two bottles from one milking make rennet curds. Take fresh cheese
+with **Enter** or press a wheel with **R**. Cut at seven days, a
+season or a year. Check **Notes** to see which animal fed the batch.
+Hilda sells plain milk if the barn is still a ruin.
+
+[Culture guide, prices and playtests](CELLAR.md#c9--milk--rennet)
 
 ## Tend the land
 
@@ -416,10 +587,10 @@ preview and press **K** to till a bed with four planting spots. Gold means K wil
 the spot is unavailable. You can walk across beds and work the one immediately ahead.
 
 New games start with turnip seeds in your pockets. Take one packet each of radish, carrot, cabbage,
-spinach and eggplant from the shipping chest. Seeds stored there stay safe at pickup.
+spinach, eggplant and soybean from the shipping chest. Seeds stored there stay safe at pickup.
 Select seeds with **1**, then click a packet or cycle with **T** or the left stick button.
 Press **K** once per spot. The green corners show where the next seed will go.
-**E** picks one ripe plant at the gold corners. At level 1, turnips yield two and other crops yield one. When no ripe plants remain,
+**E** picks one ripe plant at the gold corners. At level 1, turnips and soybeans yield two and other local crops yield one. When no ripe plants remain,
 **E** waters the entire planted bed, including any seeds you add later that day. A blue line marks wet soil.
 Sleep to grow the seedlings. A missed watering costs a day of growth. To choose an exact spot, right-click a
 ripe plant to pick it, a seedling to water the bed, or an empty spot with seeds selected to plant there.
@@ -480,11 +651,18 @@ volume and save slots. Escape pauses, or closes TinyFarm's own screens and conve
 | M | Browse local prices, buy, sell, mill, forge, order dishes and take commissions |
 | H | Open the village board, fill a request, display a giant or enter the Harvest Fair |
 | Hold G, release | Charge the watering can with 1 or the hoe with 2 |
-| R | Eat the least valuable meal in your pockets. Choose a specific meal in the inventory. |
+| R | Eat the least valuable meal. In Old Burrow without guard, prefer a trail roll, then a warden pie. Choose a specific meal in the inventory. |
 | B | Sleep (beside your bed) |
 | I / C | Pockets and equipment / character |
 | Mouse, or arrows, Enter, Escape | Click, scroll, navigate, confirm and close TinyFarm's menus |
 | X at the stove | Switch between the home book and the Experimental Kitchen after meeting Amaru |
+| Tab then Y | Milk & Rennet. Use E at the blue pots or cheese press in the cellar. |
+| T at the stove | Open the Breakfast Table. Up and down select a category. Left and right change ingredients or the family on the top row. |
+| E in the Old Pasture | Repair the coop or care for the flock. Face the south exit to return to the farm. |
+| X in the stall book | Switch between stalls and paddocks. Left and right choose a side. Up and down select a task. Enter confirms. |
+| E in Whisper Wood | Inspect a mound. Press again nearby to dig. The south path returns to the green. |
+| E on Spinner's Green | Open Wool & Whiskers. X changes pages. Left and right select an animal. Up and down select chores, dyes or samples. Enter confirms. |
+| E in the barnyard | Open the stall book. Left and right switch stalls. Face south at the path to return to the coop. |
 | Stove | Left/right cycles learned recipes and experiment. Down selects ingredients, left/right removes or adds, Enter cooks. Try one turnip and one water. |
 | Shipping chest | Select a row to move goods. Up from the first row selects orders. Up again cycles seeds. Enter buys one. Right selects Repair once deliveries are complete. |
 | Catalogue | Up/down chooses a crop, left/right chooses one or four packets, Enter buys, Escape returns to the chest. |
@@ -583,7 +761,7 @@ See the [stand and ribbon art notes](TinyFarm/Assets/art/fair/README.md).
 The cultivation script tills meadow grass, fills a bed, checks two expected refusals, reloads the watered
 bed, harvests and replants one spot, then finishes the harvest and lifts the bed on day five.
 
-The calendar script grows all six local varieties, checks rain and missed watering, reloads a mixed bed
+The calendar script grows the original six varieties, checks rain and missed watering, reloads a mixed bed
 on Spring 28 and checks both plants' progress on Summer 1.
 
 The economy script orders a bed of seeds, picks spinach twice, reloads during regrowth, cooks four
@@ -598,7 +776,7 @@ has glowing quartz. Press **F9** to hide the HUD for a clean view.
 See the [seasonal art notes](TinyFarm/Assets/art/seasons/README.md) for the shader setup,
 source art, prompts and a repeatable [lighting tour](Playtests/lighting-native.json).
 
-The Gardener and all eight villagers have painted portraits and walk sheets. See the
+The Gardener and all nine villagers have painted portraits and walk sheets. See the
 [East Lane art notes](TinyFarm/Assets/art/lane/README.md) for Iona and Corin and the
 [Willowmere character notes](TinyFarm/Assets/characters/README.md) for Ada, Bram and Nell. The [cast art pass](../../docs/research/tinyfarm-cast-art-pass.md) keeps identity art independent of controller
 role. The
@@ -619,6 +797,32 @@ The [kitchen art notes](TinyFarm/Assets/art/kitchen/README.md) cover the home re
 The [giant art notes](TinyFarm/Assets/art/giants/README.md) cover all 24 giant growth sprites.
 
 ## Saves
+
+Version 37 adds the livestock show. Older farms start with an empty
+honours book. Existing animals, retirements and product labels still count.
+
+Version 36 adds Willow Common, the nursery and family register.
+Existing residents become founders with their original names, trust,
+production records and appearance. No animal retires automatically.
+
+Version 35 adds the guild register, basket, bell, smokehouses and ration
+guard. Earlier farms keep their first clear and start with empty racks.
+
+Version 34 adds pigs, alpacas, the truffle brush and woodland finds.
+Earlier farms retain all their animals, fibre labels and samples.
+
+Version 33 adds Spinner's Green, animal routines, fibre labels, the dye
+bath and samples. Earlier farms keep their dairy and livestock and
+start with empty pens on the green.
+
+Version 32 adds dairy labels, starter generations, pots, wheels and notes.
+Earlier farms keep all bottles as plain milk, along with the barn and paddocks.
+
+Version 28 adds twelve breakfast discoveries to the existing recipe book.
+Earlier saves keep their recipes, pantry, wagon deliveries and kitchen notes.
+
+Version 27 adds Hilda, her shop, soybean seed stock and the feed wagon.
+Existing farms can order seeds from Sela. The free packet is for new farms.
 
 Version 26 adds the Grand Vintage album, outstanding cellar commission
 and new labels recording the farm at filling. Earlier saves keep their

@@ -344,7 +344,7 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
 
     private UiNode Build(TinyFarmFrame frame)
     {
-        if (game.Screen is TinyFarmScreen.Cellar or TinyFarmScreen.Feast or TinyFarmScreen.Glass or TinyFarmScreen.Almanac or TinyFarmScreen.Ferry or TinyFarmScreen.Lane or TinyFarmScreen.Trade or TinyFarmScreen.Friends or TinyFarmScreen.Fair or TinyFarmScreen.Giants or TinyFarmScreen.Fields or TinyFarmScreen.Inventory or TinyFarmScreen.Stats or TinyFarmScreen.Crafting or TinyFarmScreen.Container or TinyFarmScreen.Paused or TinyFarmScreen.Title)
+        if (game.Screen is TinyFarmScreen.Cellar or TinyFarmScreen.Feast or TinyFarmScreen.Nursery or TinyFarmScreen.Wool or TinyFarmScreen.Barn or TinyFarmScreen.Pasture or TinyFarmScreen.Glass or TinyFarmScreen.Almanac or TinyFarmScreen.Ferry or TinyFarmScreen.Lane or TinyFarmScreen.Trade or TinyFarmScreen.Friends or TinyFarmScreen.Fair or TinyFarmScreen.Giants or TinyFarmScreen.Fields or TinyFarmScreen.Inventory or TinyFarmScreen.Stats or TinyFarmScreen.Crafting or TinyFarmScreen.Container or TinyFarmScreen.Paused or TinyFarmScreen.Title)
         {
             return TinyFarmMenuPresentation.Build(game, textMeasurer);
         }
@@ -492,7 +492,11 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
             if (TinyFarmFair.Open(game.State))
             {
                 notice = fair.Last?.Day == TinyFarmFair.Today(game.State)
-                    ? $"H Fair / {fair.Last.Ribbon} ribbon" : "Fair in Willowmere";
+                    ? $"H Fair / {fair.Last.Ribbon} ribbon" : "H   Willowmere Fair";
+                if (TinyFarmShow.Programme.Event.Open(game.State) && TinyFarmShow.Enabled(game.State))
+                {
+                    notice = "H   X   Livestock";
+                }
             }
             nodes.Add(StandardUI.Panel(24, y + 70, 248, 34, id: key.Child("fair"),
                 style: TinyFarmUiTheme.Panel(0x172F27E8), children:

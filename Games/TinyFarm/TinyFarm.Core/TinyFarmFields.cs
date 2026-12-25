@@ -147,6 +147,10 @@ public static class TinyFarmFields
             {
                 return new("No more compost needed today.", IntentReason.FieldUnavailable);
             }
+            if (state.Slice.Barn?.Grazing is { Compost: > 0 } land)
+            {
+                return new($"Use 1 of {land.Compost} from the barn.");
+            }
             return Purchase(player, price, "Spread over all four spots.");
         }
         if (intent.Action == FieldAction.Clover)

@@ -63,7 +63,17 @@ public static class TinyFarmContainers
         {
             return TinyFarmVault.Stack(vault, TinyFarmIds.ShippingChest, product).Sum(bottle => (long)bottle.Price);
         }
-        return (long)row.Quantity * SaleValue(row, state, definitions, pickupDay);
+        long value = (long)row.Quantity * SaleValue(row, state, definitions, pickupDay);
+        if (row.Product is ProductId thread && state.Slice?.Wool is { } wool)
+        {
+            value += wool.Labels.Where(label => label.Owner == TinyFarmIds.ShippingChest && label.Lot.Product == thread)
+                .Sum(label => label.Lot.Bonus);
+        }
+        if (row.Product is ProductId food && state.Slice?.Dairy is { } dairy && TinyFarmDairy.Tracks(food))
+        {
+            value += TinyFarmDairy.Stack(dairy, TinyFarmIds.ShippingChest, food).Sum(label => label.Note?.Bonus ?? 0);
+        }
+        return value;
     }
 
     public static bool IsEssential(ItemId item, TinyFarmDefinitions definitions)
