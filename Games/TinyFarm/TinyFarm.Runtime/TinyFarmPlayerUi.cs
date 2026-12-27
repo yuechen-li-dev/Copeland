@@ -130,7 +130,7 @@ public static class TinyFarmPlayerUiProjector
         if (target?.ForageNode is ForageNodeId forageNode)
         {
             ForageNodeDefinition definition = definitions.ForageNode(forageNode);
-            return $"Gather {definitions.Item(definition.Product).Name} [Interact]";
+            return $"Gather {TinyFarmNaturalist.Name(state, definitions.Item(definition.Product))} [Interact]";
         }
         if (target?.Tree is TreeId)
         {

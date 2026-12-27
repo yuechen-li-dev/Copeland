@@ -187,13 +187,14 @@ public sealed partial class TinyFarmResolver
             // their names sort first. Explicit pocket and stove choices always win.
             product = state.InventoryStacks.Where(stack => stack.Actor == actor.Id && stack.Count > 0)
                 .Select(stack => definitions!.Item(stack.Product))
-                .Where(candidate => candidate.Food is not null)
+                .Where(candidate => candidate.Food is not null && !TinyFarmNaturalist.Unknown(state, candidate.Id))
                 .OrderBy(candidate => state.Version >= TinyFarmState.EconomySaveVersion ? candidate.SellPrice : 0)
                 .ThenBy(candidate => candidate.Id.Value, StringComparer.Ordinal)
                 .FirstOrDefault()?.Id;
         }
         ItemDefinition? item = definitions?.Items.SingleOrDefault(candidate => candidate.Id == product);
-        if (product is null || item?.Food is not TinyFarmFoodEffect food || state.ProductCount(actor.Id, product.Value) <= 0)
+        if (product is null || item?.Food is not TinyFarmFoodEffect food || TinyFarmNaturalist.Unknown(state, product.Value)
+            || state.ProductCount(actor.Id, product.Value) <= 0)
         {
             return Rejected(envelope, IntentReason.MissingIngredient);
         }

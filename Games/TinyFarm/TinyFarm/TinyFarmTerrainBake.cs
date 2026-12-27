@@ -9,7 +9,7 @@ namespace TinyFarm.Native;
 /// <summary>Offline material cache. Baked textures contain only ground, never live objects or water.</summary>
 internal static class TinyFarmTerrainBake
 {
-    private const string Recipe = "tinyfarm.natural-shore.multiscale.v1";
+    private const string Recipe = "tinyfarm.natural-shore.multiscale.v2";
     private sealed record Entry(string Scene, string InputHash, string PngHash, string PixelsHash);
 
     public static SpriteAtlasResource LoadDirt(string assets)
@@ -75,6 +75,10 @@ internal static class TinyFarmTerrainBake
 
     private static string InputHash(TinyFarmFrame frame, SpriteAtlasResource meadow, SpriteAtlasResource dirt)
     {
+        // Bank and spline samples include platform libm rounding noise. Quantize only
+        // the recipe key, far below one texel. PNG and decoded pixels stay byte-exact.
+        static long Fixed(double value) => checked((long)Math.Round(value * 100_000_000));
+        var roads = frame.ActiveScene == TinyFarmSceneIds.Farm ? TinyFarmLandscape.FarmRoads : TinyFarmLandscape.RiversideRoads;
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new
         {
             Recipe,
@@ -83,8 +87,17 @@ internal static class TinyFarmTerrainBake
             TinyFarmTerrainStudy.Padding,
             Meadow = meadow.ContentHash,
             Dirt = dirt.ContentHash,
-            River = TinyFarmLandscape.River.Points,
-            Roads = frame.ActiveScene == TinyFarmSceneIds.Farm ? TinyFarmLandscape.FarmRoads : TinyFarmLandscape.RiversideRoads,
+            TinyFarmTerrainStudy.PixelsPerUnit,
+            River = TinyFarmLandscape.River.Points.Select(point => new { X = Fixed(point.X), Y = Fixed(point.Y) }),
+            Roads = roads.Select(path => new
+            {
+                path.Id,
+                Width = Fixed(path.Width),
+                Centerline = path.Centerline.Select(point => new { X = Fixed(point.X), Y = Fixed(point.Y), Z = Fixed(point.Z) }),
+                path.SemanticMaterial,
+                path.Traversal,
+                path.PresentationRecipeId
+            }),
         });
         return Hash(bytes);
     }

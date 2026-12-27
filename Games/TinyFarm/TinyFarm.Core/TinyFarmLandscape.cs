@@ -32,6 +32,19 @@ public static class TinyFarmLandscape
     public static double WestBank(double y) => Bank(West, y);
     public static double EastBank(double y) => Bank(East, y);
 
+    public static bool CanWade(ScenePosition from, ScenePosition to)
+    {
+        // Keep a shallow margin for the live water simulation. Older saves can
+        // start in the channel and must still be able to walk out to a bank.
+        const double shallows = .4;
+        static double Depth(ScenePosition point) => -RiverDistance(
+            (double)point.XUnits / ScenePosition.UnitsPerTile,
+            (double)point.YUnits / ScenePosition.UnitsPerTile);
+
+        double depth = Depth(to);
+        return depth <= shallows || depth < Depth(from);
+    }
+
     public static bool IsRiver(double x, double y)
     {
         return y >= RiverNorth && y < RiverSouth && x >= WestBank(y) && x < EastBank(y);

@@ -77,6 +77,8 @@ public static class TinyFarmSpatialQueries
             FarmPlotState? bed = state.FarmPlots.FirstOrDefault(plot => plot.Position(scene) == tile);
             if (bed is not null)
             {
+                // An adjacent chest can be in the interaction cone even when aiming straight at a bed.
+                candidates.RemoveAll(candidate => candidate.Kind == InteractionTargetKind.Container);
                 candidates.Add(new InteractionTarget(InteractionTargetKind.Plot, $"object:{bed.Id.Value}",
                     SceneObject: new SceneObjectId(bed.Id.Value), Plot: bed.Id,
                     SquaredDistance: actor.WorldPosition.SquaredDistance(ScenePosition.FromGrid(tile))));

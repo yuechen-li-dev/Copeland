@@ -64,6 +64,14 @@ public static class TinyFarmContainers
             return TinyFarmVault.Stack(vault, TinyFarmIds.ShippingChest, product).Sum(bottle => (long)bottle.Price);
         }
         long value = (long)row.Quantity * SaleValue(row, state, definitions, pickupDay);
+        if (row.Product is ProductId wild && TinyFarmWild.Enabled(state) && TinyFarmNaturalist.Wild(wild))
+        {
+            var stack = state.InventoryStacks.SingleOrDefault(s => s.Actor == TinyFarmIds.ShippingChest && s.Product == wild);
+            if (stack is not null)
+            {
+                value += stack.Choice + 2 * stack.Prime;
+            }
+        }
         if (row.Product is ProductId thread && state.Slice?.Wool is { } wool)
         {
             value += wool.Labels.Where(label => label.Owner == TinyFarmIds.ShippingChest && label.Lot.Product == thread)

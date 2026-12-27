@@ -68,8 +68,8 @@ public static class TinyFarmCrafting
         IReadOnlyList<CookingRecipeInput> inputs, KitchenTechnique technique = KitchenTechnique.Home)
     {
         TinyFarmRpgProfile? profile = state.Actor(actor).Rpg;
-        bool available = inputs.All(input => IsSupplied(definitions, input.Product)
-            || state.ProductCount(actor, input.Product) >= input.Count);
+        bool available = inputs.All(input => !TinyFarmNaturalist.Unknown(state, input.Product)
+            && (IsSupplied(definitions, input.Product) || state.ProductCount(actor, input.Product) >= input.Count));
         foreach (CookingRecipeDefinition recipe in definitions.CookingRecipes.Where(recipe => recipe.Crafting is not null))
         {
             if ((recipe.Note?.Technique ?? KitchenTechnique.Home) != technique

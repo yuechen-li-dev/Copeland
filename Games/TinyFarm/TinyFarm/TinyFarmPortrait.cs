@@ -144,7 +144,7 @@ internal sealed class TinyFarmPortrait(
         {
             actor = game.Menus.StatsAgent;
         }
-        else if (game.Dialogue.IsActive && game.Presentation.HudVisible)
+        else if (game.Dialogue.IsActive && !game.ShowingSupper && game.Presentation.HudVisible)
         {
             actor = game.Dialogue.SpeakingActor;
         }

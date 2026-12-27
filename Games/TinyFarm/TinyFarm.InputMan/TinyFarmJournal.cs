@@ -76,7 +76,7 @@ public sealed partial class TinyFarmGame
                 _ when growth.Pressure > 0 => "thin",
                 _ => $"{patch.Item.SellPrice}c"
             };
-            rows.Add(new JournalEntry($"{patch.Item.Name}  /  {detail}",
+            rows.Add(new JournalEntry($"{TinyFarmNaturalist.Name(State, patch.Item)}  /  {detail}",
                 growth.Yield > 0 ? JournalProgress.Done : JournalProgress.Needed));
         }
         string tip = "Green dots mark ripe patches.";
@@ -463,9 +463,30 @@ public sealed partial class TinyFarmGame
         {
             return [];
         }
+        bool tended = slice.OwnHarvest || State.FarmPlots.Any(plot =>
+            plot.Plants().Any(plant => plant.PlantedByPlayer && (plot.WateredToday || plant.GrowthStage > 0)));
+        JournalEntry[] garden = [];
+        if (!slice.LoopComplete)
+        {
+            string kitchen = State.Version >= TinyFarmState.CraftingSaveVersion
+                ? "Turnip Soup / turnip + water"
+                : "Cook turnip broth at home";
+            garden =
+            [
+                TaskEntry(slice.CookedBroth, kitchen),
+                TaskEntry(slice.Defeats > 0, "Go east to clear Old Burrow"),
+                TaskEntry(slice.ReturnedHome, "Return to the garden"),
+                TaskEntry(tended, "Plant / 1 + K, then water / E"),
+                TaskEntry(slice.OwnHarvest, "Sleep and harvest your crop"),
+            ];
+        }
+
+        // Keep unfinished garden work visible without counting it towards another chapter.
+        var reminders = garden.Where(entry => entry.Progress == JournalProgress.Needed)
+            .Select(entry => new JournalEntry("Garden / " + entry.Text));
         if (TinyFarmSpring.IsActive(State))
         {
-            return SpringObjectives();
+            return [.. SpringObjectives(), .. reminders];
         }
         if (TinyFarmSupper.IsRequested(State))
         {
@@ -476,30 +497,15 @@ public sealed partial class TinyFarmGame
                 TaskEntry(TinyFarmSupper.HasMint(State), "Pick wild mint by the river"),
                 TaskEntry(TinyFarmSupper.HasClearedBurrow(State), "Clear Old Burrow"),
                 TaskEntry(false, Chapter == TinyFarmChapter.Village ? $"Supper for Mara / {MaraLocation}" : "Bring supper to Mara / E"),
+                .. reminders,
             ];
         }
         if (TinyFarmSupper.CanRequest(State, Definitions))
         {
             string hint = Chapter == TinyFarmChapter.Village ? $"Talk to Mara / {MaraLocation}" : "Talk to Mara by the garden / E";
-            return [new JournalEntry(hint)];
+            return [.. garden, new JournalEntry(hint)];
         }
-        if (slice.LoopComplete)
-        {
-            return [];
-        }
-        bool tended = slice.OwnHarvest || State.FarmPlots.Any(plot =>
-            plot.Plants().Any(plant => plant.PlantedByPlayer && (plot.WateredToday || plant.GrowthStage > 0)));
-        string kitchen = State.Version >= TinyFarmState.CraftingSaveVersion
-            ? "Cook turnip + water at home"
-            : "Cook turnip broth at home";
-        return
-        [
-            TaskEntry(slice.CookedBroth, kitchen),
-            TaskEntry(slice.Defeats > 0, "Go east to clear Old Burrow"),
-            TaskEntry(slice.ReturnedHome, "Return to the garden"),
-            TaskEntry(tended, "Plant / 1 + K, then water / E"),
-            TaskEntry(slice.OwnHarvest, "Sleep and harvest your crop"),
-        ];
+        return garden;
     }
 
     private static JournalEntry TaskEntry(bool done, string text)

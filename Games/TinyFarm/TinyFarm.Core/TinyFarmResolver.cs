@@ -117,6 +117,7 @@ public sealed partial class TinyFarmResolver
             NurseryIntent nursery => ResolveNursery(state, actor, envelope, nursery),
             BurrowIntent burrow => ResolveBurrow(state, actor, envelope, burrow),
             DigIntent dig => ResolveDig(state, actor, envelope, dig),
+            StudyIntent study => ResolveStudy(state, actor, envelope, study),
             WoolIntent wool => ResolveWool(state, actor, envelope, wool),
             BarnIntent barn => ResolveBarn(state, actor, envelope, barn),
             PastureIntent pasture => ResolvePasture(state, actor, envelope, pasture),
@@ -550,6 +551,11 @@ public sealed partial class TinyFarmResolver
         {
             return SpatialMoveReductionResult.Rejected(IntentReason.MovementBlocked);
         }
+        if (state.Slice is not null && scene.Id == TinyFarmSceneIds.Riverside
+            && !TinyFarmLandscape.CanWade(placement.WorldPosition, target))
+        {
+            return SpatialMoveReductionResult.Rejected(IntentReason.MovementBlocked);
+        }
         SpatialHit2D? hit = spatialWorlds[scene.Id].Sweep(
             TinyFarmSpatialWorldAdapter.ActorPoint(placement.WorldPosition),
             new SpatialVector2D(deltaX * distance, deltaY * distance));
@@ -718,11 +724,7 @@ public sealed partial class TinyFarmResolver
         SceneDefinition scene,
         SceneObjectId? targetObject)
     {
-        SceneRoute? route = scene.Routes
-            .Where(candidate => candidate.TriggerObject == targetObject)
-            .Where(candidate => scene.Id != TinyFarmWoodland.Wood || TinyFarmOpeningRoutes.IsOpen(state, candidate.TargetScene))
-            .OrderBy(candidate => candidate.Id.Value, StringComparer.Ordinal)
-            .FirstOrDefault();
+        SceneRoute? route = TinyFarmOpeningRoutes.AtPortal(state, scene, targetObject);
         return route is null
             ? Rejected(envelope, IntentReason.NoInteraction)
             : ApplyRoute(state, actor, envelope, placement, scene, route);
@@ -1055,9 +1057,12 @@ public sealed partial class TinyFarmResolver
 
         int amount = definition.YieldCount;
         int pressure = 0;
-        if (TinyFarmWild.Enabled(state) && TinyFarmWild.Find(node.Id) is { } patch)
+        var patch = TinyFarmWild.Enabled(state) ? TinyFarmWild.Find(node.Id) : null;
+        WildGrowth growth = default;
+        if (patch is not null)
         {
-            amount = WildGrowth.Observe(state, patch).Yield;
+            growth = WildGrowth.Observe(state, patch);
+            amount = growth.Yield;
             if (amount == 0)
             {
                 return Rejected(envelope, IntentReason.AlreadyDepleted);
@@ -1070,7 +1075,8 @@ public sealed partial class TinyFarmResolver
         }
         int nodeIndex = state.MutableForageNodes.FindIndex(candidate => candidate.Id == node.Id);
         int newCount = checked(state.ProductCount(actor.Id, definition.Product) + amount);
-        SetProductCount(state, actor.Id, definition.Product, newCount);
+        ProduceCounts grades = patch is null ? default : TinyFarmNaturalist.Record(state, patch, growth);
+        SetProductCount(state, actor.Id, definition.Product, newCount, grades);
         state.MutableForageNodes[nodeIndex] = node with
         {
             Availability = ForageNodeAvailability.Depleted,
@@ -1137,7 +1143,7 @@ public sealed partial class TinyFarmResolver
 
         foreach (CookingRecipeInput input in recipe.Inputs)
         {
-            if (state.ProductCount(actor.Id, input.Product) < input.Count)
+            if (TinyFarmNaturalist.Unknown(state, input.Product) || state.ProductCount(actor.Id, input.Product) < input.Count)
             {
                 return Rejected(envelope, IntentReason.MissingIngredient);
             }
@@ -1598,7 +1604,7 @@ public sealed partial class TinyFarmResolver
         {
             WateredToday = plot.WateredToday || TinyFarmCalendar.AutoWater(state, plot, GrowthDay(state))
         });
-        if (actor.IsPlayer && state.Facts.Contains(WorldFact.SupperRequested))
+        if (actor.IsPlayer && state.Slice is not null && TinyFarmSupper.IsAuthored(definitions))
         {
             AddFact(state, WorldFact.SupperSeedPlanted);
         }

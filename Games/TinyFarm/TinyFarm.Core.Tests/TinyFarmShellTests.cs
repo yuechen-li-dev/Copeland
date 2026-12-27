@@ -1,4 +1,5 @@
 using Aurelian.Games;
+using Aurelian.Playtesting;
 using InputMan.Core;
 using TinyFarm.InputMan;
 using Xunit;
@@ -9,6 +10,79 @@ namespace TinyFarm.Core.Tests;
 public sealed class TinyFarmShellTests
 {
     private static readonly TimeSpan Tick = TimeSpan.FromTicks(166667);
+
+    [Fact]
+    public void AimAtTheBedBesideTheChestAndUseDeliberatePurchaseControls()
+    {
+        using GameSession session = Start(out TinyFarmApp app);
+        TinyFarmState state = app.Game.State;
+        int index = state.MutableActorScenes.FindIndex(actor => actor.Actor == TinyFarmIds.Player);
+        // Just inside row five, the chest on row four is also within the interaction cone.
+        state.MutableActorScenes[index] = state.MutableActorScenes[index] with
+        {
+            WorldPosition = new ScenePosition(8 * 1024 + 512, 5 * 1024 + 48),
+            Facing = ActorFacing.Left
+        };
+        var target = new GamePlaytestTarget(session);
+        Assert.Contains("Harvest", target.Observe()["tinyfarm.prompt"]);
+        int before = state.ProductCount(TinyFarmIds.Player, TinyFarmIds.Turnip);
+        Tap(session, KeyboardKey.E);
+        Assert.True(app.Game.State.ProductCount(TinyFarmIds.Player, TinyFarmIds.Turnip) > before);
+        Assert.True(app.Command("walk chest"));
+        Assert.Contains("Shipping Chest", target.Observe()["tinyfarm.prompt"]);
+        Tap(session, KeyboardKey.E);
+        Tap(session, KeyboardKey.W);
+        Tap(session, KeyboardKey.E);
+        Assert.Equal(-1, app.Game.ContainerSelection);
+        Assert.Equal("12", target.Observe()["tinyfarm.coins"]);
+        Tap(session, KeyboardKey.Enter);
+        Assert.Equal("10", target.Observe()["tinyfarm.coins"]);
+    }
+
+    [Fact]
+    public void FirstSoupCostsTheDisplayedDiscoveryPriceAndThenBecomesCheaper()
+    {
+        using GameSession session = Start(out TinyFarmApp app);
+        var target = new GamePlaytestTarget(session);
+        Assert.True(app.Command("walk plot-1"));
+        Tap(session, KeyboardKey.E);
+        Assert.True(app.Command("walk stove"));
+        Tap(session, KeyboardKey.E);
+        Assert.Equal("0", target.Observe()["tinyfarm.craft-cost"]);
+        Click(session, target, "add:turnip");
+        Assert.Null(app.Game.CraftQuote.Recipe);
+        Click(session, target, "add:water");
+        Assert.Equal("6", target.Observe()["tinyfarm.craft-cost"]);
+        int before = app.Game.State.Actor(TinyFarmIds.Player).Rpg!.SpiritCurrent;
+        int quoted = app.Game.CraftQuote.SpiritCost;
+        Tap(session, KeyboardKey.Enter);
+        Assert.Equal(before - quoted, app.Game.State.Actor(TinyFarmIds.Player).Rpg!.SpiritCurrent);
+        Assert.Equal(1, app.Game.State.ProductCount(TinyFarmIds.Player, TinyFarmIds.TurnipSoup));
+        Assert.True(app.Game.CraftQuote.Known);
+        Assert.Equal(4, app.Game.CraftQuote.SpiritCost);
+    }
+
+    [Fact]
+    public void InteractiveErrorsLeaveTheUnsavedSessionAvailableAndBatchErrorsStillThrow()
+    {
+        using GameSession session = Start(out TinyFarmApp app);
+        var target = new GamePlaytestTarget(session);
+        using var runner = new PlaytestRunner<SortedDictionary<string, string>>(target, session.SaveDirectory,
+            GameShellJsonContext.Default.SortedDictionaryStringString);
+        using var input = new StringReader("walk plot-1\napproach missing\nhold D nonsense\nwait-seconds 0.05\nexit");
+        using var output = new StringWriter();
+        PlaytestConsole.Shell(runner, input, output);
+        string[] responses = output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(4, responses.Length);
+        Assert.Contains("\"error\"", responses[1]);
+        Assert.Contains("\"error\"", responses[2]);
+        Assert.Contains("Harvest", responses[3]);
+        var facts = target.Observe();
+        Assert.Equal("7", facts["tinyfarm.player-x"]);
+        Assert.Equal("6", facts["tinyfarm.player-y"]);
+        Assert.Equal("up", facts["tinyfarm.facing"]);
+        Assert.Throws<InvalidOperationException>(() => runner.ExecuteLine("approach missing"));
+    }
 
     [Fact]
     public void NewGameStartsTheOpeningAndWalkingMovesThePlayer()

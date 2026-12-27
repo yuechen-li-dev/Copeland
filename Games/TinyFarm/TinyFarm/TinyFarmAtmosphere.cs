@@ -7,6 +7,7 @@ namespace TinyFarm.Native;
 internal readonly record struct TinyFarmLight(FarmSeason Season, bool Wet, float Warmth, float Night, float ShadowOffset)
 {
     public bool Snow => Season == FarmSeason.Winter;
+    public bool SunlitInterior => !Wet && Night < .5f;
     public float WindowGlow
     {
         get
@@ -239,22 +240,22 @@ internal sealed partial class TinyFarmWorldPresenter
                 for (int side = -1; side <= 1; side += 2)
                 {
                     float x = 4.5f + side * .94f;
-                    Pool(pass, x, 3.33f, 1.72f, 1.63f, new Native2DTint(1, .55f, .075f, .38f * power));
+                    Pool(pass, x, 2.93f, 1.72f, 1.63f, new Native2DTint(1, .55f, .075f, .38f * power));
                     for (int pane = 0; pane < 4; pane++)
                     {
                         float dx = (pane % 2 - .5f) * .15f;
                         float dy = (pane / 2 - .5f) * .15f;
-                        Pool(pass, x + dx, 3.31f + dy, .29f, .29f, new Native2DTint(1, .87f, .38f, .95f * power));
+                        Pool(pass, x + dx, 2.91f + dy, .29f, .29f, new Native2DTint(1, .87f, .38f, .95f * power));
                     }
                 }
-                Pool(pass, 4.5f, 4.65f, 3.45f, 2.27f, new Native2DTint(1, .61f, .18f, .36f * power));
+                Pool(pass, 4.5f, 4.25f, 3.45f, 2.27f, new Native2DTint(1, .61f, .18f, .36f * power));
             }
             for (int i = 0; i < 6; i++)
             {
                 float age = (time * .19f + i / 6f) % 1;
                 float size = .26f + age * 1.23f;
                 Pool(pass, 5.68f + age * age * .62f + MathF.Sin(age * 8) * .07f,
-                    1.32f - age * 1.87f, size, size, new Native2DTint(.97f, .95f, .94f, .22f * (1 - age)));
+                    .92f - age * 1.87f, size, size, new Native2DTint(.97f, .95f, .94f, .22f * (1 - age)));
             }
         }
     }
@@ -272,7 +273,7 @@ internal sealed partial class TinyFarmWorldPresenter
                 Pool(pass, x, y, .8f + flicker, .71f, new Native2DTint(1, .77f, .24f, .57f));
             }
         }
-        if (light.Night < 1)
+        if (light.SunlitInterior)
         {
             Paint(pass, Brush.Sunbeam, new Native2DRect(left + scale, top, 6 * scale, 8 * scale),
                 new Native2DTint(1, .93f, .68f, .34f * (1 - light.Night)));

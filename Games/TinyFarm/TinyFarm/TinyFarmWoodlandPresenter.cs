@@ -15,6 +15,8 @@ internal sealed partial class TinyFarmWorldPresenter
         }
         else if (scene == TinyFarmWild.Glade)
         {
+            var camp = TinyFarmNaturalist.Camp;
+            VillageProp("rowan", "rowan", camp.X + .5, camp.Y + .9, elapsed);
             VillageProp("oak-trail", "sign", 8.9, 1.97, elapsed);
             VillageProp("river-trail", "hunt-basket", 7.51, 9.7, elapsed, size: .8);
         }

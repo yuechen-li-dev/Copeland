@@ -43,7 +43,7 @@ public sealed partial class TinyFarmGame
     public ItemDefinition[] StoveIngredients()
     {
         bool calendar = State.Version >= TinyFarmState.CalendarSaveVersion;
-        return Definitions.Items.Where(item => item.Food is null &&
+        return Definitions.Items.Where(item => item.Food is null && !TinyFarmNaturalist.Unknown(State, item.Id) &&
                 (!calendar || IsRecipeIngredient(item.Id)) &&
                 (State.ProductCount(TinyFarmIds.Player, item.Id) > 0 || CraftInputCounts.ContainsKey(item.Id)
                     || TinyFarmCrafting.IsSupplied(Definitions, item.Id)))
@@ -236,12 +236,20 @@ public sealed partial class TinyFarmGame
             var gathered = result.Events.First(item => item.Kind == GameEventKind.ForageGathered);
             if (TinyFarmWild.Patches.FirstOrDefault(p => p.Node.Id == gathered.ForageNode) is { } patch)
             {
+                if (TinyFarmNaturalist.Unknown(State, patch.Item.Id))
+                {
+                    string step = TinyFarmNaturalist.Book(State).Rank >= 2
+                        ? "U   Compare the sketch." : "Meet Rowan in Bramble Glade.";
+                    Status = $"{TinyFarmNaturalist.Name(State, patch.Item)} x{gathered.Amount}   /   Sketch saved. {step}";
+                    return;
+                }
                 var friend = State.Actor(patch.Favourite);
                 int pressure = State.ForageNode(patch.Node.Id).Pressure;
                 string tip = pressure > WildGrowth.PickCost
                     ? $"Rest for {pressure - WildGrowth.PickCost + 1} dawns."
                     : "Leave it three dawns for full strength.";
-                Status = $"{patch.Item.Name} x{gathered.Amount}   /   {friend.Name} likes these. {tip}";
+                var grade = TinyFarmNaturalist.Book(State).Find(patch.Item.Id)!.LastGrade;
+                Status = $"{grade} {patch.Item.Name} x{gathered.Amount}   /   {friend.Name} likes these. {tip}";
                 return;
             }
             bool mushrooms = gathered.Product == TinyFarmIds.HenOfTheWoods;

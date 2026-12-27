@@ -605,6 +605,13 @@ public sealed partial class TinyFarmGame
         {
             Execute(new ReadRecipeIntent(recipeCard));
         }
+        else if (selected?.Product is ProductId sample && TinyFarmNaturalist.Unknown(State, sample))
+        {
+            uiFlow.Back();
+            OpenAlmanac();
+            AlmanacPage = AlmanacButton.Guide;
+            GuideIndex = GuideNumber(sample);
+        }
         else if (selected?.Product is ProductId food && Definitions.Items.Any(item => item.Id == food && item.Food is not null))
         {
             Execute(new EatIntent(food));

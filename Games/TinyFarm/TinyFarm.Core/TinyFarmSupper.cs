@@ -18,7 +18,13 @@ public static class TinyFarmSupper
     public static bool HasCookedMushrooms(TinyFarmState state) =>
         state.ProductCount(TinyFarmIds.Player, TinyFarmIds.SauteedHenOfTheWoods) > 0;
 
-    public static bool SeedPlanted(TinyFarmState state) => state.Facts.Contains(WorldFact.SupperSeedPlanted);
+    public static bool SeedPlanted(TinyFarmState state)
+    {
+        // Earlier saves only recorded plantings made after the invitation.
+        return state.Facts.Contains(WorldFact.SupperSeedPlanted)
+            || state.Slice?.OwnHarvest == true
+            || state.FarmPlots.Any(plot => plot.Plants().Any(plant => plant.PlantedByPlayer));
+    }
 
     public static bool BurrowCleared(TinyFarmState state) =>
         state.Enemies.Any(enemy => enemy.Id == TinyFarmIds.DungeonSlime && enemy.Lifecycle == EnemyLifecycle.Defeated);
@@ -54,6 +60,25 @@ public static class TinyFarmSupper
 /// <summary>Which roads the Sleeping Spring has opened for the player. Everything else is unfinished in this slice.</summary>
 public static class TinyFarmOpeningRoutes
 {
+    // The same southern exit in Whisper Wood leads back to the trail or to the pasture.
+    // Other closed exits remain visible so their prompts can explain the unlock.
+    public static IEnumerable<SceneRoute> Visible(TinyFarmState state, SceneDefinition scene)
+    {
+        if (scene.Id != TinyFarmWoodland.Wood)
+        {
+            return scene.Routes;
+        }
+        return scene.Routes.Where(route => IsOpen(state, route.TargetScene));
+    }
+
+    public static SceneRoute? AtPortal(TinyFarmState state, SceneDefinition scene, SceneObjectId? trigger)
+    {
+        return Visible(state, scene)
+            .Where(route => route.TriggerObject == trigger)
+            .OrderBy(route => route.Id.Value, StringComparer.Ordinal)
+            .FirstOrDefault();
+    }
+
     public static bool IsOpen(TinyFarmState state, SceneId target)
     {
         if (state.Slice is null)

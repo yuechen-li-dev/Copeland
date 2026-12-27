@@ -135,6 +135,8 @@ internal sealed class TinyFarmVillageArt
         var forage = ProvisionSheet("forager", "549358254bcc01ce27616c44c6d1baff1deb5e00160f0cd8ff3fd4c10d9de23f", 104);
         var glade = WildSheet("glade", "4210e7480cc23cdd8e6e434b6e3e7f3245e45d297f30a514981dca2d84b42e3c", 0);
         var snowGlade = WildSheet("snowglade", "3fe25063ef2669b3cb5cc12e3ce6fe81f3d3a0a5405d83cb5cee01ff9062731d", 0);
+        var rowan = WildSheet("rowan", "a3b1613f6dad78264a6b34c93b343670768a200631a11071e6fe21e85523e0fe", 215);
+        var plates = WildSheet("plates", "1a0a7ec430f14aed1089ac0f41010b4041d53b3026ce0dc3dea906879f1e6407", 0);
         var ground = WildSheet("ground", "ef6a8fcbcee5947b9a82d9968c86e9dfbd6fac2d157485283492a6d80663e235", 174);
         var plants = WildSheet("wild", "17937c63d042322dc4fc5de1f5c67672e6cbda539e9d2e4b2fe8d0a3d08209e4", 213);
         var leftPoses = LeftFacingAnimals(forage);
@@ -156,24 +158,33 @@ internal sealed class TinyFarmVillageArt
         var regrowth = VineSheet("regrowth", "a142c64bf6c8fb77337a8e020210cf437924a6eef2ebd4393a90292e89ca6e41", 114, whiteMatte: true);
         var fruit = VineSheet("fruit", "a8bab47f210db3bda458acc46426cba9daa2fcc3c4c963afb00feb5893c72ced", 100);
         var juice = VineSheet("juice", "7e0e6e0f4751a702a245bea2204db709c9b90a48a126cc5bd31cc6ee32736c04", 100);
+        var riverSign = TinyFarmM24Assets.LoadResource("tinyfarm-river-sign",
+            Path.Combine(AppContext.BaseDirectory, "Assets/art/spring/river-sign.png"),
+            "24606a6caaf9a5d2169896398a22c71c6852b9ac4c7f0d19ca1053e3c107136b",
+            SpriteSampling.Linear, alphaCutoff: 80);
         Sprites = [facades, street, market, winter, roses, trim, feast, houses, works, winterHouses, winterWorks,
             pier, visitors, amaru, pantry, passengers, quay, letters, canopy, botany, sweets, glasshouse, dusk, roots, supper, solstice, cheers,
             cellar, vessels, pickles, shelf, starters, brewhouse, vats, door, orchard, trees, regrowth, fruit, juice,
             hall, fittings, chamber, tools, tasting, recipes, pavilion, prizes, cleaver, goods, beans, dish, breakfast,
             yard, hens, pasture, snow, barn, dairy, cows, paddock, frost, leys, rennet, fibre, distaff, green, whiteGreen,
-            forage, leftPoses, oakwood, snowwood, guild, smokeYard, common, coats, babies, show, plants, glade, ground, snowGlade];
+            forage, leftPoses, oakwood, snowwood, guild, smokeYard, common, coats, babies, show, plants, glade, ground, snowGlade,
+            rowan, plates, riverSign];
 
+        Piece("river-sign", riverSign, 0, 0, (int)riverSign.Width, (int)riverSign.Height, (int)riverSign.Width / 2, 1.08);
         Piece("snowglade", snowGlade, 0, 0, (int)snowGlade.Width, (int)snowGlade.Height, (int)snowGlade.Width / 2, 1);
         Piece("glade", glade, 0, 0, (int)glade.Width, (int)glade.Height, (int)glade.Width / 2, 1);
         Piece("patch-sprout", ground, 0, 80, 627, 535, 314, .65);
         Piece("patch-dry", ground, 627, 48, 1254, 565, 940, .75);
         Piece("patch-cut", ground, 0, 704, 627, 1164, 314, .61);
         Piece("patch-asleep", ground, 627, 704, 1254, 1164, 940, .59);
+        Piece("rowan", rowan, 32, 60, 556, 1003, 291, 1.62);
+        Piece("rowan-bust", rowan, 681, 6, 1528, 1019, 1104, 1);
         const int cell = 362;
         for (int i = 0; i < TinyFarmWild.Patches.Count; i++)
         {
             int x = i % 4 * cell;
             int y = i / 4 * cell;
+            Piece("plate-" + i, plates, x, y, x + cell, y + cell, x + cell / 2, 1);
             Piece(TinyFarmWild.Patches[i].Node.Id.Value, plants, x, y, x + cell, y + cell, x + cell / 2, 1.18);
         }
 

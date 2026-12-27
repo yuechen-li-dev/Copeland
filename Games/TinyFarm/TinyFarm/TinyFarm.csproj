@@ -19,6 +19,7 @@
     <ProjectReference Include="../../../src/Machina.UI/Machina.Fonts/Machina.Fonts.csproj" />
     <ProjectReference Include="../../../src/Copeland/Copeland.TS/Copeland.TS.csproj" />
     <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="Assets/GateA/*.png" CopyToOutputDirectory="PreserveNewest" />

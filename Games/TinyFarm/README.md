@@ -3,13 +3,13 @@
 See the [farming design and implementation ladder](FARMING.md) for F1–F6 and their playtests.
 
 The opening slice: a garden, a home stove and bed, a shipping chest, a woodland crossing, and one attacking slime in
-Old Burrow. Harvest a starter turnip, cook healing broth, plant and water, explore, fight or retreat, and come home to
+Old Burrow. Harvest a starter turnip, cook Turnip Soup with stove water, plant and water, explore, fight or retreat, and come home to
 your own harvest after two watered spring nights.
 
 Once Old Burrow is quiet and you are home again, Mara asks for a proper supper ("mushrooms, mint, and one fewer
-slime"). That opens the river road: gather hen-of-the-woods and wild mint at Riverside, saute the mushrooms at your
-stove with the recipe she gives you, plant a turnip for tomorrow, and bring it all to her. This chapter is the old
-stand-alone supper prototype, rebuilt on the current game's stove, combat, journal and dialogue.
+slime"). Cross the bridge and follow the lower fork to the blue wave sign. Gather hen-of-the-woods and wild mint
+at Riverside, saute the mushrooms with Mara's recipe and bring the dish and mint to her. Seeds planted before the
+invitation count too. The evening at Mara's table plays as a cutaway and leaves the farm clock where you left it.
 
 After supper, **Reopen the Spring** gives the farm a longer goal. Ship one turnip, one turnip soup (plain or salted)
 and one sauteed hen-of-the-woods for the repair crew. The chest pays at 09:00 each day, including when sleep skips
@@ -154,6 +154,19 @@ Green dots mark ripe patches. Leave a thin patch alone to let it recover.
 When the journal says **x2 soon**, wait for tomorrow's double harvest.
 Check your pockets for the habitat, seasons and a villager who likes the find.
 See [The Wild Harvest](FORAGING.md) for the route, values and W1–W10 plan.
+
+### The Naturalist
+
+Gather a wild plant and take its sketch to Rowan, the guide in the yellow
+cape at the centre of Bramble Glade. Press **E** beside her and choose
+**Join survey**. Ask her to name the first four specimens. After that,
+compare the two features in the guide yourself or keep visiting Rowan.
+
+Press **U** on the trail, choose **Guide** in the Almanac elsewhere, or
+use **Study** on an unknown find in your pockets. Turn pages with **Up**
+and **Down**. Unidentified specimens can ship but must be named before
+use in the kitchen, as snacks or as gifts. Study different species to
+improve the quality of rested picks. See the [field guide notes](FORAGING.md#w3--the-naturalist).
 
 ### The Woodland Forager
 
@@ -634,7 +647,8 @@ to fill the stove automatically and compare recovery, SP cost and sale prices. S
 ## Play
 
 TinyFarm runs on the Aurelian [game shell](../../docs/Aurelian/game-shell.md), on Windows and Linux with .NET 10 and a
-Vulkan driver. From the repository root:
+Vulkan driver. For a source build, put `dxc`, `spirv-val` and `spirv-dis` on PATH for shader compilation.
+Run either command from the repository root.
 
 ```powershell
 .\Play-TinyFarm.cmd
@@ -668,7 +682,7 @@ Launch with `--first-ferry` to hear the earlier recording experiment.
 | F | Inspect soil, cut seed, compost, sow clover or build waterworks |
 | V | Breed and sow giant seeds, inspect growth and manage specimens |
 | P | Friends, gifts, taste notes, letters and shared stories |
-| U | Cultivator’s Almanac, seed exchange, propagation, letters, Table and Fields |
+| U | Almanac and Field Guide. Opens the guide directly in the three wild habitats |
 | Y | Ferry log, repairs and visiting traders. E also opens the log at the pier. |
 | L | Compare East Lane plans, restore a cottage or collect a seed packet |
 | M | Browse local prices, buy, sell, mill, forge, order dishes and take commissions |
@@ -721,6 +735,7 @@ snapshot (validated against this build's definitions) inside the shell's save en
 dotnet test Games/TinyFarm/TinyFarm.Core.Tests
 .\Play-TinyFarm.cmd --headless --playtest-script Games/TinyFarm/Playtests/shell-headless.json --output artifacts/local/tinyfarm-headless --save-root artifacts/local/tinyfarm-headless/saves
 .\Play-TinyFarm.cmd --playtest-script Games/TinyFarm/Playtests/shell-native.json --output artifacts/local/tinyfarm-native --save-root artifacts/local/tinyfarm-native/saves
+.\Play-TinyFarm.cmd --playtest-script Games/TinyFarm/Playtests/first-day-native.json --output artifacts/local/tinyfarm-first-day --save-root artifacts/local/tinyfarm-first-day/saves
 .\Play-TinyFarm.cmd --playtest-script Games/TinyFarm/Playtests/spring-native.json --output artifacts/local/tinyfarm-spring --save-root artifacts/local/tinyfarm-spring/saves
 .\Play-TinyFarm.cmd --playtest-script Games/TinyFarm/Playtests/cultivation-native.json --output artifacts/local/tinyfarm-cultivation --save-root artifacts/local/tinyfarm-cultivation/saves
 .\Play-TinyFarm.cmd --playtest-script Games/TinyFarm/Playtests/calendar-native.json --output artifacts/local/tinyfarm-calendar --save-root artifacts/local/tinyfarm-calendar/saves
@@ -746,6 +761,14 @@ pauses, clicking pockets, typing a search, the wheel, right click and clicking t
 matches the semantic hash, and sleep checkpoints. `TinyFarmSupperChapterTests` plays the supper chapter end to end
 through the resolver, with a mid-conversation save, a mid-quest save and replay parity. Facts under `tinyfarm.*`
 (screen, scene, minute, status, journal, supper, search, semantic hash) can be asserted from playtest scripts.
+
+On WSLg, use `--visible` for rendered playtests if a hidden Vulkan window stops presenting after the first frame.
+
+The first-day script checks chest purchases, planting before meeting Mara, the soup discovery price, the route
+to Riverside, supper and the rainy morning. Use `--headless --playtest-stdio` to play interactively. Failed
+commands return a JSON `error` line and leave the session open. Script failures still stop the run.
+`tinyfarm.player-x` and `tinyfarm.player-y` are tile indices. Append `-units` for position in 1/1024 tiles.
+`tinyfarm.facing` and `tinyfarm.prompt` describe the current interaction. The prompt is empty when none is shown.
 
 The supper chapter has its own scripts, `supper-headless.json` and `supper-native.json`. They reach later scenes with
 the `walk STAGE` command (`burrow`, `request`, `riverside`, `gather`, `cook`, `mara`, `finish`), which plays the
@@ -820,6 +843,9 @@ The [kitchen art notes](TinyFarm/Assets/art/kitchen/README.md) cover the home re
 The [giant art notes](TinyFarm/Assets/art/giants/README.md) cover all 24 giant growth sprites.
 
 ## Saves
+
+Version 40 adds Rowan's field guide. Existing wild ingredients in your
+pockets and storage keep their names. New observations fill in their pages.
 
 Version 39 tracks harvesting pressure at each wild patch. Existing finds
 stay in your pockets. Patches picked on the day of the upgrade retain

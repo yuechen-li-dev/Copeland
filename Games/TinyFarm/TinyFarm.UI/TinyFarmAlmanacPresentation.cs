@@ -12,6 +12,11 @@ internal static partial class TinyFarmMenuPresentation
 {
     private static void Almanac(List<UiNode> nodes, TinyFarmGame game, IMachinaTextMeasurer? measurer)
     {
+        if (game.AlmanacPage == AlmanacButton.Guide)
+        {
+            FieldGuide(nodes, game, measurer);
+            return;
+        }
         if (game.InspectedBed is { } bed)
         {
             BedJournal(nodes, game, bed);
@@ -291,24 +296,14 @@ internal static partial class TinyFarmMenuPresentation
 
     private static void BookTabs(List<UiNode> nodes, TinyFarmGame game)
     {
-        int width = game.ShowGold ? 112 : 134;
-        int left = game.ShowGold ? 446 : 477;
-        Add(AlmanacButton.Exchange, left);
-        Add(AlmanacButton.Crops, left + width + 7);
-        Add(AlmanacButton.Letters, left + 2 * (width + 7));
-        if (game.ShowTable)
-        {
-            Add(AlmanacButton.Table, left + 3 * (width + 7));
-        }
-        if (game.ShowGold)
-        {
-            Add(AlmanacButton.Fields, left + 4 * (width + 7));
-        }
-
-        void Add(AlmanacButton page, int x)
+        var tabs = game.AlmanacTabs().ToArray();
+        int width = Math.Min(134, 658 / tabs.Length - 7);
+        int x = 1047 - tabs.Length * (width + 7);
+        foreach (var page in tabs)
         {
             nodes.Add(StandardUI.Button(page.ToString(), TinyFarmUiActions.Almanac[page], x, 66, width,
                 style: TinyFarmUiTheme.Button(selected: page == game.AlmanacPage)));
+            x += width + 7;
         }
     }
 

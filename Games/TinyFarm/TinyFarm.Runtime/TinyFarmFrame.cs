@@ -266,7 +266,8 @@ public static class TinyFarmFrameProjector
                 return new TinyFarmSceneObjectView(
                     definition.Id,
                     definition.Kind,
-                    definition.Label,
+                    definition.Kind == SceneObjectKind.Forage && TinyFarmWild.Find(new(definition.Id.Value)) is { } wild
+                        ? TinyFarmNaturalist.Name(state, wild.Item) : definition.Label,
                     new TinyFarmPoint(row.X, row.Y),
                     row.Width,
                     row.Height,
@@ -297,8 +298,7 @@ public static class TinyFarmFrameProjector
                     item.GroundPosition!.Value.XUnits,
                     item.GroundPosition.Value.YUnits)))
             .ToArray();
-        TinyFarmRouteView[] routes = scene.Routes
-            .Where(route => scene.Id != TinyFarmWoodland.Wood || TinyFarmOpeningRoutes.IsOpen(state, route.TargetScene))
+        TinyFarmRouteView[] routes = TinyFarmOpeningRoutes.Visible(state, scene)
             .Select(route => new TinyFarmRouteView(
                 route.Id,
                 route.TriggerObject,
@@ -449,7 +449,7 @@ public static class TinyFarmFrameProjector
                 else if (target.ForageNode is ForageNodeId forageNode)
                 {
                     ForageNodeDefinition definition = definitions.ForageNode(forageNode);
-                    hints.Add($"Gather {definitions.Item(definition.Product).Name} [Interact]");
+                    hints.Add($"Gather {TinyFarmNaturalist.Name(state, definitions.Item(definition.Product))} [Interact]");
                 }
                 else if (target.Tree is TreeId)
                 {

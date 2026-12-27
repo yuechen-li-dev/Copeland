@@ -94,7 +94,9 @@ public sealed record TinyFarmSliceState(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     NurseryProgress? Nursery = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    bool WoodWalk = false)
+    bool WoodWalk = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    FieldBook? Guide = null)
 {
     public static TinyFarmSliceState Start(ScenePosition slime) => new(
         0, 12, 0, 0, 0, 0, default, slime, SlimePhase.Watch, 18, default,

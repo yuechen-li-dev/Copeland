@@ -56,7 +56,7 @@ public sealed partial class TinyFarmResolver
             WateredToday = plot.WateredToday || TinyFarmCalendar.AutoWater(state, plot, day)
         });
         Practice(state, actor.Id, 4);
-        if (state.Facts.Contains(WorldFact.SupperRequested))
+        if (TinyFarmSupper.IsAuthored(definitions))
         {
             AddFact(state, WorldFact.SupperSeedPlanted);
         }

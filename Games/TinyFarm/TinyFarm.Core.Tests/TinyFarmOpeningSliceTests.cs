@@ -10,6 +10,29 @@ public sealed class TinyFarmOpeningSliceTests
     private readonly TinyFarmDefinitions definitions = TinyFarmSliceContent.Load();
 
     [Fact]
+    public void TheFrontWallStopsAtTheDoorstepAndTheDoorOpensFromThere()
+    {
+        var session = new TinyFarmSession(At(TinyFarmSceneIds.Farm, 4, 4, ActorFacing.Up), definitions);
+        Assert.Equal(IntentReason.MovementBlocked, session.Step(new SpatialMoveIntent(0, -1, 600), false).Results.Single().Reason);
+        Assert.Equal(IntentResultStatus.Accepted, session.Step(new InteractIntent(), false).Results.Single().Status);
+        Assert.Equal(TinyFarmSceneIds.Residence, session.State.CurrentScene);
+    }
+
+    [Fact]
+    public void TheBankAllowsShallowWaterButStopsMovementIntoTheChannel()
+    {
+        var session = new TinyFarmSession(At(TinyFarmSceneIds.Riverside, 7, 5, ActorFacing.Right), definitions);
+        for (int step = 0; step < 32; step++)
+        {
+            session.Step(new SpatialMoveIntent(1, 0, 128), false);
+        }
+        ScenePosition stopped = session.State.ActorScene(TinyFarmIds.Player).WorldPosition;
+        Assert.InRange(TinyFarmLandscape.RiverDistance(stopped.XUnits / 1024d, stopped.YUnits / 1024d), -.4, 0);
+        Assert.Equal(IntentReason.MovementBlocked, session.Step(new SpatialMoveIntent(1, 0, 1024), false).Results.Single().Reason);
+        Assert.Equal(IntentResultStatus.Accepted, session.Step(new SpatialMoveIntent(-1, 0, 128), false).Results.Single().Status);
+    }
+
+    [Fact]
     public void DiagonalSpeedIsNormalizedThroughTheExistingSweep()
     {
         TinyFarmState initial = At(TinyFarmSceneIds.DungeonEntrance, 3, 7, ActorFacing.Right);

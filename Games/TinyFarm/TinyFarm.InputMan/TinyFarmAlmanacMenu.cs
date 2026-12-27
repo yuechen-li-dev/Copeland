@@ -3,7 +3,7 @@ using TinyFarm.Core;
 
 namespace TinyFarm.InputMan;
 
-public enum AlmanacButton { Open, Exchange, Crops, Letters, Table, Fields, Previous, Next, Primary, Alternative }
+public enum AlmanacButton { Open, Exchange, Crops, Letters, Table, Fields, Previous, Next, Primary, Alternative, Guide, Index }
 
 public sealed partial class TinyFarmGame
 {
@@ -24,6 +24,25 @@ public sealed partial class TinyFarmGame
 
     public bool ShowGold => TinyFarmGold.Enabled(State) && TinyFarmExchange.Known(State, TinyFarmExchange.Tomato);
 
+    public IEnumerable<AlmanacButton> AlmanacTabs()
+    {
+        yield return AlmanacButton.Exchange;
+        yield return AlmanacButton.Crops;
+        yield return AlmanacButton.Letters;
+        if (ShowTable)
+        {
+            yield return AlmanacButton.Table;
+        }
+        if (ShowGold)
+        {
+            yield return AlmanacButton.Fields;
+        }
+        if (TinyFarmWild.Enabled(State))
+        {
+            yield return AlmanacButton.Guide;
+        }
+    }
+
     public ExchangeAction? AlmanacAction
     {
         get
@@ -33,7 +52,7 @@ public sealed partial class TinyFarmGame
                 return InspectedBed is null && TinyFarmGold.Wave(State) < TinyFarmGold.Trials.Count
                     ? ExchangeAction.Trial : null;
             }
-            if (AlmanacPage == AlmanacButton.Table)
+            if (AlmanacPage is AlmanacButton.Table or AlmanacButton.Guide)
             {
                 return null;
             }
@@ -84,6 +103,13 @@ public sealed partial class TinyFarmGame
         TableCrop = Packet.Id == TinyFarmExchange.Tomato ? TinyFarmExchange.Tomato : TinyFarmExchange.Potato;
         ConfirmStyle = null;
         AlmanacPage = State.CurrentScene == TinyFarmFerry.Landing ? AlmanacButton.Exchange : AlmanacButton.Crops;
+        GuideIndex = 0;
+        if (TinyFarmWild.Enabled(State) && (State.CurrentScene == TinyFarmWild.Glade
+            || State.CurrentScene == TinyFarmSceneIds.Riverside || State.CurrentScene == TinyFarmWoodland.Wood))
+        {
+            AlmanacPage = AlmanacButton.Guide;
+            GuideIndex = PendingPage();
+        }
         uiFlow.Push(TinyFarmScreen.Almanac);
     }
 
@@ -91,14 +117,14 @@ public sealed partial class TinyFarmGame
     {
         if (input.WasPressed(GameControls.UiLeft) || input.WasPressed(GameControls.UiRight))
         {
-            var first = (int)AlmanacButton.Exchange;
+            var tabs = AlmanacTabs().ToArray();
             int step = input.WasPressed(GameControls.UiLeft) ? -1 : 1;
-            int count = ShowTable ? 4 : 3;
-            if (ShowGold)
-            {
-                count++;
-            }
-            ReadAlmanac((AlmanacButton)(first + ((int)AlmanacPage - first + step + count) % count));
+            int index = Array.IndexOf(tabs, AlmanacPage);
+            ReadAlmanac(tabs[(index + step + tabs.Length) % tabs.Length]);
+        }
+        else if (AlmanacPage == AlmanacButton.Guide && input.WasPressed(GameControls.Kitchen))
+        {
+            ReadAlmanac(AlmanacButton.Alternative);
         }
         else if (input.WasPressed(GameControls.UiUp) || input.WasPressed(GameControls.UiDown))
         {
@@ -113,12 +139,14 @@ public sealed partial class TinyFarmGame
     private void ReadAlmanac(AlmanacButton button)
     {
         AlmanacNotice = "";
-        if (button is AlmanacButton.Exchange or AlmanacButton.Crops or AlmanacButton.Letters
-            || button == AlmanacButton.Table && ShowTable
-            || button == AlmanacButton.Fields && ShowGold)
+        if (AlmanacTabs().Contains(button))
         {
             ConfirmStyle = null;
             AlmanacPage = button;
+        }
+        else if (AlmanacPage == AlmanacButton.Guide)
+        {
+            HandleGuide(button);
         }
         else if (AlmanacPage == AlmanacButton.Table)
         {

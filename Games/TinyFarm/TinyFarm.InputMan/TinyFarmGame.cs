@@ -150,6 +150,8 @@ public sealed partial class TinyFarmGame : IDisposable
         }
     }
 
+    public bool ShowingSupper => Dialogue.Presentation?.OperationId == "mara.supper-thanks";
+
     public bool IsAgentMenu => Screen is TinyFarmScreen.Inventory or TinyFarmScreen.Stats;
     public bool IsModalMenu => IsAgentMenu || Screen is TinyFarmScreen.Crafting or TinyFarmScreen.Title or TinyFarmScreen.Container or TinyFarmScreen.Fields or TinyFarmScreen.Giants or TinyFarmScreen.Fair or TinyFarmScreen.Friends or TinyFarmScreen.Trade or TinyFarmScreen.Lane or TinyFarmScreen.Ferry or TinyFarmScreen.Almanac or TinyFarmScreen.Nursery or TinyFarmScreen.Wool or TinyFarmScreen.Barn or TinyFarmScreen.Pasture or TinyFarmScreen.Glass or TinyFarmScreen.Feast or TinyFarmScreen.Cellar;
 
@@ -162,12 +164,14 @@ public sealed partial class TinyFarmGame : IDisposable
         uiFlow.ReturnTo(TinyFarmScreen.Playing);
     }
 
+    private string TurnipDishName => State.Version >= TinyFarmState.CraftingSaveVersion ? "Turnip Soup" : "turnip broth";
+
     /// <summary>The first hint of a fresh game.</summary>
     public void ShowOpeningStatus()
     {
         Status = State.Version >= TinyFarmState.CalendarSaveVersion
-            ? "A turnip is ready. Cook broth at home. Five more seed packets await in the chest."
-            : "A turnip is ready. Harvest it, make broth at home, then follow the path to Old Burrow.";
+            ? $"A turnip is ready. Cook {TurnipDishName} at home. Five more seed packets await in the chest."
+            : $"A turnip is ready. Harvest it, make {TurnipDishName} at home, then follow the path to Old Burrow.";
     }
 
     /// <summary>Show the title backdrop again (for example after the host returns to its title menu).</summary>
@@ -240,6 +244,12 @@ public sealed partial class TinyFarmGame : IDisposable
         if (CapturesGameplay)
         {
             HandleMenuInput(input);
+            return;
+        }
+        if (input.WasPressed(GameControls.Interact) && TinyFarmNaturalist.NearRowan(State))
+        {
+            OpenAlmanac();
+            GuideIndex = 0;
             return;
         }
         if (input.WasPressed(GameControls.Interact) && (TryOpenNursery() || TryGuildAction() || TryHunt() || TryOpenWool() || TryOpenBarn() || TryOpenPasture()))
@@ -673,8 +683,8 @@ public sealed partial class TinyFarmGame : IDisposable
             GameEventKind.SceneEntered => OpeningSceneStatus(),
             GameEventKind.CropPlanted => PlantingFeedback(result.Events.Last().Plot),
             GameEventKind.CropHarvested when TinyFarmSupper.IsComplete(State) => "Two turnips. Cook soup at home or ship them in the chest by the fence.",
-            GameEventKind.CropHarvested when State.Slice?.OwnHarvest == true => "A turnip of your own. The stove turns it into healing broth.",
-            GameEventKind.CropHarvested => "Starter turnip harvested. Bring it to the house stove for broth.",
+            GameEventKind.CropHarvested when State.Slice?.OwnHarvest == true => $"A turnip of your own. Cook {TurnipDishName} at home.",
+            GameEventKind.CropHarvested => $"Starter turnip harvested. Bring it to the house stove for {TurnipDishName}.",
             GameEventKind.RecipeCooked => "One turnip, one broth. R eats it when you need health.",
             GameEventKind.EnemyDefeated => "Old Burrow is quiet again. One fewer uninvited dinner guest.",
             _ => Status,
@@ -697,7 +707,7 @@ public sealed partial class TinyFarmGame : IDisposable
         }
         if (State.CurrentScene == TinyFarmWild.Glade)
         {
-            return "Bramble Glade   /   E to gather   /   North to Whisper Wood   /   South to Riverside";
+            return "E by Rowan to study   /   U   Field guide   /   North to Whisper Wood   /   South to Riverside";
         }
         if (State.CurrentScene == TinyFarmWool.Green)
         {
@@ -829,7 +839,7 @@ public sealed partial class TinyFarmGame : IDisposable
         if (State.CurrentScene == TinyFarmSceneIds.Overworld)
         {
             return TinyFarmSupper.IsRequested(State)
-                ? "Cross the bridge and head southeast for Riverside."
+                ? "Cross the bridge. Follow the lower path to the blue wave sign for Riverside."
                 : "Follow the path across the bridge, then north to Old Burrow.";
         }
         if (State.CurrentScene == TinyFarmSceneIds.Riverside)

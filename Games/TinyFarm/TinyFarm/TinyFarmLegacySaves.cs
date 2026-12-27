@@ -68,6 +68,14 @@ public static class TinyFarmChapterUpgrade
         return JsonSerializer.SerializeToNode(upgraded, type)!;
     }
 
+    public static JsonNode AddGuide(JsonNode node)
+    {
+        var type = TinyFarmDeliverancePersistence.SnapshotJson;
+        var snapshot = node.Deserialize(type) ?? throw new InvalidDataException("Empty naturalist save.");
+        TinyFarmNaturalist.CarryForward(snapshot.World);
+        return JsonSerializer.SerializeToNode(snapshot, type)!;
+    }
+
     public static JsonNode AddRain(JsonNode node)
     {
         var type = TinyFarmDeliverancePersistence.SnapshotJson;

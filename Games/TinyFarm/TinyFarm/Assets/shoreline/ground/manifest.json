@@ -1,13 +1,13 @@
 [
   {
     "Scene": "farm",
-    "InputHash": "3591b935cc8d6007e01fc6bec0e38009198c900fc7c7a1ba145fd50b330485b5",
+    "InputHash": "6ec7ecdec0af0b305cc3ad01ee18ed20b91b5fb15ba5c903a782793559f31b34",
     "PngHash": "ed3faed04d33f0e2954d4b329ffd8569540db8e3b22b5e104981e84c16e65618",
     "PixelsHash": "161b6fb9890b185c2ffead3c995ed647b4085769588fc5fd68f6bc975ad39618"
   },
   {
     "Scene": "riverside",
-    "InputHash": "d2cb2904345f6dc4477ef3738c0fc8bf751efefc38df46ff0d3a5bcf0a6e9bd7",
+    "InputHash": "5b1037b69d0a4d783abc6ddf21ae59005a0694f168f32c33c6800bb14d854cc9",
     "PngHash": "a82d937bc5720e26a01abb454429f4fd1bc8eb3fdd4866b8584e598ef0e4cce0",
     "PixelsHash": "4db7aeb051380f919e4dcef50ce0cfbb402cae7a549f205247b68ad520e01775"
   }

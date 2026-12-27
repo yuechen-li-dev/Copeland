@@ -67,6 +67,8 @@ public sealed class TinyFarmWildTests(Xunit.Abstractions.ITestOutputHelper outpu
         Act(game.State, new DigIntent(RootSite.Oak, 1, 0), IntentReason.WrongLocation);
 
         var walk = new TinyFarmWalkthrough(game);
+        walk.ApproachObject(SceneObjectKind.Portal, "wood-exit");
+        Assert.Equal("E  Return to Bramble Glade", new TinyFarm.Native.TinyFarmNativeUi(game).InteractionPrompt());
         walk.Portal("wood-exit");
         Assert.Equal(TinyFarmWild.Glade, game.State.CurrentScene);
         Assert.False(TinyFarmWild.OnFoot(game.State));
@@ -79,7 +81,8 @@ public sealed class TinyFarmWildTests(Xunit.Abstractions.ITestOutputHelper outpu
         foreach (var patch in gathered)
         {
             var row = Assert.Single(inventory, row => row.Product == patch.Item.Id);
-            Assert.Contains(game.State.Actor(patch.Favourite).Name, row.Description);
+            Assert.Contains("Unidentified", row.Description);
+            Assert.False(TinyFarmFriendships.CanOffer(game.State, definitions, patch.Item.Id));
             Assert.Equal(patch.Item.SellPrice, TinyFarmContainers.SaleValue(row, game.State, definitions));
         }
 
@@ -266,6 +269,150 @@ public sealed class TinyFarmWildTests(Xunit.Abstractions.ITestOutputHelper outpu
         }
         Assert.Equal(daily.ForageNodes.ToArray(), gentle.ForageNodes.ToArray());
         Assert.Equal(daily.ForageNodes.ToArray(), informed.ForageNodes.ToArray());
+    }
+
+    [Fact]
+    public void AStoredSketchSurvivesSaleAndUnknownBerriesStayOutOfMeals()
+    {
+        using var game = AtRiver();
+        var walk = new TinyFarmWalkthrough(game);
+        var berry = Find("wild-strawberry");
+        var id = berry.Item.Id;
+        var meet = new StudyIntent(StudyAction.Meet);
+        var study = new StudyIntent(StudyAction.AskRowan, id);
+        Act(game.State, meet, IntentReason.WrongLocation);
+        walk.Portal("bramble-path");
+        walk.Approach(berry.Node.Position);
+        var gathered = Act(game.State, new GatherIntent(berry.Node.Id));
+        gathered.Slice = gathered.Slice! with { Health = 8 };
+        Assert.True(TinyFarmNaturalist.Unknown(gathered, id));
+        Assert.False(TinyFarmCrafting.Quote(gathered, definitions, Player, [new(id, 1)]).IngredientsAvailable);
+        Act(gathered, new EatIntent(id), IntentReason.MissingIngredient);
+        Act(gathered, new EatIntent(), IntentReason.MissingIngredient);
+        Act(gathered, study, IntentReason.WrongLocation);
+        Assert.False(TinyFarmFriendships.CanOffer(gathered, definitions, id));
+
+        walk.ApproachObject(SceneObjectKind.Landmark, "rowan");
+        gathered.MutableActorScenes[gathered.ActorSceneIndex(Player)] = game.State.ActorScene(Player);
+        var signed = RoundTrip(Act(gathered, meet));
+        Act(signed, meet, IntentReason.StudyUnavailable);
+        Act(signed, new StudyIntent(StudyAction.AskRowan, Find("morel").Item.Id), IntentReason.StudyUnavailable);
+        Act(signed, new StudyIntent(StudyAction.SecondMark, id), IntentReason.StudyUnavailable);
+        var checkedFruit = RoundTrip(Act(signed, study));
+        Act(checkedFruit, study, IntentReason.StudyUnavailable);
+        Assert.True(TinyFarmCrafting.Quote(checkedFruit, definitions, Player, [new(id, 1)]).IngredientsAvailable);
+        Assert.True(TinyFarmFriendships.CanOffer(checkedFruit, definitions, id));
+        Assert.Equal(9, Act(checkedFruit, new EatIntent()).Slice!.Health);
+        // Lose the physical fruit and use only the retained sketch.
+        signed.MutableInventoryStacks.RemoveAll(row => row.Product == id);
+        var sold = RoundTrip(Act(signed, study));
+        Assert.Equal(0, sold.ProductCount(Player, id));
+        Assert.Equal(1, TinyFarmNaturalist.Book(sold).Identified);
+        var entry = Assert.Single(sold.Slice!.Guide!.Entries);
+        foreach (var invalid in new[] { entry with { First = 2 }, entry with { Verified = 3 },
+            entry with { Gathered = 4 }, entry with { LastGrade = ProduceGrade.Prime } })
+        {
+            var bad = sold.DeepCopy();
+            bad.Slice = bad.Slice! with { Guide = new FieldBook(1, [invalid]) };
+            Assert.Throws<InvalidDataException>(() => RoundTrip(bad));
+        }
+    }
+
+    [Fact]
+    public void CompleteTheSurveyOverThreeSeasonsAndShipGradedPairs()
+    {
+        using var game = AtRiver();
+        var walk = new TinyFarmWalkthrough(game);
+        walk.Portal("bramble-path");
+        walk.ApproachObject(SceneObjectKind.Landmark, "rowan");
+        var state = Act(game.State, new StudyIntent(StudyAction.Meet));
+        var camp = state.ActorScene(Player);
+        walk.Portal("glade-exit");
+        walk.GatherAndReturnHome();
+        var chest = TinyFarmIds.ShippingChest;
+        walk.Approach(game.State.ActorScene(chest).WorldPosition);
+        var shipping = game.State.ActorScene(Player);
+
+        void StandAt(ActorSceneState placement)
+        {
+            state.MutableActorScenes[state.ActorSceneIndex(Player)] = placement;
+            int index = state.MutableActors.FindIndex(row => row.Id == Player);
+            state.MutableActors[index] = state.Actor(Player) with { Location = TinyFarmScenes.LocationForScene(placement.Scene) };
+        }
+
+        void Pick(string name, ProduceGrade grade, bool newEntry = true)
+        {
+            var patch = Find(name);
+            var id = patch.Item.Id;
+            Visit(state, patch);
+            state = Act(state, new GatherIntent(patch.Node.Id));
+            Assert.Equal(grade, TinyFarmNaturalist.Book(state).Find(id)!.Best);
+            if (!newEntry)
+            {
+                return;
+            }
+            var answer = TinyFarmNaturalist.Notes(id).Match;
+            if (TinyFarmNaturalist.Book(state).Rank < 2)
+            {
+                StandAt(camp);
+                answer = StudyAction.AskRowan;
+            }
+            else
+            {
+                var wrong = answer == StudyAction.FirstMark ? StudyAction.SecondMark : StudyAction.FirstMark;
+                Act(state, new StudyIntent(wrong, id), IntentReason.MarkMismatch);
+            }
+            state = Act(state, new StudyIntent(answer, id));
+            Act(state, new StudyIntent(answer, id), IntentReason.StudyUnavailable);
+        }
+
+        Pick("watercress", ProduceGrade.Standard);
+        Pick("wild-garlic", ProduceGrade.Standard);
+        Pick("sorrel", ProduceGrade.Choice);
+        Pick("fiddlehead", ProduceGrade.Choice);
+        Assert.Equal(2, TinyFarmNaturalist.Book(state).Rank);
+        Pick("wild-strawberry", ProduceGrade.Choice);
+        Pick("elderflower", ProduceGrade.Choice);
+        Pick("wild-thyme", ProduceGrade.Choice);
+        Pick("oyster-mushroom", ProduceGrade.Choice);
+        Assert.Equal(3, TinyFarmNaturalist.Book(state).Rank);
+        state = RoundTrip(NextMorning(state));
+        Pick("watercress", ProduceGrade.Standard, newEntry: false);
+        state = NextMorning(state);
+        Pick("morel", ProduceGrade.Prime);
+        StandAt(shipping);
+        var morel = Find("morel").Item.Id;
+        var sorrel = Find("sorrel").Item.Id;
+        state = Act(state, new OpenContainerIntent(chest));
+        state = Act(state, new TransferContainerIntent(chest, true, 2, Product: morel));
+        state = Act(state, new TransferContainerIntent(chest, false, 1, Product: morel));
+        state = Act(state, new TransferContainerIntent(chest, true, 1, Product: sorrel));
+        state = RoundTrip(Act(state, new CloseContainerIntent(chest)));
+        Assert.Equal(1, state.InventoryStacks.Single(s => s.Actor == Player && s.Product == morel).Prime);
+        int coins = state.Actor(Player).Money;
+        state = Act(state, new WaitIntent(180));
+        Assert.Equal(coins + 7, state.Actor(Player).Money);
+        state = NextMorning(state);
+        while (state.Day < 29)
+        {
+            state = Act(state, new SleepIntent());
+        }
+        Pick("blackberry", ProduceGrade.Choice);
+        state = NextMorning(state);
+        while (state.Day < 57)
+        {
+            state = Act(state, new SleepIntent());
+        }
+        Pick("hazelnut", ProduceGrade.Choice);
+        state = NextMorning(state);
+        state = Act(state, new SleepIntent());
+        Pick("porcini", ProduceGrade.Choice);
+        Assert.Equal(4, TinyFarmNaturalist.Book(state).Rank);
+        Pick("watercress", ProduceGrade.Prime, newEntry: false);
+        var finished = TinyFarmNaturalist.Book(RoundTrip(state));
+        Assert.Equal(12, finished.Identified);
+        var cress = finished.Find(Find("watercress").Item.Id)!;
+        Assert.Equal((1, 59, 3), (cress.First, cress.Last, cress.Gathered));
     }
 
     [Fact]

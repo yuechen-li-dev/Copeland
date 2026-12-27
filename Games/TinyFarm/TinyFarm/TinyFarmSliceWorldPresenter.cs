@@ -16,7 +16,7 @@ internal sealed partial class TinyFarmWorldPresenter
                 TinyFarmSceneObjectView doorway = frame.SceneObjects!.Single(candidate => candidate.Id.Value == "residence-entrance");
                 SpriteAssetId cottage = light.Season == FarmSeason.Winter ? sliceArt.SnowHouse.Id : m24Assets.Farmhouse.Id;
                 worldSpriteScratch.Add(M24Sprite("opening-house", cottage,
-                    new WorldPoint2(doorway.Position.X + doorway.Width / 2.0, doorway.Position.Y + .4),
+                    new WorldPoint2(doorway.Position.X + doorway.Width / 2.0, item.Position.Y + item.Height),
                     elapsed, doorway.Position.Y, .78));
             }
             else if (item.Kind is SceneObjectKind.Bed or SceneObjectKind.CookingStation)
@@ -208,9 +208,10 @@ internal sealed partial class TinyFarmWorldPresenter
         }
         if (frame.ActiveScene == TinyFarmSceneIds.Residence)
         {
+            var hearth = light.SunlitInterior ? sliceArt.HearthHouse : sliceArt.HearthRain;
             context.Present(painterly, pass => pass.SubmitQuad(new NativeQuadSubmission(
                 new Native2DRect(left, top - scale, frame.SceneWidth * scale, (frame.SceneHeight + 1) * scale),
-                Native2DUvRect.Full, painterlyResources.Get(sliceArt.HearthHouse.Id), Native2DTint.White)));
+                Native2DUvRect.Full, painterlyResources.Get(hearth.Id), Native2DTint.White)));
         }
         else if (cave || house)
         {

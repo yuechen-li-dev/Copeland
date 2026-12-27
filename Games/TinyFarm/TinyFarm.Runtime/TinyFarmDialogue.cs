@@ -69,6 +69,7 @@ public static class TinyFarmMaraDialogue
     public const string DialogueId = "tinyfarm.mara.wild-mint";
     public static readonly BbKey<string> FairGreeting = new("mara-dialogue.fair-greeting");
     public static readonly BbKey<bool> OpeningSlice = new("mara-dialogue.opening-slice");
+    public static readonly BbKey<bool> HasCookbook = new("mara-dialogue.has-cookbook");
     public static readonly BbKey<bool> SupperSlice = new("mara-dialogue.supper-slice");
     public static readonly BbKey<bool> SupperDone = new("mara-dialogue.supper-done");
     public static readonly BbKey<bool> SupperJustRequested = new("mara-dialogue.supper-just-requested");
@@ -85,13 +86,14 @@ public static class TinyFarmMaraDialogue
         Line("mara.fair-dry", "Mara", "See those little creases? It went a day without water. It still has a chance on the scales."),
         Line("mara.fair-wet", "Mara", "Smooth as a river stone. I can tell you kept the soil damp every day. Sela will weigh it when you enter with H."),
         Line("mara.ribbon", "Mara", "I tied that ribbon myself. Had to keep the tail short or the hens would go after it."),
-        Line("mara.opening", "Mara", "That ripe turnip is yours. Cook broth at the house stove before visiting Old Burrow. The slime crouches before jumping: step aside, then strike. Plant and water a seed before bed; tomorrow belongs to your garden."),
+        Line("mara.opening", "Mara", "That ripe turnip is yours. A turnip and water make Turnip Soup at the house stove. Take some to Old Burrow. When the slime crouches, step aside, then strike. Plant and water a seed before bed."),
+        Line("mara.opening-broth", "Mara", "That ripe turnip is yours. Cook broth at the house stove before visiting Old Burrow. When the slime crouches, step aside, then strike. Plant and water a seed before bed."),
         Line("mara.supper-invite", "Mara", "You came home from Old Burrow in one piece. That deserves a proper supper, and I have been planning one."),
-        Line("mara.supper-river", "Mara", "The river road is open now. Gather hen-of-the-woods by the water and saute it at your stove; I wrote the recipe down for you. Pick wild mint on the bank, plant a turnip for tomorrow, and come find me."),
+        Line("mara.supper-river", "Mara", "Cross the bridge and take the lower fork to Riverside. Pick wild mint and hen-of-the-woods. I've left a recipe for the mushrooms at your stove. A seed in the ground, too, if you haven't planted yet."),
         Line("mara.supper-opening", "Mara", "A proper supper needs mushrooms, mint, and one fewer slime. Very traditional."),
-        Line("mara.supper-help", "Mara", "Plant a turnip for tomorrow. Gather river mushrooms, cook them at home, and clear Old Burrow. Bring me the mint when you are ready."),
+        Line("mara.supper-help", "Mara", "Make sure you have planted a seed. Gather river mushrooms, cook them at home, and clear Old Burrow. Bring me the mint when you are ready."),
         Line("mara.supper-ready", "Mara", "The stove smells wonderful. The burrow is quiet. Is that the mint for our supper?"),
-        Line("mara.supper-thanks", "Mara", "Pass the mint. I told the crew you'd feed them if they cleared the old spring. A turnip, soup and more of these mushrooms. They'll pick it up from your shipping chest."),
+        Line("mara.supper-thanks", "Mara", "Here, try a little mint on yours. You know, I've been eating at the end of this table for so long I forgot how nice it is to pass somebody the bread."),
         Line("mara.supper-after", "Mara", "Grandad used to fall asleep listening to that spring. He said it was the sound of someone else watering the turnips."),
         Line("mara.greeting", "Mara", "Morning. The farm looks steadier every time I pass."),
         Line("mara.mint-notice", "Mara", "Is that wild mint? The kitchen has been missing its clean scent."),
@@ -177,7 +179,7 @@ public static class TinyFarmMaraDialogue
             yield return Ai.Goto("complete");
             yield break;
         }
-        yield return Show("mara.opening");
+        yield return Show(context.Bb.GetOrDefault(HasCookbook, false) ? "mara.opening" : "mara.opening-broth");
         yield return Ai.Goto("complete");
     }
 
@@ -470,6 +472,7 @@ public sealed class TinyFarmDialogueCoordinator
         bool supper = host.Session.State.Facts.Contains(WorldFact.SupperRequested);
         agent.Bb.Set(TinyFarmMaraDialogue.FairGreeting, FairLine(host.Session.State));
         agent.Bb.Set(TinyFarmMaraDialogue.OpeningSlice, host.Session.State.Slice is not null);
+        agent.Bb.Set(TinyFarmMaraDialogue.HasCookbook, host.Session.State.Version >= TinyFarmState.CraftingSaveVersion);
         agent.Bb.Set(TinyFarmMaraDialogue.SupperSlice, supper);
         agent.Bb.Set(TinyFarmMaraDialogue.SupperDone, TinyFarmSupper.IsComplete(host.Session.State));
         agent.Bb.Set(TinyFarmMaraDialogue.SupperJustRequested, supperJustRequested);

@@ -191,6 +191,7 @@ internal sealed partial class TinyFarmWorldPresenter
         if (frame.ActiveScene == TinyFarmSceneIds.Overworld)
         {
             VillageProp("woods", "sign", 10.77, 4.66, elapsed);
+            VillageProp("river-road", "river-sign", 19.15, 8.8, elapsed);
             return;
         }
         if (frame.ActiveScene == TinyFarmSceneIds.GeneralStore)

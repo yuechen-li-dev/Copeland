@@ -1,10 +1,27 @@
-# The Wild Harvest · W1 and W2
+# The Wild Harvest · W1 through W3
 
 Original assets generated with the built-in imagegen tool. The original PNGs
 are loaded by TinyFarmVillageArt with pinned file hashes. The ingredient
 sheet uses 362 px square cells in the order of TinyFarmWild.Patches. Its
 alpha cutoff is 213 to remove the translucent backing around the clumps.
 The glade uses the same 16 by 10 tile framing as Whisper Wood.
+
+## rowan.png
+
+W3. Overworld sprite on the left, field guide portrait on the right.
+1536 by 1024, alpha cutoff 215.
+
+Create a single game sprite atlas, wide landscape 3:2 PNG with real transparent background, TWO distinct isolated cutouts of the SAME original character with clear padding and a clean empty central gutter at the exact midpoint of the image. Rich delicate painterly fantasy JRPG farming game artwork. LEFT HALF, a FULL BODY chibi overworld sprite including boots of a friendly middle-aged female woodland naturalist, standing, facing slightly toward the right and toward the viewer, seen slightly from above. Big head and compact 3-head-height proportions for a tiny tile game. Copper brown skin, round wire glasses, abundant dark curly hair with a silver streak, short wide-brim olive field hat with a scarlet feather, cheerful marigold-yellow rain cape over a moss green tunic and brown trousers, russet leather satchel with ferns peeking out, small brown boots. Holding a field notebook to her heart. RIGHT HALF, a detailed beautiful larger head and shoulders painterly dialogue bust portrait of this exact same smiling middle-aged woman in her hat and yellow cape, looking towards left, warm eyes, silver streak, book under her chin. Semi-realistic adult proportions for portrait, fine golden edges, warm light. Strong readable silhouettes. Leave padding on all four edges and a blank vertical strip between the two. No background or scenery, no ground, no text, no frames, no cast shadow, no extra objects.
+
+## plates.png
+
+W3. Twelve 362-pixel square botanical illustrations in the same row-major
+order as the wild plants. The native Almanac draws the appropriate plate.
+
+A 4:3 landscape full bleed sprite sheet of exactly TWELVE botanical field guide illustrations for a fantasy farming game, a perfectly even 4 columns x 3 rows grid without lines. All specimens on a single flat pale ivory warm handmade paper background with delicate paper grain. Very elegant natural history plates, precise fine brown ink hatching, luminous watercolor washes, careful detailed and readable silhouettes. Each cell square. Each specimen is a CUT sprig or specimen centered with generous padding of at least 15 percent in its cell, not touching neighbours. NO TEXT NO LABELS NO LETTERS NO BORDERS NO DECORATIONS. Strictly ordered left to right.
+TOP ROW: 1 a sprig of watercress with round small green leaflets, 2 wild garlic with white star flowers and long broad dark leaves, 3 sorrel with arrowhead red-veined leaves, 4 curled emerald fiddlehead fern shoots.
+MIDDLE ROW: 1 wild strawberry branch with red berries and white flower, 2 blackberry with dark purple berries, 3 elderflower cluster of creamy tiny blossoms, 4 wild thyme with many tiny purple flowers.
+BOTTOM ROW: 1 a pair of stout porcini with smooth brown domed caps and cream stems, 2 oyster mushrooms with layered pale blue-grey fan-shaped caps, 3 two tall morels with distinctive golden pitted honeycomb caps, 4 brown hazelnuts in fringed green husks and a leaf. Consistent 4 by 3 grid. Show twelve separate little works of art.
 
 ## ground.png
 

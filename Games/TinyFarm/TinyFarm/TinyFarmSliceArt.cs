@@ -22,9 +22,17 @@ internal sealed class TinyFarmSliceArt
             "25cf89ddda2052d3c6b2ca901f91dbcfb1144674861e3f08528d83e8eab15352",
             SpriteSampling.Linear);
         GardenPoses = GridSpriteSheet.Import(Garden, 2, 2, 58);
+        Supper = TinyFarmM24Assets.LoadResource("tinyfarm-mara-supper",
+            Path.Combine(AppContext.BaseDirectory, "Assets/art/spring/supper.png"),
+            "623432db0354958681fc5b0de849a25ec71a82dd61e118edafff4e718bc2acd9",
+            SpriteSampling.Linear);
         HearthHouse = TinyFarmM24Assets.LoadResource("tinyfarm-hearth-house",
             Path.Combine(AppContext.BaseDirectory, "Assets/art/spring/hearth-house.png"),
             "9c2597f63925d839436849bee0e645cf30c79799a7f0ac0cc0b99adf528e2b8f",
+            SpriteSampling.Linear);
+        HearthRain = TinyFarmM24Assets.LoadResource("tinyfarm-hearth-rain",
+            Path.Combine(AppContext.BaseDirectory, "Assets/art/spring/hearth-rain.png"),
+            "1aa268b2fefaa215965477418008db2b2935683b421295c418b0145499cacb61",
             SpriteSampling.Linear);
         Title = TinyFarmM24Assets.LoadResource("tinyfarm-title-sleeping-spring",
             Path.Combine(AppContext.BaseDirectory, "Assets/GateA/title-sleeping-spring.png"),
@@ -129,13 +137,18 @@ internal sealed class TinyFarmSliceArt
         River = GroundBrushRasterizer.Realize(new SpriteAssetId("opening-river-water"), 22, 14, 64,
             [new GroundBrushStroke([new(15, 0), new(15, 14)], .95)], 0x4C858DFF);
         WoodPath = GroundBrushRasterizer.Realize(new SpriteAssetId("opening-wood-path"), 22, 14, 64,
-            [new GroundBrushStroke([new(2.5, 7.5), new(6, 8), new(13, 8), new(16.5, 8), new(18, 6), new(19.5, 2.5)], .62)], 0xB9A67BC8);
+            [
+                new GroundBrushStroke([new(2.5, 7.5), new(6, 8), new(13, 8), new(16.5, 8), new(18, 6), new(19.5, 2.5)], .62),
+                new GroundBrushStroke([new(16.5, 8), new(17.6, 8.35), new(19.5, 9.5)], .68)
+            ], 0xB9A67BC8);
     }
 
     public SpriteAtlasResource Garden { get; }
     public IReadOnlyList<SpriteFrameMetadata> GardenPoses { get; }
     public SpriteAtlasResource HearthHouse { get; }
+    public SpriteAtlasResource HearthRain { get; }
     public SpriteAtlasResource Title { get; }
+    public SpriteAtlasResource Supper { get; }
     public SpriteAtlasResource Floors { get; }
     private static SpriteAtlasResource SeasonSheet(string name, string hash, byte cutoff)
     {

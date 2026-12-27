@@ -62,6 +62,7 @@ namespace TinyFarm.Core;
 [JsonDerivedType(typeof(DairyIntent), "dairy")]
 [JsonDerivedType(typeof(WoolIntent), "wool")]
 [JsonDerivedType(typeof(DigIntent), "woodland-dig")]
+[JsonDerivedType(typeof(StudyIntent), "field-study")]
 [JsonDerivedType(typeof(ContestIntent), "contest")]
 [JsonDerivedType(typeof(NurseryIntent), "nursery")]
 [JsonDerivedType(typeof(BurrowIntent), "guild-burrow")]
@@ -258,7 +259,9 @@ public enum IntentReason
     DairyUnavailable,
     WoolUnavailable,
     BurrowUnavailable,
-    NurseryUnavailable
+    NurseryUnavailable,
+    StudyUnavailable,
+    MarkMismatch
 }
 
 public enum GameEventKind
@@ -342,7 +345,8 @@ public enum GameEventKind
     BurrowChanged,
     ContestJudged,
     NurseryChanged,
-    GuardBlocked
+    GuardBlocked,
+    FieldGuideChanged
 }
 
 public enum DialogueTopic

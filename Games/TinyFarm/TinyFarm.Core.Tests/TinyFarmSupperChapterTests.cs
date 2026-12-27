@@ -28,6 +28,29 @@ public sealed class TinyFarmSupperChapterTests
     }
 
     [Fact]
+    public void AnEarlyPlantingCountsAndMaraDoesNotReplaceUnfinishedGardenWork()
+    {
+        using TinyFarmGame game = Create();
+        game.Start();
+        Assert.False(TinyFarmSupper.SeedPlanted(game.State));
+        var walkthrough = new TinyFarmWalkthrough(game);
+        walkthrough.PlantForTomorrow();
+        Assert.Contains(WorldFact.SupperSeedPlanted, game.State.Facts);
+        Assert.False(TinyFarmSupper.IsRequested(game.State));
+        walkthrough.ClearOldBurrow();
+        JournalEntry[] entries = game.JournalEntries();
+        Assert.Equal(5, entries.Count(entry => entry.Progress != JournalProgress.Note));
+        Assert.Contains(entries, entry => entry.Text.Contains("Sleep and harvest"));
+        Assert.Contains(entries, entry => entry.Text.Contains("Talk to Mara"));
+        walkthrough.TalkToMara();
+        walkthrough.FinishDialogue();
+        Assert.True(TinyFarmSupper.IsRequested(game.State));
+        Assert.Equal(JournalProgress.Done, game.JournalEntries()[0].Progress);
+        Assert.Contains(game.JournalEntries(), entry => entry.Text.Contains("Sleep and harvest"));
+        Assert.Equal(TinyFarmSemanticHash.Compute(game.State), walkthrough.Replay().FinalHash);
+    }
+
+    [Fact]
     public void PrematureCompletionRejectsWithoutAnySemanticMutation()
     {
         TinyFarmGame game = Create();

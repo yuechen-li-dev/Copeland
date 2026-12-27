@@ -15,6 +15,8 @@ public static class TinyFarmWildContent
         glade.Arrival("glade.south", 8, 8, ActorFacing.Up);
         glade.Portal("oak-trail", 8, 1, TinyFarmWoodland.Wood, "wood.entry", "Walk to Whisper Wood");
         glade.Arrival("glade.north", 8, 2, ActorFacing.Down);
+        glade.Landmark("rowan", "Rowan the naturalist", TinyFarmNaturalist.Camp.X, TinyFarmNaturalist.Camp.Y,
+            1, 1, blocksMovement: false);
         glade.Solid("glade-west", "Bramble hedge", 0, 0, 2, 10);
         glade.Solid("glade-east", "Hazel thicket", 14, 0, 2, 10);
         glade.Solid("glade-north", "Canopy", 2, 0, 12, 1);

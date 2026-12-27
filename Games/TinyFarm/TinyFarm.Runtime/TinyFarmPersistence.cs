@@ -390,6 +390,7 @@ public static class TinyFarmChunkedSaveCodec
             if (stack.Choice < 0 || stack.Prime < 0 || (long)stack.Choice + stack.Prime > stack.Count
                 || (stack.Choice != 0 || stack.Prime != 0) && (!TinyFarmCultures.Enabled(state)
                     || !definitions.Crops.Any(crop => crop.HarvestItemId == stack.Product)
+                        && !(TinyFarmWild.Enabled(state) && TinyFarmNaturalist.Wild(stack.Product))
                         && !(TinyFarmVine.Enabled(state) && TinyFarmVine.Graded(stack.Product) && stack.Prime == 0)))
             {
                 throw new InvalidDataException($"Invalid harvest grades for '{stack.Product}'.");
@@ -669,6 +670,7 @@ public static class TinyFarmChunkedSaveCodec
         TinyFarmBarn.Validate(state);
         TinyFarmDairy.Validate(state);
         TinyFarmWild.Validate(state);
+        TinyFarmNaturalist.Validate(state);
         TinyFarmWool.Validate(state);
         TinyFarmGuild.Validate(state);
         TinyFarmContests.Validate(state, definitions);

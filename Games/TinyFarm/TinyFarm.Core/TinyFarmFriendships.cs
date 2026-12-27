@@ -68,7 +68,7 @@ public static class TinyFarmFriendships
         {
             return false;
         }
-        return CanOffer(definitions, item);
+        return !TinyFarmNaturalist.Unknown(state, item) && CanOffer(definitions, item);
     }
 
     public static bool CanOffer(TinyFarmDefinitions definitions, ProductId item)

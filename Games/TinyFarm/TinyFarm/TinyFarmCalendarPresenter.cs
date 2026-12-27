@@ -60,6 +60,18 @@ internal sealed partial class TinyFarmWorldPresenter
 
     private void PresentAlmanacPicture(NativeLayerFrameContext context)
     {
+        if (game.AlmanacPage == AlmanacButton.Guide)
+        {
+            bool cover = game.GuidePatch is null;
+            string art = cover ? "rowan-bust" : "plate-" + (game.GuideIndex - 1);
+            var frame = village.Frame(art).Uv;
+            var picture = new Native2DUvRect((float)frame.U0, (float)frame.V0, (float)frame.U1, (float)frame.V1);
+            var area = getLayout().UiRect(cover ? new Native2DRect(116, 152, 270, 322)
+                : new Native2DRect(91, 152, 320, 320));
+            context.Present(painterly, pass => pass.SubmitQuad(new NativeQuadSubmission(
+                area, picture, painterlyResources.Get(village.Texture(art)), Native2DTint.White)));
+            return;
+        }
         if (game.InspectedBed is { } bed)
         {
             context.Present(painterly, pass =>

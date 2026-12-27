@@ -301,6 +301,11 @@ internal static partial class TinyFarmMenuPresentation
                 nodes.Add(StandardUI.Button("Read recipe / ENTER", TinyFarmUiActions.Primary, 898, 544, 294,
                     style: TinyFarmUiTheme.Button()));
             }
+            else if (selected.Product is ProductId sample && TinyFarmNaturalist.Unknown(game.State, sample))
+            {
+                nodes.Add(StandardUI.Button("Study / ENTER", TinyFarmUiActions.Primary, 898, 544, 294,
+                    style: TinyFarmUiTheme.Button()));
+            }
             else if (selected.Product is ProductId food && game.Definitions.Items.Any(item => item.Id == food && item.Food is not null))
             {
                 nodes.Add(StandardUI.Button("Eat / ENTER", TinyFarmUiActions.Primary, 898, 544, 294,

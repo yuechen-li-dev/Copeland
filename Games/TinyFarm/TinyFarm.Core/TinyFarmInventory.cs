@@ -244,8 +244,14 @@ public static class TinyFarmInventory
                 string place = definitions.Scenes.Get(patch.Node.Scene).Name;
                 string recipient = state.Actor(patch.Favourite).Name;
                 string wildSeasons = patch.Seasons == WildSeason.All ? "All seasons" : patch.Seasons.ToString();
-                description = $"{place}   /   {wildSeasons}. {recipient} likes this gift.";
-                if (definition.Food is { } snack)
+                string grades = $"Standard {stack.Count - stack.Choice - stack.Prime}   Choice {stack.Choice}   Prime {stack.Prime}";
+                description = $"{place}   /   {wildSeasons}. {recipient} likes this gift. {grades}.";
+                if (TinyFarmNaturalist.Unknown(state, stack.Product))
+                {
+                    category = InventoryCategory.Ingredients;
+                    description = $"Unidentified. Study the sketch with Rowan in Bramble Glade before eating or gifting. {grades}.";
+                }
+                else if (definition.Food is { } snack)
                 {
                     description += $" Restores {snack.HealthRestore} HP and {snack.SpiritRestore} SP.";
                 }
@@ -283,7 +289,8 @@ public static class TinyFarmInventory
                 string label = $"{next.Name}   Lot {next.Lot}   {next.First.Year}   {value}c.";
                 description = label + " Lowest price first. Store special bottles in the vault beyond the vats.";
             }
-            rows.Add(new TinyFarmInventoryRow(new TinyFarmInventoryKey.Product(stack.Product), definition.Name, category,
+            rows.Add(new TinyFarmInventoryRow(new TinyFarmInventoryKey.Product(stack.Product),
+                TinyFarmNaturalist.Name(state, definition), category,
                 stack.Count, value, description, null, stack.Product, null, false));
         }
         return rows;

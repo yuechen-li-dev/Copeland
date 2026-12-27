@@ -26,7 +26,19 @@ public static class PlaytestConsole
             {
                 continue;
             }
-            runner.Print(runner.ExecuteLine(line), output ?? Console.Out);
+            TextWriter writer = output ?? Console.Out;
+            TObservation observation;
+            try
+            {
+                observation = runner.ExecuteLine(line);
+            }
+            catch (Exception error) when (error is FormatException or OverflowException or InvalidOperationException)
+            {
+                // Only interactive input can recover on the next line. Scripts still fail at the bad step.
+                writer.WriteLine("{\"error\":" + JsonSerializer.Serialize(error.Message) + "}");
+                continue;
+            }
+            runner.Print(observation, writer);
             if (runner.Quit)
             {
                 break;

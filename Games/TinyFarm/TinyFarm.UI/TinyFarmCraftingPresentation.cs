@@ -110,7 +110,16 @@ internal static partial class TinyFarmMenuPresentation
         }
         int cookingXp = profile.ProgressionEnabled && TinyFarmCrafting.Rank(profile, TinyFarmSkill.Cooking) < 50 ? quote.Experience : 0;
         int fireXp = profile.ProgressionEnabled && TinyFarmCrafting.Rank(profile, TinyFarmSkill.Fire) < 50 ? quote.FireExperience : 0;
-        nodes.Add(StandardUI.Label($"Cost {quote.SpiritCost} SP   /   Difficulty {quote.Difficulty}", 835, 439, 358,
+        string cost = $"Cost {quote.SpiritCost} SP   /   Difficulty {quote.Difficulty}";
+        if (game.CraftInputs.Count == 0)
+        {
+            cost = "Add ingredients to see cost";
+        }
+        else if (dish is null)
+        {
+            cost = $"No match / {quote.SpiritCost} SP if tried now";
+        }
+        nodes.Add(StandardUI.Label(cost, 835, 439, 358,
             id: TinyFarmUiIds.Nodes[TinyFarmUiNode.CraftCost], color: TinyFarmUiTheme.Text));
         nodes.Add(StandardUI.Label($"Cooking XP {cookingXp}   /   Fire XP {fireXp}", 835, 466, 358,
             id: TinyFarmUiIds.Nodes[TinyFarmUiNode.CraftXp], color: TinyFarmUiTheme.Text));

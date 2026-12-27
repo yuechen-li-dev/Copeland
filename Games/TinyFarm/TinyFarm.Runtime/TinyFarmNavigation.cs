@@ -40,9 +40,10 @@ public sealed class DotRecastNavigationPlanner(bool followTileCenters = false) :
     public NavigationPath FindPath(SceneDefinition scene, ScenePosition start, ScenePosition goal)
     {
         ArgumentNullException.ThrowIfNull(scene);
-        // A straight segment grazing the fountain can cross its solid corner when
-        // reduced to axis-aligned steps. Follow the square's walkable cells instead.
-        if (scene.Id == TinyFarmSceneIds.Riverside || scene.Id == TinyFarmSceneIds.Town || followTileCenters)
+        // Straight segments beside the fountain or the bracken at the two south
+        // trail exits can clip a solid corner when reduced to axis-aligned steps.
+        if (scene.Id == TinyFarmSceneIds.Riverside || scene.Id == TinyFarmSceneIds.Town
+            || scene.Id == TinyFarmWoodland.Wood || scene.Id == TinyFarmWild.Glade || followTileCenters)
         {
             return FindGridPath(scene, start, goal);
         }

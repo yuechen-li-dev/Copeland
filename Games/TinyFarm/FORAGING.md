@@ -28,7 +28,7 @@ as a player who keeps track of rain, trains a truffle hog and tends an orchard.
 - [x] **W2 · After the Rain** — Let season, moisture, canopy, temperature
   and recent harvests govern each patch. Compare selective and full harvests,
   resting, recovery, long sleeps and deterministic weather windows.
-- [ ] **W3 · The Naturalist** — Meet Rowan, an expedition guide working on a
+- [x] **W3 · The Naturalist** — Meet Rowan, an expedition guide working on a
   natural history of the valley. Record specimens, observations and quality
   in an illustrated field guide. Learn identification and foraging skills.
   Keep unknown finds out of the kitchen until identified.
@@ -175,3 +175,72 @@ unharvested dawns.
 The [native walk](Playtests/w2-native.json) uses the actual trail, interactions,
 bed and save slots. It checks the spring recovery cycle, summer drought,
 autumn porcini and winter thaw. Run it with an isolated save root.
+
+## W3 · The Naturalist
+
+Rowan used to lead expeditions over the pass. She has come home to write
+a natural history of the valley. Her survey station stays in Bramble Glade
+so a player can bring her a sketch on any walk. The survey covers the
+twelve W1 patches. It leaves the opening quest ingredients and the hog's
+finds alone.
+
+### First walk
+
+1. Gather the four riverbank plants. Each successful pick leaves a dated
+   sketch in your book. You can ship the harvest and keep the sketch.
+2. Follow the north sign. Press **E** beside Rowan in the yellow cape,
+   **Enter** to join, then **Ask Rowan** to identify a specimen. Browse
+   with **Up / Down** or select **Next sketch**. Rowan works for free.
+3. Pick the low berry. Open **U** away from Rowan and examine the plate.
+   Press **Enter** for the first feature or **X** for the second. Both
+   answers are clickable. A mismatch leaves the sketch and fruit intact.
+4. Identifying a species reveals its name, Rowan's notes and its uses on
+   every stack. Unidentified finds stay out of meals, experiments and
+   gifts. A page remembers first and most recent dates, weather at the
+   last pick, total units, last grade and personal best.
+
+### Fieldcraft
+
+| Named and gathered | Skill | Effect |
+| ---: | --- | --- |
+| 2 | Careful picking | A fully rested patch gives Choice ingredients |
+| 4 | Identification | Compare the illustrated traits anywhere |
+| 8 | Rain harvest | Both units of a rested flush are Prime |
+| 12 | Completed survey | All rested harvests are Prime |
+
+Thin patches always yield Standard. Grade is set when gathering. Repeated
+picks, reloads and rechecking a page never award extra species credit.
+Standard, Choice and Prime units share the ordinary inventory stack.
+Chest transfers move lower grades first. Shipping pays an extra coin for
+each Choice unit and two for each Prime unit. The W2 balance table reports
+base prices before these bonuses.
+
+Schema 40 preserves the names of wild ingredients already held when a W2
+save is loaded. These pages start without invented observations and count
+towards the survey only once the species is gathered again.
+
+### Play routes
+
+- [Native survey](Playtests/w3-native.json) uses a fresh save root. Walk to
+  Rowan, retry a berry identification, finish spring with Prime morels,
+  gather summer blackberries and finish with autumn hazels and porcini.
+  Reload and check the watercress page after a Prime pick.
+- [Simulation tests](TinyFarm.Core.Tests/TinyFarmWildTests.cs) cover blocked
+  food and gifts, wrong answers, duplicate credit, saves, all four ranks,
+  split graded stacks and a 7-coin shipment of Prime morel and Choice sorrel.
+- [Illustrations and prompts](TinyFarm/Assets/art/foraging/README.md) cover
+  the portrait, overworld sprite and botanical plates.
+
+### First survey results
+
+In a new native game the route reached eight entries on Spring 1. The four
+riverbank sketches unlocked field identification at Rowan's camp. A wrong
+answer on the strawberry plate kept the sketch for a second try. Three
+glade finds and the oyster mushroom unlocked Prime pairs before the first
+rain. Spring 3 added two Prime morels and Summer 1 added the blackberry.
+Hazelnuts and porcini finished the survey on Autumn 3. A return to the
+original watercress patch produced a Prime specimen and preserved the
+Spring 1 observation through save and reload.
+
+The first three ranks reward a thorough first walk. The last requires
+seasonal visits. These dates describe one route. There is no deadline.

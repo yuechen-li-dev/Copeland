@@ -155,7 +155,9 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
 
     public TinyFarmUiResources Resources(TinyFarmFrame frame)
     {
-        return new TinyFarmUiResources(Resource(frame), ClockResource(frame), PromptResource(frame));
+        string? prompt = InteractionPrompt();
+        int width = prompt is null ? 0 : Math.Clamp(prompt.Length * 11 + 24, 100, 710);
+        return new TinyFarmUiResources(Resource(frame), ClockResource(frame), PromptResource(prompt, width), width);
     }
 
     public MachinaPresentationFrame InspectorResource(TinyFarmPresentationLayout layout)
@@ -202,7 +204,7 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
             UI.Surface(id: TinyFarmUiIds.Nodes[TinyFarmUiNode.ClockSurface], width: 400, height: 36, children: [clock]), 400, 36).PresentationFrame;
     }
 
-    private MachinaPresentationFrame? PromptResource(TinyFarmFrame frame)
+    public string? InteractionPrompt()
     {
         if (game.Remark is not null)
         {
@@ -217,18 +219,23 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
             : target.Kind switch
             {
                 InteractionTargetKind.Actor => "E  Talk to " + game.State.Actor(target.Actor!.Value).Name
-                    + (game.Chapter == TinyFarmChapter.Village ? "   /   P Friends   M Trade   L Lane" : ""),
+                    + (game.Chapter == TinyFarmChapter.Village ? "   P Friends   M Trade   L Lane" : ""),
                 InteractionTargetKind.Plot => PlotPrompt(target),
                 InteractionTargetKind.Enemy => "J sword   /   SPACE dodge",
                 InteractionTargetKind.Tree => "3 + K  Chop firewood",
                 InteractionTargetKind.GroundItem => "E  Pick up " + game.State.Item(target.Item!.Value).Name,
-                InteractionTargetKind.ForageNode => "E  Gather " + game.Definitions.Item(game.Definitions.ForageNode(target.ForageNode!.Value).Product).Name,
+                InteractionTargetKind.ForageNode => "E  Gather " + TinyFarmNaturalist.Name(game.State,
+                    game.Definitions.Item(game.Definitions.ForageNode(target.ForageNode!.Value).Product)),
                 InteractionTargetKind.Container => "E  Open " + game.State.Actor(target.Actor!.Value).Name,
                 InteractionTargetKind.CookingStation => game.State.Version >= TinyFarmState.CraftingSaveVersion ? "E  Open stove" : "E  Cook turnip broth",
                 InteractionTargetKind.Bed => "E  Sleep until morning",
-                InteractionTargetKind.Portal => PortalPrompt(frame, target),
+                InteractionTargetKind.Portal => PortalPrompt(target),
                 _ => "E  Interact",
             };
+        if (!game.CapturesGameplay && TinyFarmNaturalist.NearRowan(game.State))
+        {
+            prompt = "E  Study with Rowan";
+        }
         if (!game.CapturesGameplay && game.State.CurrentScene == TinyFarmSceneIds.Farm
             && game.State.SelectedHotbarSlot == TinyFarmCultivation.HoeSlot)
         {
@@ -253,16 +260,16 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
         {
             prompt = "E  Enter Glass Gardens";
         }
-        if (game.ChargeSeconds > 0)
-        {
-            return null;
-        }
+        return game.ChargeSeconds > 0 ? null : prompt;
+    }
+
+    private MachinaPresentationFrame? PromptResource(string? prompt, int width)
+    {
         if (prompt is null)
         {
             return null;
         }
         var nodes = new List<UiNode>();
-        int width = Math.Clamp(prompt.Length * 10 + 24, 100, 460);
         nodes.Add(StandardUI.Panel(0, 0, width, 32, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.Prompt], style: TinyFarmUiTheme.Panel(0x203D32EE)));
         nodes.Add(StandardUI.Label(prompt, 12, 6, width - 24,
             id: TinyFarmUiIds.Nodes[TinyFarmUiNode.PromptText], color: ColorToken.Hex(0xFFF0BEFF)));
@@ -330,9 +337,14 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
         return $"{count}   {water}";
     }
 
-    private string PortalPrompt(TinyFarmFrame frame, InteractionTarget target)
+    private string? PortalPrompt(InteractionTarget target)
     {
-        TinyFarmRouteView route = frame.SceneRoutes!.Single(candidate => candidate.TriggerObject == target.SceneObject);
+        SceneDefinition scene = game.Definitions.Scenes.Get(game.State.ActorScene(TinyFarmIds.Player).Scene);
+        SceneRoute? route = TinyFarmOpeningRoutes.AtPortal(game.State, scene, target.SceneObject);
+        if (route is null)
+        {
+            return null;
+        }
         if (!TinyFarmOpeningRoutes.IsOpen(game.State, route.TargetScene))
         {
             return route.TargetScene == TinyFarmSceneIds.Riverside
@@ -410,6 +422,11 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
         {
             // Keep the panel's bottom fixed; measured body and choices determine its height.
             string speaker = game.Dialogue.SpeakingActor is ActorId actor ? game.State.Actor(actor).Name : string.Empty;
+            if (game.ShowingSupper)
+            {
+                nodes.Clear();
+                speaker += "   /   That evening";
+            }
             RectNode body = StandardUI.Paragraph(dialogue.Text, 790, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.DialogueBody],
                 foreground: TinyFarmUiTheme.Text, measurer: textMeasurer);
             var children = new List<UiNode>
@@ -430,7 +447,8 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
             double panelHeight = Math.Max(172, nextY + 48);
             children.Add(StandardUI.Label("CLICK or SPACE next   /   UP-DOWN choose   /   ESC leave",
                 28, panelHeight - 32, 790, id: TinyFarmUiIds.Nodes[TinyFarmUiNode.DialogueHint], color: TinyFarmUiTheme.Text));
-            nodes.Add(StandardUI.Panel(250, 622 - panelHeight, 850, panelHeight,
+            double bottom = game.ShowingSupper ? 700 : 622;
+            nodes.Add(StandardUI.Panel(game.ShowingSupper ? 215 : 250, bottom - panelHeight, 850, panelHeight,
                 id: TinyFarmUiIds.Nodes[TinyFarmUiNode.Dialogue], children: children, style: TinyFarmUiTheme.Panel(0x19362BF5)));
         }
         else if (game.Remark is { } remark)
@@ -648,7 +666,12 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
             children.Add(StandardUI.Place(paragraph, task ? 36 : 16, nextY));
             nextY += paragraph.Height!.Value + 10;
         }
-        nodes.Add(StandardUI.Panel(912, 72, 344, nextY + 6,
+        // Keep the panel away from both the burrow and the return road on the west bank.
+        bool eastBank = game.State.CurrentScene == TinyFarmSceneIds.Overworld
+            && game.State.ActorScene(TinyFarmIds.Player).Position.X >= 12;
+        int journalX = eastBank ? 24 : 912;
+        int journalY = eastBank ? 218 : 72;
+        nodes.Add(StandardUI.Panel(journalX, journalY, 344, nextY + 6,
             id: TinyFarmUiIds.Nodes[TinyFarmUiNode.Journal], children: children, style: TinyFarmUiTheme.Panel(0x172F27EE)));
     }
 
@@ -657,4 +680,5 @@ internal sealed class TinyFarmNativeUi(TinyFarmGame game)
 internal readonly record struct TinyFarmUiResources(
     MachinaPresentationFrame Base,
     MachinaPresentationFrame Clock,
-    MachinaPresentationFrame? Prompt);
+    MachinaPresentationFrame? Prompt,
+    int PromptWidth);

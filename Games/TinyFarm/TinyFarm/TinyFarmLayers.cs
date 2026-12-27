@@ -196,8 +196,10 @@ internal sealed partial class TinyFarmWorldPresenter(
                 linearTextures.Add(painterlyResources.Resolve(resource));
             }
             linearTextures.Add(painterlyResources.Resolve(sliceArt.Title));
+            linearTextures.Add(painterlyResources.Resolve(sliceArt.Supper));
             linearTextures.Add(painterlyResources.Resolve(sliceArt.Garden));
             linearTextures.Add(painterlyResources.Resolve(sliceArt.HearthHouse));
+            linearTextures.Add(painterlyResources.Resolve(sliceArt.HearthRain));
             linearTextures.Add(painterlyResources.Resolve(sliceArt.Gardener));
             linearTextures.Add(painterlyResources.Resolve(sliceArt.Slime));
             linearTextures.Add(painterlyResources.Resolve(sliceArt.Mara));
@@ -255,12 +257,13 @@ internal sealed partial class TinyFarmWorldPresenter(
     {
         long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
         TinyFarmFrame frame = getFrame();
-        if (game.Screen == TinyFarmScreen.Title)
+        if (game.Screen == TinyFarmScreen.Title || game.ShowingSupper)
         {
+            var picture = game.ShowingSupper ? sliceArt.Supper : sliceArt.Title;
             context.Present(painterly, pass => pass.SubmitQuad(new NativeQuadSubmission(
                 new Native2DRect(0, 0, context.TargetWidth, context.TargetHeight),
-                getLayout().CoverUv((int)sliceArt.Title.Width, (int)sliceArt.Title.Height),
-                painterlyResources.Get(sliceArt.Title.Id), Native2DTint.White)));
+                getLayout().CoverUv((int)picture.Width, (int)picture.Height),
+                painterlyResources.Get(picture.Id), Native2DTint.White)));
             LastSpriteCount = 1;
             AllocatedBytes += GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
             return;
@@ -952,7 +955,7 @@ internal sealed class TinyFarmNativeOverlay(
         {
             PresentSegment(context, baseSegments.Base);
         }
-        if (game.Presentation.HudVisible && game.Screen == TinyFarmScreen.Playing)
+        if (game.Presentation.HudVisible && game.Screen == TinyFarmScreen.Playing && !game.ShowingSupper)
         {
             PresentSegment(context, clockSegments.Base);
         }
@@ -964,7 +967,8 @@ internal sealed class TinyFarmNativeOverlay(
             TinyFarmPresentationLayout layout = getLayout();
             float x = ((float)camera.Viewport.X + (player.XUnits / 1024f - (float)camera.Position.X) * layout.WorldScale - layout.UiLeft) / layout.UiScale;
             float y = ((float)camera.Viewport.Y + (player.YUnits / 1024f - (float)camera.Position.Y) * layout.WorldScale - layout.UiTop) / layout.UiScale;
-            PresentSegment(context, promptSegments.Base, offsetX: Math.Clamp(x + 16, 8, 800), offsetY: Math.Clamp(y + 12, 8, 620));
+            float rightLimit = 1272 - current.PromptWidth;
+            PresentSegment(context, promptSegments.Base, offsetX: Math.Clamp(x + 16, 8, rightLimit), offsetY: Math.Clamp(y + 12, 8, 620));
         }
         if (game.Presentation.InspectorVisible)
         {

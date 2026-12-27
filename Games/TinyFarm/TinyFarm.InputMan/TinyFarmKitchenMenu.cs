@@ -19,6 +19,7 @@ public sealed partial class TinyFarmGame
 
     public ItemDefinition[] Pantry => KitchenPages.SelectMany(recipe => recipe.Inputs)
         .Select(input => input.Product).Distinct().Select(Definitions.Item)
+        .Where(item => !TinyFarmNaturalist.Unknown(State, item.Id))
         .OrderBy(item => item.Name, StringComparer.Ordinal).ToArray();
 
     public CookingRecipeDefinition? VisibleDish

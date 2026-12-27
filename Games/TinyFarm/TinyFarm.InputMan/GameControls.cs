@@ -33,6 +33,7 @@ public static class GameControls
     public static readonly ActionId BrewStyle = new("UI.BrewStyle");
     public static readonly ActionId Kitchen = new("UI.Kitchen");
     public static readonly ActionId UiConfirm = new("UI.Confirm");
+    public static readonly ActionId UiPurchase = new("UI.Purchase");
     public static readonly ActionId UiCancel = new("UI.Cancel");
     public static readonly ActionId UiUp = new("UI.Up");
     public static readonly ActionId UiDown = new("UI.Down");
@@ -177,6 +178,8 @@ public static class GameControls
                         Bind.Action(Controls.Gamepad(GamepadButton.RightShoulder), BrewStyle),
                         Bind.Action(Controls.Key(KeyboardKey.X), Kitchen),
                         Bind.Action(Controls.Gamepad(GamepadButton.North), Kitchen),
+                        Bind.Action(Controls.Key(KeyboardKey.Enter), UiPurchase),
+                        Bind.Action(Controls.Gamepad(GamepadButton.South), UiPurchase),
                         Bind.Action(Controls.Key(KeyboardKey.Enter), UiConfirm),
                         Bind.Action(Controls.Key(KeyboardKey.ArrowUp), UiUp),
                         Bind.Action(Controls.Key(KeyboardKey.ArrowDown), UiDown),

@@ -73,7 +73,7 @@ public sealed class TinyFarmApp : IGame
             game.Persistence.Validate,
             Restore)
         {
-            Version = 39,
+            Version = 40,
             Migrations =
             [
                 new GameSaveMigration(1, node => TinyFarmChapterUpgrade.AddCalendar(node, TinyFarmCalendarContent.Load())),
@@ -113,7 +113,8 @@ public sealed class TinyFarmApp : IGame
                 new GameSaveMigration(35, node => TinyFarmChapterUpgrade.AddNursery(node, TinyFarmNurseryContent.Load())),
                 new GameSaveMigration(36, node => TinyFarmChapterUpgrade.AddShow(node, TinyFarmShowContent.Load())),
                 new GameSaveMigration(37, node => TinyFarmChapterUpgrade.AddWild(node, game.Definitions)),
-                new GameSaveMigration(38, TinyFarmChapterUpgrade.AddRain)
+                new GameSaveMigration(38, TinyFarmChapterUpgrade.AddRain),
+                new GameSaveMigration(39, TinyFarmChapterUpgrade.AddGuide)
             ],
             Legacy = () => TinyFarmLegacySaves.Import(legacy, game.Definitions),
         };
@@ -271,8 +272,13 @@ public sealed class TinyFarmApp : IGame
         if (words.Length == 2 && words[0] == "approach")
         {
             var scene = game.Definitions.Scenes.Get(game.State.ActorScene(TinyFarmIds.Player).Scene);
-            var target = scene.Object(new SceneObjectId(words[1]));
+            var target = scene.Objects.FirstOrDefault(item => item.Id.Value == words[1]);
+            if (target is null)
+            {
+                throw new InvalidOperationException($"No object '{words[1]}' in {scene.Name}.");
+            }
             new TinyFarmWalkthrough(game).ApproachObject(target.Kind, words[1]);
+            frame = TinyFarmFrameProjector.Project(game.State, game.Definitions);
             return true;
         }
         if (words.Length != 2 || words[0] != "walk")
@@ -526,9 +532,17 @@ public sealed class TinyFarmApp : IGame
         if (TinyFarmWild.Enabled(state))
         {
             facts.Set("tinyfarm.wild.route", TinyFarmWild.OnFoot(state) ? "walk" : "normal");
+            var guide = TinyFarmNaturalist.Book(state);
+            facts.Set("tinyfarm.guide.met", guide.Met);
+            facts.Set("tinyfarm.guide.identified", guide.Identified);
+            facts.Set("tinyfarm.guide.rank", guide.Rank);
+            facts.Set("tinyfarm.guide.page", game.GuidePatch?.Item.Id.Value ?? "rowan");
             foreach (var patch in TinyFarmWild.Patches)
             {
                 var key = "tinyfarm.wild." + patch.Item.Id.Value;
+                var entry = guide.Find(patch.Item.Id);
+                facts.Set(key + ".known", entry?.Known == true ? 1 : 0);
+                facts.Set(key + ".best", entry?.Best.ToString() ?? "none");
                 var growth = WildGrowth.Observe(state, patch);
                 facts.Set(key, state.ProductCount(TinyFarmIds.Player, patch.Item.Id));
                 facts.Set(key + ".stage", growth.Stage.ToString());
@@ -623,6 +637,12 @@ public sealed class TinyFarmApp : IGame
         facts.Set("tinyfarm.semantic-hash", TinyFarmSemanticHash.Compute(state));
         facts.Set("tinyfarm.field-hash", game.Host.Session.Field.SemanticHash);
         var playerScene = state.ActorScene(TinyFarmIds.Player);
+        facts.Set("tinyfarm.player-x", playerScene.Position.X);
+        facts.Set("tinyfarm.player-y", playerScene.Position.Y);
+        facts.Set("tinyfarm.player-x-units", playerScene.WorldPosition.XUnits);
+        facts.Set("tinyfarm.player-y-units", playerScene.WorldPosition.YUnits);
+        facts.Set("tinyfarm.facing", playerScene.Facing.ToString().ToLowerInvariant());
+        facts.Set("tinyfarm.prompt", ui.InteractionPrompt() ?? "");
         facts.Set("tinyfarm.wading", game.Host.Session.Field.Contains(playerScene.Scene, playerScene.WorldPosition));
         facts.Set("tinyfarm.water-disturbed", game.Host.Session.Field.RecentEvents.Any(item => item.Kind == "movement-disturbance"));
         facts.Set("tinyfarm.search", game.Menus.Search);
@@ -806,6 +826,10 @@ public sealed class TinyFarmApp : IGame
         facts.Set("tinyfarm.technique", game.Technique.ToString());
         facts.Set("tinyfarm.discoveries", game.DiscoveryCount);
         facts.Set("tinyfarm.sp", state.Actor(TinyFarmIds.Player).Rpg!.SpiritCurrent);
+        if (game.Screen == TinyFarmScreen.Crafting)
+        {
+            facts.Set("tinyfarm.craft-cost", game.CraftInputs.Count == 0 ? 0 : game.CraftQuote.SpiritCost);
+        }
         facts.Set("tinyfarm.pickup", state.Actor(TinyFarmIds.ShippingChest).Agent!.Container!.LastCollectionCoins);
         facts.Set("tinyfarm.catalogue", game.Screen == TinyFarmScreen.Container && game.CatalogueOpen);
         facts.Set("tinyfarm.coins", state.Actor(TinyFarmIds.Player).Money);
@@ -991,6 +1015,7 @@ public sealed class TinyFarmApp : IGame
             facts.Set("tinyfarm.own-harvest", slice.OwnHarvest);
         }
         facts.Set("tinyfarm.supper", TinyFarmSupper.IsComplete(state) ? "complete" : TinyFarmSupper.IsRequested(state) ? "requested" : "not-started");
+        facts.Set("tinyfarm.supper-seed", TinyFarmSupper.SeedPlanted(state));
         facts.Set("tinyfarm.journal", game.JournalTitle);
     }
 

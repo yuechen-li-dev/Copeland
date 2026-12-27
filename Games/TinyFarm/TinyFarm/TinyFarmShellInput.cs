@@ -73,7 +73,9 @@ public static class TinyFarmShellInput
         new("menu.down", "Menu down", GameControl.Key(KeyboardKey.ArrowDown), GameControl.Key(KeyboardKey.S), Rebindable: false) { Gamepad = GameControl.Gamepad(GamepadButton.DpadDown), Context = Menu },
         new("menu.left", "Menu left", GameControl.Key(KeyboardKey.ArrowLeft), GameControl.Key(KeyboardKey.A), Rebindable: false) { Gamepad = GameControl.Gamepad(GamepadButton.DpadLeft), Context = Menu },
         new("menu.right", "Menu right", GameControl.Key(KeyboardKey.ArrowRight), GameControl.Key(KeyboardKey.D), Rebindable: false) { Gamepad = GameControl.Gamepad(GamepadButton.DpadRight), Context = Menu },
-        new("menu.confirm", "Menu confirm", GameControl.Key(KeyboardKey.Enter), GameControl.Key(KeyboardKey.E), Rebindable: false) { Gamepad = GameControl.Gamepad(GamepadButton.South), Context = Menu },
+        new("menu.confirm", "Confirm or purchase", GameControl.Key(KeyboardKey.Enter), Rebindable: false)
+            { Gamepad = GameControl.Gamepad(GamepadButton.South), Context = Menu },
+        new("menu.interact", "Quick confirm", GameControl.Key(KeyboardKey.E), Rebindable: false) { Context = Menu },
         new("menu.close", "Close menu", GameControl.Key(KeyboardKey.Escape), GameControl.Key(KeyboardKey.I), Rebindable: false) { Gamepad = GameControl.Gamepad(GamepadButton.East), Context = Menu },
         new("menu.close-stats", "Close character", GameControl.Key(KeyboardKey.C), Rebindable: false) { Context = Menu },
 
@@ -148,6 +150,8 @@ public static class TinyFarmShellInput
         ("menu.left", Controls.UiLeft),
         ("menu.right", Controls.UiRight),
         ("menu.confirm", Controls.UiConfirm),
+        ("menu.confirm", Controls.UiPurchase),
+        ("menu.interact", Controls.UiConfirm),
         ("menu.close", Controls.UiCancel),
         ("menu.close-stats", Controls.UiCancel),
         ("dialogue.advance", Controls.DialogueAdvance),

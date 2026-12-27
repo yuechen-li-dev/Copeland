@@ -188,7 +188,7 @@ public sealed partial class TinyFarmGame
             {
                 ContainerState.BuyBed = input.WasPressed(GameControls.UiRight);
             }
-            if (input.WasPressed(GameControls.UiConfirm))
+            if (input.WasPressed(GameControls.UiPurchase))
             {
                 DispatchMenu(BuyBed ? TinyFarmUiActions.OrderBed : TinyFarmUiActions.OrderSeed);
             }
@@ -220,9 +220,13 @@ public sealed partial class TinyFarmGame
             {
                 ContainerDepositSide = false;
             }
-            else if (input.WasPressed(GameControls.UiConfirm))
+            else if (input.WasPressed(GameControls.UiPurchase))
             {
                 DispatchMenu(ContainerDepositSide ? TinyFarmUiActions.OrderSeed : TinyFarmUiActions.RepairSpring);
+            }
+            else if (input.WasPressed(GameControls.UiConfirm))
+            {
+                Status = "Press ENTER to confirm this order or ESC to leave.";
             }
             return;
         }
