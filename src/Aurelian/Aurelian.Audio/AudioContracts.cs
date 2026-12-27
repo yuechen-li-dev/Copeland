@@ -119,6 +119,13 @@ public sealed record AudioRuntimeFacts(
     bool BackendAvailable,
     string BackendName);
 
+/// <summary>Continuous stereo music pulled on the runtime update thread. Fill the entire span.</summary>
+public interface IMusicSource
+{
+    int SampleRateHz { get; }
+    void Render(Span<float> interleavedStereo);
+}
+
 public interface IAudioOutputBackend : IDisposable
 {
     string Name { get; }

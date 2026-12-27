@@ -1,3 +1,5 @@
+using System.Text.Json;
+using Aurelian.Musica.Counterpoint;
 using Aurelian.Audio;
 using Aurelian.Musica;
 
@@ -11,9 +13,54 @@ internal static class MusicPreview
         Render(output, WillowOverture.Compile(), "Where-the-Willow-Bends", new("willow.overture"));
 
     public static void WriteDuet(string output) =>
-        Render(output, AshDuet.Compile(), "The-Ash-Beneath-the-Mere", new("ash.duet"), acousticDuet: true);
+        Render(output, AshDuet.Compile(), "The-Ash-Beneath-the-Mere", new("ash.duet"), withRoom: true);
 
-    private static void Render(string output, CompiledScore music, string name, AudioEventId eventId, bool acousticDuet = false)
+    public static void WriteRooks(string output)
+    {
+        const string name = "The-Rooks-of-February";
+        var (music, trace) = FebruaryRooks.Compose(Strategy.Dominatus);
+        Render(output, music, name, new("rooks.duet"), withRoom: true);
+        var json = JsonSerializer.Serialize(trace, new JsonSerializerOptions { WriteIndented = true });
+        File.WriteAllText(Path.Combine(output, name + ".decisions.json"), json);
+
+        var solo = FebruaryRooks.Compose(Strategy.DominatusSolo);
+        Render(output, solo.Music, name + "-soloists", new("rooks.soloists"), withRoom: true);
+
+        var control = FebruaryRooks.Compose(Strategy.NearestChordTone);
+        Render(output, control.Music, name + "-control", new("rooks.control"), withRoom: true);
+    }
+
+    public static void WriteOrchard(string output)
+    {
+        InstrumentBank bank = OrchardBank.Load();
+        var rooks = FebruaryRooks.Compose(Strategy.Dominatus).Music.Perform(GuitarPerformances.Rooks());
+        var ash = AshDuet.Compile().Perform(GuitarPerformances.Ash());
+        Compare("The-Rooks-of-February", rooks);
+        Compare("The-Ash-Beneath-the-Mere", ash);
+
+        void Compare(string name, CompiledScore take)
+        {
+            Render(output, take, name + "-m4", new(name + ".m4"), withRoom: true);
+            Render(output, OrchardBank.Arrange(take, bank), name, new(name + ".steel"), withRoom: true);
+            Render(output, OrchardBank.Arrange(take, bank, cedar: true), name + "-cedar",
+                new(name + ".cedar"), withRoom: true);
+        }
+    }
+
+    public static void WritePerformances(string output)
+    {
+        var rooks = FebruaryRooks.Compose(Strategy.Dominatus).Music;
+        Compare("The-Rooks-of-February", rooks, GuitarPerformances.Rooks());
+        Compare("The-Ash-Beneath-the-Mere", AshDuet.Compile(), GuitarPerformances.Ash());
+
+        void Compare(string name, CompiledScore original, PerformancePlan plan)
+        {
+            Render(output, original, name + "-original", new(name + ".original"), withRoom: true);
+            Render(output, original.Perform(plan), name, new(name + ".performed"), withRoom: true);
+        }
+    }
+
+    private static void Render(string output, CompiledScore music, string name, AudioEventId eventId, bool withRoom = false)
     {
         Directory.CreateDirectory(output);
         File.WriteAllBytes(Path.Combine(output, name + ".mid"), music.ToMidi());
@@ -28,7 +75,7 @@ internal static class MusicPreview
             var clip = music.PreparePart(part.Name, new AudioAssetId(part.Name), Rate);
             resources.Add(clip);
             layers.Add(new(clip.Id));
-            if (acousticDuet)
+            if (withRoom)
             {
                 WriteWave(output, $"{name}-{layers.Count}", checked((int)clip.FrameCount),
                     DuetRoom.Process([clip.Samples]));
@@ -38,7 +85,7 @@ internal static class MusicPreview
             ?? throw new InvalidOperationException($"Could not start {name}.");
         int frames = checked((int)resources.Get(layers[0].Asset).FrameCount);
         var blocks = Blocks();
-        WriteWave(output, name, frames, acousticDuet ? DuetRoom.Process(blocks) : blocks);
+        WriteWave(output, name, frames, withRoom ? DuetRoom.Process(blocks) : blocks);
         Console.WriteLine($"{music.Score.Bars} bars, {music.Performance.Length} notes, {frames} stereo frames.");
 
         IEnumerable<float[]> Blocks()

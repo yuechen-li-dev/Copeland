@@ -3,6 +3,7 @@
     <Project Path="Games/TinyFarm/TinyFarm/TinyFarm.csproj" />
     <Project Path="Games/TinyFarm/TinyFarm.UI/TinyFarm.UI.csproj" />
     <Project Path="src/Aurelian/Aurelian.Audio/Aurelian.Audio.csproj" />
+    <Project Path="src/Aurelian/Aurelian.Audio.Live/Aurelian.Audio.Live.csproj" />
     <Project Path="src/Aurelian/Aurelian.Musica/Aurelian.Musica.csproj" />
     <Project Path="src/Integrations/Aurelian.Musica.Dominatus/Aurelian.Musica.Dominatus.csproj" />
     <Project Path="src/Aurelian/Aurelian.Combat/Aurelian.Combat.csproj" />
@@ -15,6 +16,7 @@
     <Project Path="Games/TinyFarm/TinyFarm.Oblivion/TinyFarm.Oblivion.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Aurelian/Aurelian.Audio.Live.Tests/Aurelian.Audio.Live.Tests.csproj" />
     <Project Path="tests/Aurelian/Aurelian.Musica.Tests/Aurelian.Musica.Tests.csproj" />
     <Project Path="tests/Aurelian/Aurelian.Spatial2D.Tests/Aurelian.Spatial2D.Tests.csproj" />
     <Project Path="Games/TinyFarm/TinyFarm.Core.Tests/TinyFarm.Core.Tests.csproj" />

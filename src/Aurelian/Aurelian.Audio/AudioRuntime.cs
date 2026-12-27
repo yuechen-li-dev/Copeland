@@ -12,6 +12,8 @@ public sealed class AurelianAudioRuntime : IAurelianAudioRuntime
     private readonly int voiceCapacity;
     private readonly int dedupeCapacity;
     private readonly List<Voice> voices = [];
+    private readonly List<Voice> rendering = [];
+    private float[] mixBuffer = [];
     private readonly Dictionary<AudioBusId, BusState> buses = [];
     private readonly HashSet<AudioEventId> consumedEvents = [];
     private readonly Queue<AudioEventId> consumedEventOrder = [];
@@ -61,7 +63,20 @@ public sealed class AurelianAudioRuntime : IAurelianAudioRuntime
 
     public AudioListener2D Listener { get; set; } = new(Vector2.Zero, 10f, 1f, 20f);
 
-    public AudioVoiceId? Play(AudioCue cue)
+    public AudioVoiceId? Play(AudioCue cue) => Admit(cue, null);
+
+    /// <summary>The caller owns the source. Stop the returned voice to detach it from the bus.</summary>
+    public AudioVoiceId? PlayMusicSource(AudioEventId eventId, AudioAssetId asset, IMusicSource source, int priority = 10)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (source.SampleRateHz != sampleRateHz)
+        {
+            throw new ArgumentException("Music source must match the runtime output rate.", nameof(source));
+        }
+        return Admit(new AudioCue(eventId, asset, AudioBusId.Music, Loop: true, Priority: priority), source);
+    }
+
+    private AudioVoiceId? Admit(AudioCue cue, IMusicSource? music)
     {
         ThrowIfDisposed();
         ValidateCue(cue);
@@ -71,7 +86,8 @@ public sealed class AurelianAudioRuntime : IAurelianAudioRuntime
             diagnostics.Enqueue(new AudioDiagnostic(AudioDiagnosticKind.DuplicateEvent, $"Duplicate audio event '{cue.EventId}' was ignored."));
             return null;
         }
-        if (!resources.TryGet(cue.Asset, out AudioClipResource? resource))
+        AudioClipResource? resource = null;
+        if (music is null && !resources.TryGet(cue.Asset, out resource))
         {
             diagnostics.Enqueue(new AudioDiagnostic(AudioDiagnosticKind.UnknownAsset, $"Unknown audio asset '{cue.Asset}'."));
             return null;
@@ -84,7 +100,7 @@ public sealed class AurelianAudioRuntime : IAurelianAudioRuntime
         }
 
         AudioVoiceId id = new(++nextVoiceId);
-        voices.Add(new Voice(id, cue, resource!, ++allocationSequence));
+        voices.Add(new Voice(id, cue, resource, music, ++allocationSequence));
         return id;
     }
 
@@ -279,10 +295,25 @@ public sealed class AurelianAudioRuntime : IAurelianAudioRuntime
         {
             return;
         }
-        var mixed = new float[frames * 2];
-        foreach (Voice voice in voices.ToArray())
+        int samples = checked(frames * 2);
+        if (mixBuffer.Length < samples)
         {
-            MixVoice(voice, mixed, frames);
+            mixBuffer = new float[Math.Max(samples, sampleRateHz / 5)];
+        }
+        var mixed = mixBuffer.AsSpan(0, samples);
+        mixed.Clear();
+        // Completing a voice removes it from the live list during mixing.
+        rendering.AddRange(voices);
+        try
+        {
+            foreach (Voice voice in rendering)
+            {
+                MixVoice(voice, mixed, frames);
+            }
+        }
+        finally
+        {
+            rendering.Clear();
         }
         for (int index = 0; index < mixed.Length; index++)
         {
@@ -340,6 +371,7 @@ public sealed class AurelianAudioRuntime : IAurelianAudioRuntime
             return;
         }
         voices.Clear();
+        mixBuffer = [];
         backend.Dispose();
         resources.Dispose();
         disposed = true;
@@ -352,13 +384,19 @@ public sealed class AurelianAudioRuntime : IAurelianAudioRuntime
         {
             return;
         }
+        if (voice.Music is { } music)
+        {
+            MixMusic(voice, music, output);
+            return;
+        }
+        var clip = voice.Resource!;
         for (int outputFrame = 0; outputFrame < outputFrames; outputFrame++)
         {
-            if (voice.SourceFrame >= voice.Resource.FrameCount)
+            if (voice.SourceFrame >= clip.FrameCount)
             {
                 if (voice.Looping)
                 {
-                    voice.SourceFrame %= voice.Resource.FrameCount;
+                    voice.SourceFrame %= clip.FrameCount;
                 }
                 else
                 {
@@ -378,9 +416,9 @@ public sealed class AurelianAudioRuntime : IAurelianAudioRuntime
             float leftPan = pan <= 0f ? 1f : 1f - pan;
             float rightPan = pan >= 0f ? 1f : 1f + pan;
             int sourceFrame = (int)voice.SourceFrame;
-            int sourceIndex = sourceFrame * voice.Resource.Channels;
-            float left = voice.Resource.Samples[sourceIndex];
-            float right = voice.Resource.Channels == 2 ? voice.Resource.Samples[sourceIndex + 1] : left;
+            int sourceIndex = sourceFrame * clip.Channels;
+            float left = clip.Samples[sourceIndex];
+            float right = clip.Channels == 2 ? clip.Samples[sourceIndex + 1] : left;
             if (voice.MusicLayers is { } layers)
             {
                 left = right = 0;
@@ -394,13 +432,46 @@ public sealed class AurelianAudioRuntime : IAurelianAudioRuntime
             }
             output[outputFrame * 2] += left * gain * leftPan;
             output[outputFrame * 2 + 1] += right * gain * rightPan;
-            voice.SourceFrame += (double)voice.Resource.SampleRateHz / sampleRateHz;
+            voice.SourceFrame += (double)clip.SampleRateHz / sampleRateHz;
             voice.Age += TimeSpan.FromSeconds(1d / sampleRateHz);
-            if (!voice.Looping && voice.SourceFrame >= voice.Resource.FrameCount)
+            if (!voice.Looping && voice.SourceFrame >= clip.FrameCount)
             {
                 Complete(voice, AudioCompletionReason.Finished);
                 return;
             }
+        }
+    }
+
+    private void MixMusic(Voice voice, IMusicSource music, Span<float> output)
+    {
+        Span<float> scratch = stackalloc float[1024];
+        float gain = EffectiveGain(voice, 1);
+        while (!output.IsEmpty)
+        {
+            int samples = Math.Min(output.Length, scratch.Length);
+            if (voice.StopAtFadeEnd)
+            {
+                samples = 2 * voice.RemainingFadeFrames(sampleRateHz, samples / 2);
+            }
+            var block = scratch[..samples];
+            music.Render(block);
+            for (int i = 0; i < block.Length; i += 2)
+            {
+                if (voice.StopAtFadeEnd)
+                {
+                    voice.AdvanceFade(1d / sampleRateHz);
+                    if (voice.FadeComplete)
+                    {
+                        Complete(voice, AudioCompletionReason.Stopped);
+                        return;
+                    }
+                    gain = EffectiveGain(voice, 1);
+                }
+                output[i] += block[i] * gain;
+                output[i + 1] += block[i + 1] * gain;
+            }
+            voice.Age += TimeSpan.FromSeconds(block.Length / (2d * sampleRateHz));
+            output = output[block.Length..];
         }
     }
 
@@ -554,11 +625,12 @@ public sealed class AurelianAudioRuntime : IAurelianAudioRuntime
         private float fadeStart = 1f;
         private float fadeEnd = 1f;
 
-        public Voice(AudioVoiceId id, AudioCue cue, AudioClipResource resource, ulong allocationSequence)
+        public Voice(AudioVoiceId id, AudioCue cue, AudioClipResource? resource, IMusicSource? music, ulong allocationSequence)
         {
             Id = id;
             Cue = cue;
             Resource = resource;
+            Music = music;
             AllocationSequence = allocationSequence;
             if (cue.FadeIn is TimeSpan fade && fade > TimeSpan.Zero)
             {
@@ -568,11 +640,12 @@ public sealed class AurelianAudioRuntime : IAurelianAudioRuntime
 
         public AudioVoiceId Id { get; }
         public AudioCue Cue { get; }
-        public AudioClipResource Resource { get; }
+        public AudioClipResource? Resource { get; }
+        public IMusicSource? Music { get; }
         public ulong AllocationSequence { get; }
         public double SourceFrame { get; set; }
         public TimeSpan Age { get; set; }
-        public bool Looping => Cue.Loop || Resource.LoopByDefault;
+        public bool Looping => Cue.Loop || Resource?.LoopByDefault == true;
         public float FadeGain { get; private set; } = 1f;
         public bool StopAtFadeEnd { get; private set; }
         public bool FadeComplete => fadeDurationSeconds > 0d && fadeElapsedSeconds + 1e-9 >= fadeDurationSeconds;
@@ -596,6 +669,9 @@ public sealed class AurelianAudioRuntime : IAurelianAudioRuntime
             FadeGain = duration == TimeSpan.Zero ? end : start;
             StopAtFadeEnd = stopAtEnd;
         }
+
+        public int RemainingFadeFrames(int sampleRate, int maximum) =>
+            (int)Math.Clamp(Math.Ceiling((fadeDurationSeconds - fadeElapsedSeconds - 1e-9) * sampleRate), 1, maximum);
 
         public void AdvanceFade(double elapsedSeconds)
         {

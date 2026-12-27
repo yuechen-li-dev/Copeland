@@ -7,6 +7,45 @@ namespace Aurelian.Musica.Tests;
 public sealed class MidiTests
 {
     [Fact]
+    public void KitUsesChannelTenWithoutConsumingAMelodicChannelOrChangingPrograms()
+    {
+        var score = new Score("Parade", Key.DMajor, Meter.FourFour, 120, 1);
+        var kit = score.Part("Kit", MusicTone.Percussion).Bar(1);
+        kit.At(0, new Pitch(36), 1);
+        kit.At(0, new Pitch(54), 1);
+        kit.At(1, new Pitch(54), 1, pan: .5f);
+        for (int i = 0; i < 15; i++)
+        {
+            score.Part($"Pipe {i}", MusicTone.Pipe).Bar(1).At(0, new Pitch(60 + i), 1);
+        }
+        var music = MusicCompiler.Compile(score);
+        using var stream = new MemoryStream(music.ToMidi());
+        var file = new MidiFile(stream, true);
+        Assert.Empty(file.Events[1].OfType<PatchChangeEvent>());
+        Assert.Equal([36, 54, 54], file.Events[1].OfType<NoteOnEvent>().Select(note => note.NoteNumber));
+        Assert.All(file.Events[1].OfType<NoteOnEvent>(), note => Assert.Equal(10, note.Channel));
+        for (int i = 2; i < file.Tracks; i++)
+        {
+            Assert.NotEqual(10, Assert.Single(file.Events[i].OfType<NoteOnEvent>()).Channel);
+        }
+        Assert.Contains(music.PreparePart("Kit", new("fallback")).Samples, sample => sample != 0);
+    }
+
+    [Theory]
+    [InlineData(36, 0)]
+    [InlineData(54, 1)]
+    public void ConflictingKitEventsHaveAnExplicitDiagnostic(int pitch, float pan)
+    {
+        var score = new Score("Conflict", Key.DMajor, Meter.FourFour, 120, 1);
+        var kit = score.Part("Kit", MusicTone.Percussion).Bar(1);
+        kit.At(0, new Pitch(36), 2);
+        kit.At(1, new Pitch(pitch), 1, pan: pan);
+        var music = MusicCompiler.Compile(score);
+        var error = Assert.Throws<MusicDiagnosticException>(() => music.ToMidi());
+        Assert.Equal("MUS2004", error.Code);
+    }
+
+    [Fact]
     public void IndependentReaderRecoversConductorTracksTripletsAndClippedRelease()
     {
         var score = new Score("Waltz", Key.DMajor, Meter.ThreeFour, 90, 2);

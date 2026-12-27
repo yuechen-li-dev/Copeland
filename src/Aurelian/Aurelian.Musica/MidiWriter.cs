@@ -37,6 +37,7 @@ internal static class MidiWriter
 
         var tracks = music.Score.Parts.ToDictionary(part => part.Name, part => new Track(part.Name));
         var channels = new List<Channel>();
+        Channel? kit = null;
         var active = new Dictionary<int, Channel>();
         foreach (NoteEvent item in music.Events)
         {
@@ -60,7 +61,29 @@ internal static class MidiWriter
             }
 
             byte pan = (byte)Math.Round((note.Pan + 1) * 63.5);
-            Channel voice = AcquireChannel(channels, track, note, pan, tick);
+            Channel voice;
+            if (note.Tone == MusicTone.Percussion)
+            {
+                // GM channel ten has fixed note-to-drum mapping and one shared pan.
+                kit ??= new Channel(track, 9);
+                if (kit.Track != track || kit.Pitches.Contains(pitch)
+                    || (kit.Pitches.Count > 0 && kit.Pan != pan))
+                {
+                    throw new MusicDiagnosticException("MUS2004",
+                        "Percussion needs one kit track, compatible pan and distinct simultaneous keys.",
+                        note.Part, note.Position.Bar);
+                }
+                if (kit.Pitches.Count == 0)
+                {
+                    kit.Pan = pan;
+                    track.Message(tick, 0xb9, 10, pan);
+                }
+                voice = kit;
+            }
+            else
+            {
+                voice = AcquireChannel(channels, track, note, pan, tick);
+            }
             active.Add(note.Id, voice);
             voice.Pitches.Add(pitch);
             byte velocity = (byte)Math.Max(1, Math.Round(note.Velocity * 127));
@@ -75,7 +98,9 @@ internal static class MidiWriter
 
     private static Channel AcquireChannel(List<Channel> channels, Track track, PerformedNote note, byte pan, int tick)
     {
-        byte program = note.Tone switch
+        byte program = note.Instrument?.MidiProgram ?? DefaultProgram(note.Tone);
+
+        static byte DefaultProgram(MusicTone tone) => tone switch
         {
             MusicTone.Pluck => 24, // Nylon guitar
             MusicTone.SteelString => 25, // Steel-string acoustic guitar

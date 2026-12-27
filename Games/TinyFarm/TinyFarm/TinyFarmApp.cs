@@ -36,7 +36,7 @@ public sealed class TinyFarmApp : IGame
     private TinyFarmFrame frame;
     private TinyFarmPresentationLayout layout = new(1920, 1080);
     private Vector2 lastPointer = new(-1, -1);
-    private bool musicStarted;
+    internal WillowmereMusic? Music { get; private set; }
     private readonly bool firstFerry;
     private FirstFerry? score;
     private readonly TinyFarmAutopilot autopilot;
@@ -157,6 +157,10 @@ public sealed class TinyFarmApp : IGame
         {
             score = new FirstFerry(context.AudioResources, context.Audio, assetDirectory);
         }
+        else
+        {
+            Music = new WillowmereMusic(context.Audio, VillageSound.Observe(game.State, title: true));
+        }
     }
 
     public void NewGame()
@@ -176,10 +180,9 @@ public sealed class TinyFarmApp : IGame
         {
             score.Visit(game.State.CurrentScene ?? TinyFarmSceneIds.Farm);
         }
-        else if (!musicStarted && context is not null)
+        else
         {
-            musicStarted = true;
-            context.Audio.Play(new TinyFarmAudioProjector().FarmMusic(new AudioEventId("tinyfarm.music")) with { Priority = 100 });
+            Music?.Visit(VillageSound.Observe(game.State, game.Screen == TinyFarmScreen.Title));
         }
     }
 
@@ -451,6 +454,13 @@ public sealed class TinyFarmApp : IGame
         facts.Set("tinyfarm.scene", state.ActorScene(TinyFarmIds.Player).Scene.Value);
         facts.Set("tinyfarm.terrain", terrain.ToString().ToLowerInvariant());
         facts.Set("tinyfarm.minute", state.Minute);
+        if (Music?.Player is { } player)
+        {
+            facts.Set("tinyfarm.music", player.Current.Movement.Score.Title);
+            facts.Set("tinyfarm.arrangement", player.Current.Name);
+            facts.Set("tinyfarm.music-bar", player.Bar);
+            facts.Set("tinyfarm.music-next", player.Pending?.Name ?? "none");
+        }
         facts.Set("tinyfarm.friend", game.Story.Speaker.Value);
         facts.Set("tinyfarm.gift", game.Gift?.Value ?? "none");
         var grand = TinyFarmGrand.Progress(state);
@@ -1017,6 +1027,7 @@ public sealed class TinyFarmApp : IGame
     public void Dispose()
     {
         score?.Dispose();
+        Music?.Dispose();
         game.Dispose();
     }
 

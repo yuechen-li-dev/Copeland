@@ -2,7 +2,7 @@ using System.Collections.Immutable;
 
 namespace Aurelian.Musica.Counterpoint;
 
-public enum Strategy { NearestChordTone, Dominatus }
+public enum Strategy { NearestChordTone, DominatusSolo, Dominatus }
 
 /// <summary>Target is the desired register at this attack. Only a cadence requests a particular chord member.</summary>
 public readonly record struct Cue(Position At, Duration Gate, int Target, float Velocity,
@@ -18,7 +18,7 @@ public static class Duet
 {
     public static ImmutableArray<Decision> Generate(Score score, Line lower, Line upper, Strategy strategy)
     {
-        if (score.Harmony.IsDefaultOrEmpty || lower.High >= upper.Low || lower.Name == upper.Name
+        if (score.Bpm is < 4 or > 1000 || score.Harmony.IsDefaultOrEmpty || lower.High >= upper.Low || lower.Name == upper.Name
             || !Enum.IsDefined(strategy))
         {
             throw new ArgumentException("Expected harmony, distinct players in separate registers and a valid strategy.");
@@ -34,15 +34,16 @@ public static class Duet
         {
             Player player = attack.Player;
             Player other = attack.Other;
-            int? partner = other.Release > attack.Start ? other.Last : null;
+            int? partner = strategy == Strategy.Dominatus && other.Release > attack.Start ? other.Last : null;
             int[] pitches = Choices(attack, scale, strategy);
             var observation = new Observation(pitches, attack.Chord, attack.Cue.Target,
                 player.Last, player.Move, partner, player.Heard);
             int index = 0;
             ImmutableArray<Candidate> candidates = [];
-            if (strategy == Strategy.Dominatus)
+            if (strategy != Strategy.NearestChordTone)
             {
-                float seconds = (float)((attack.Start - player.LastStart).ToBeats() * 60 / score.Bpm);
+                Duration elapsed = player.Last.HasValue ? attack.Start - player.LastStart : attack.Cue.Gate;
+                float seconds = (float)(elapsed.ToBeats() * 60 / score.Bpm);
                 Choice choice = player.Brain.Think(observation, seconds);
                 index = (int)choice;
                 candidates = [.. pitches.Select((midi, i) => new Candidate(midi, player.Brain.Score((Choice)i)))];
@@ -55,7 +56,7 @@ public static class Duet
             player.Release = attack.Start + attack.Cue.Gate;
             player.Resolve = !attack.Chord.PitchClasses.Contains(pitch % 12);
             player.Heard = partner;
-            if (other.LastStart == attack.Start && other.Last.HasValue)
+            if (strategy == Strategy.Dominatus && other.LastStart == attack.Start && other.Last.HasValue)
             {
                 other.Heard = pitch;
             }
@@ -135,7 +136,7 @@ public static class Duet
     {
         var player = attack.Player;
         var pitches = attack.Notes.ToList();
-        if (strategy == Strategy.Dominatus && player.Last is int last)
+        if (strategy != Strategy.NearestChordTone && player.Last is int last)
         {
             if (player.Resolve)
             {

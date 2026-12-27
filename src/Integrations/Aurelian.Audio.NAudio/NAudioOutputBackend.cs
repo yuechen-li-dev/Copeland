@@ -7,6 +7,7 @@ public sealed class NAudioOutputBackend : IAudioOutputBackend
 {
     private readonly BufferedWaveProvider buffer;
     private readonly WaveOutEvent output;
+    private byte[] staging = [];
     private bool disposed;
 
     public NAudioOutputBackend(int sampleRateHz = 48_000, int desiredLatencyMilliseconds = 80)
@@ -65,8 +66,13 @@ public sealed class NAudioOutputBackend : IAudioOutputBackend
         {
             throw new ArgumentException("Backend expects complete stereo frames.", nameof(interleavedStereoSamples));
         }
-        byte[] bytes = MemoryMarshal.AsBytes(interleavedStereoSamples).ToArray();
-        buffer.AddSamples(bytes, 0, bytes.Length);
+        ReadOnlySpan<byte> bytes = MemoryMarshal.AsBytes(interleavedStereoSamples);
+        if (staging.Length < bytes.Length)
+        {
+            staging = new byte[Math.Max(bytes.Length, buffer.WaveFormat.AverageBytesPerSecond / 10)];
+        }
+        bytes.CopyTo(staging);
+        buffer.AddSamples(staging, 0, bytes.Length);
         SubmittedFrames += interleavedStereoSamples.Length / 2;
     }
 
@@ -77,6 +83,7 @@ public sealed class NAudioOutputBackend : IAudioOutputBackend
             return;
         }
         disposed = true;
+        staging = [];
         output.Stop();
         output.Dispose();
     }

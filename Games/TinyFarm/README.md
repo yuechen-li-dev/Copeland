@@ -633,6 +633,11 @@ dotnet run --project Games/TinyFarm/TinyFarm -c Release
 The shell supplies the window, resolution and fullscreen, title and pause menus, settings, key rebinding, audio
 volume and save slots. Escape pauses, or closes TinyFarm's own screens and conversations first.
 
+The [Willowmere Suite](../../docs/Aurelian/musica.md#m7--adaptive-arrangements) plays by default. Each season
+has its own movement. Walk from the farm to the river on a rainy day, go inside in the evening or visit the
+town square on day 21 to hear the arrangement change. The Music slider controls the entire ensemble.
+Launch with `--first-ferry` to hear the earlier recording experiment.
+
 | Control | Action |
 | --- | --- |
 | WASD / arrows | Move; face a nearby target |

@@ -1,6 +1,112 @@
-# Aurelian Musica · M0 through M2
+# Aurelian Musica · M0 through M8
 
 Write music in ordinary C#, inspect the musical intermediate representation (MIR), then export a Standard MIDI File or render a part into an Aurelian audio resource. The .NET compiler handles C# syntax. Running the authoring code builds a score. Musica takes an immutable snapshot, checks it and resolves the notes.
+
+## M8 · Hybrid production
+
+The Willowmere Suite combines four original C# scores with [four generated solo recordings](../../Games/TinyFarm/TinyFarm/Assets/Music/Willowmere/README.md). TinyFarm and the Conductor’s Desk both load the WAVs locally. The same [edit lists](../../Games/TinyFarm/TinyFarm/WillowmereRecordings.cs) place the recordings on the score grid. The written ensemble gets the middle eight bars to itself.
+
+```powershell
+dotnet run -c Release --project tools/Musica.Studio -- --render-hybrid artifacts/local/musica/m8/concert
+dotnet run -c Release --project tools/Musica.Studio -- --render artifacts/local/musica/m8/written
+```
+
+The hybrid command renders four movement loops, MIDI, MIR, mix and edit sheets (`.takes.json`), and two listening copies. **Willowmere.wav** gives each movement a short closing fade and a one-second rest between movements. **Willowmere-AB.wav** plays the same opening four bars twice per season, first with the recording muted and then at the session level. **Willowmere.tsv** lists all three start times per movement in seconds. The second command exports the original written versions. MIDI and MIR stay identical between renders.
+
+In the Desk, the orange **REC** row shows the waveform. Click its name for the recording credit, source, tempo, cuts and fades. Mute, solo, gain and pan work just as they do on the written parts. Export saves the current mix. The source WAVs and edit sheets stay separate from the note data.
+
+### Place a recording
+
+```csharp
+var audio = PcmWavDecoder.Decode(new AudioAssetId("willowmere.Harp"), File.ReadAllBytes(path));
+var harp = new Recording("Harp", audio, "Lever harp · OpenAI Sound",
+    Key.DMajor, new Meter(6, 8), 99, [
+        new RecordingRegion(1, 8, Gain: .78f, FadeOutMs: 160),
+        new RecordingRegion(17, 5, Gain: .84f)
+    ]);
+var movement = new PreparedMovement(compiledSpring, recordings: [harp]);
+var water = new MusicArrangement("Water", movement, track => track == "Harp" ? 1f : .7f);
+```
+
+[Recording.Prepare](../../src/Aurelian/Aurelian.Musica/Recordings.cs) validates distinct part names, declared key (null for unpitched), meter, quarter tempo and resident mono or stereo PCM at the output rate. These declarations describe a curated session. Check the actual pitch and timing by ear before authoring cuts. Musica performs no automatic tempo detection, stretching or transposition.
+
+Use one-based destination bars and zero-based source frames. Regions are ordered and disjoint on each track. The compiler rounds absolute boundaries independently and requires enough source frames for the whole cut. Gain is linear and fades in milliseconds must each cover at least two frames without overlapping. MUS1601–1606 report naming, grid, asset, region, cut and sample errors. A prepared track spans the complete movement, including silence. Recorded room sound bypasses the written-part processing callback. All tracks share one LiveMixer clock for seeking, looping, adaptive entrances and gain changes.
+
+## M6 · The Conductor’s Desk
+
+Run [Musica Studio](../../tools/Musica.Studio) on Windows with .NET 10. The score stays in C#. The desktop tool inspects and auditions compiled takes. Machina owns the controls, layout, typed actions, hit testing and presentation frame. Avalonia hosts the window and draws the operations. NAudio pulls stereo samples from the [Aurelian.Audio.Live mixer](../../src/Aurelian/Aurelian.Audio.Live/README.md). Its 48 kHz transport accepts complete mix snapshots, ramps live gain changes over 2 ms and keeps UI state off the audio thread.
+
+```powershell
+dotnet run -c Release --project tools/Musica.Studio
+```
+
+1. Play with Space. Click a section to jump or the chord ruler to seek. **↻ Section** or L repeats the current section. Home stops at the start of the loop or piece. Left and Right page through the score. The zoom buttons show 2 to 16 bars.
+2. Click a track name for a chromatic piano roll. Select an attack to see its source, expressive timing, velocity, articulation and chosen sample. The overview fits each part to its own register. **Performed** switches to written timing for comparison. Audio always plays the performance.
+3. M and S control mute and solo. Mute wins. Adjust gain and stereo balance in the overview. **Export** writes one full pass of the current mix to WAV and the unchanged compiled take to MIDI and MIR JSON under `artifacts/local/musica/desk`. Opening a score resets the audition controls.
+4. The lower tabs follow the selected note. Select a piano attack to trace its accompaniment pattern, chord and voice. Open **Rooks**, select a Reed or Rook attack and choose **Agents** for the winning Dominatus utility and up to three rejected alternatives.
+
+### Willowmere Suite · A Year in Four Movements
+
+[WillowmereSuite.cs](../../Games/TinyFarm/TinyFarm/WillowmereSuite.cs) shares the same five-note phrase across all four movements. Each movement has three eight-bar sections. The ensemble uses the [Village bank](../../Games/TinyFarm/TinyFarm/Assets/Music/Village/README.md) and renders through the same part preparation, room and mixer for playback and export. TinyFarm uses the M7 arrangements below. The desk adds the M8 solo tracks to the concert versions by default.
+
+| Season | Movement | Meter | Quarter BPM | Listen for |
+| --- | --- | --- | ---: | --- |
+| Spring | Rain on the Footbridge | 6/8 | 99 | Flute over rolling piano, answered by clarinet |
+| Summer | Market Day Reel | 4/4 | 138 | The same first six eighths lead into a fiddle turn over accordion and hand percussion |
+| Autumn | Orchard at Dusk | 3/4 | 86 | The theme in D minor and a cello taking the middle verse |
+| Winter | Snow in the Bell Tower | 4/4 | 78 | Celesta doubles the note lengths, reverses the phrase, then returns over a final major chord |
+
+`MusicTone.Percussion` reserves General MIDI channel 10. Write absolute MIDI pitches for kit keys. One kit track can sound multiple keys together at the same pan. Conflicting simultaneous pan, repeated overlapping keys or another kit track produce MUS2004. Melodic parts retain the other 15 channels.
+
+```powershell
+dotnet run -c Release --project tools/Musica.Studio -- --render artifacts/local/musica/suite
+dotnet run -c Release --project tools/Musica.Studio -- --smoke artifacts/local/musica/desk-check
+```
+
+The first command exports four sets of WAV, MIDI and MIR files without a sound device. The second opens a native window, checks actions through Machina, compares a solo export to the mixer, saves screenshots, exercises Windows audio playback and closes. It requires an output device.
+
+## M7 · Adaptive arrangements
+
+TinyFarm plays the Willowmere Suite by default. To hear the [director](../../Games/TinyFarm/TinyFarm/WillowmereMusic.cs) respond to a scripted walk, run the following command from the repository root.
+
+```powershell
+dotnet run -c Release --project Games/TinyFarm/TinyFarm -- --render-willowmere artifacts/local/musica/m7
+```
+
+The 92-second WAV goes through the game Music bus. The accompanying TSV records request times and exact entry frames. The preview waits for each requested season to finish preparing before it resumes rendering. In play, the old movement continues until the new one is ready.
+
+| Request | Listen for |
+| --- | --- |
+| 0–17 s | Spring on the farm, celesta in the rain by the water, then village bustle |
+| 17–25 s | The fair enters at bar 17 with an accordion accompaniment |
+| 25–47 s | Summer in the square, a quieter room, then the fair |
+| 47–69 s | Autumn in the woods, evening in the cellar and the burrow entrance |
+| 69–92 s | Winter snowfall and a quiet homecoming |
+
+### Author an adaptive cue
+
+```csharp
+var movement = new PreparedMovement(compiled);
+var village = new MusicArrangement("Square", movement, _ => .85f);
+var home = new MusicArrangement("Home", movement, part => part == "Piano" ? .8f : .3f);
+var player = new AdaptiveMusic(village);
+var voice = context.Audio.PlayMusicSource(new("visit"), new("village"), player);
+
+// On entering a house, preserve the playhead and fade for a quarter note.
+player.Request(home, MusicBoundary.Bar, fade: Duration.Quarter);
+
+// On leaving, jump to a named section at the next bar.
+var reprise = compiled.Score.Sections!.Value[^1];
+player.Request(village, MusicBoundary.Bar, entryBar: reprise.FirstBar);
+```
+
+[PreparedMovement](../../src/Aurelian/Aurelian.Musica/AdaptiveMusic.cs) renders immutable stereo stems at load time. A processing callback can add a room to each written stem while preserving frame counts. A movement retains the score structure and PCM. Its beat, bar and section grids use absolute rounded frame positions, with compound eighth-note meters grouped in threes. Prepare new movements on a worker if rendering would interrupt play. All movements in one player must share an output rate.
+
+Issue requests on the same update thread that pulls the audio. The most recent pending request wins, and requesting the current arrangement again cancels a pending exit. An arrangement change normally preserves phase and ramps the named parts. An explicit entry bar or new movement starts a new playhead and overlaps the outgoing audio for 125 ms. Stop the returned voice to detach the player. Music volume, master volume, mute and bus pause still apply. [LiveMixer](../../src/Aurelian/Aurelian.Audio.Live/README.md) supplies the sample transport. The game owns its usual output backend.
+
+The game reads the farm calendar at dawn, the player's venue, precipitation, evening from 18:00 and the actual fair programme. Entering the burrow uses the next beat. Other venue changes use the bar. The fair enters the final eight-bar section. Both extra parts follow the movement's harmonic changes. Droplets adds high celesta outdoors in rain or snow. Bunting adds accordion on festival days. No music state is serialized in the save.
+
+The shell exposes `tinyfarm.music`, `tinyfarm.arrangement`, `tinyfarm.music-bar` and `tinyfarm.music-next` for [playtests](../../Games/TinyFarm/Playtests/willowmere-native.json). The shell's automated playtests use a null output backend. The standalone walk makes the bus output audible. Use `--first-ferry` to play the earlier recording experiment.
 
 ## Hear the example
 
@@ -143,6 +249,122 @@ File.WriteAllBytes("Reflections.mid", music.ToMidi());
 
 In the MIR, follow an event's `NoteId` into `Performance`. Find that note's named part in `Score.Parts`. Its `Origin.Placement` indexes the part's `Phrases`, giving the theme, section and variation settings. `Origin.Repetition` and `Origin.Step` are zero-based. Subtract `Phrase.FirstStep` from the source step to index a fragment's local `Steps`. [The overture test](../../Games/TinyFarm/TinyFarm.Core.Tests/WillowOvertureTests.cs) checks all 841 attacks and their source references against an independently decoded MIDI file.
 
+## M3 · The Accompanist
+
+Write the changes once. Parts can share them while choosing their own registers, patterns and inversions within the constraints of the chart.
+
+```csharp
+using Aurelian.Audio;
+using Aurelian.Musica;
+
+var score = new Score("Frost", new Key(PitchClass.E, Mode.NaturalMinor), Meter.FourFour, 100, 4);
+score.Section("Call", 2);
+var answer = score.Section("Answer", 2);
+score.SetHarmony(1, 6, new Change(4, 2), new Change(5, 2, ChordQuality.Major), 1);
+
+var strings = score.Part("Strings", MusicTone.SteelString);
+var range = new Voicing(43, 67).Pin(0, 47, 52, 55);
+strings.Accompany(new Accompaniment(Pattern.Arpeggio, range, .55f, -.25f)
+    .During(answer, Pattern.Block));
+score.Part("Bass", MusicTone.Bass).Accompany(
+    new Accompaniment(Pattern.Bass, new Voicing(31, 54), .45f));
+var music = MusicCompiler.Compile(score);
+File.WriteAllBytes("Frost.mid", music.ToMidi());
+```
+
+- `SetHarmony` resolves scale degrees 1–7 immediately. Each change defaults to one bar and a diatonic triad. A length in quarter beats may cross a bar line. Cover the entire score. Use `Quality` for suspensions, sevenths or borrowed chords, `Alteration` to move the root by a semitone and `Inversion` to require a particular lowest chord member (zero is the root).
+- [VoiceLeading.Plan](../../src/Aurelian/Aurelian.Musica/VoiceLeading.cs) searches complete, strictly ascending voicings in the inclusive MIDI range. Choose three or four voices, using four for seventh chords. A fourth voice doubles a triad member. Pin a whole chord by zero-based change index. Dynamic programming minimizes motion, parallel perfect intervals and distance from the register center over the whole chart. It can anticipate a later pin. There is no cost for the transition from the end back to bar one.
+- [Patterns](../../src/Aurelian/Aurelian.Musica/Accompaniment.cs) run once per change. The section at its attack selects the pattern. A custom `new Pattern("Echo", 4, [new Hit(0, 0, 3), new Hit(3, 2, 1, .7f)])` divides a change into four equal steps. Hit arguments give onset step, voice from the bottom, gate in steps and velocity. `Hit.All`, `Hit.Root` and `Hit.Fifth` select the full chord or a particular member regardless of inversion. The bass pattern plays root and fifth. Use voice 0 for the realized bass instead.
+- A part may also play authored notes or phrases. Follow a performed note's `Harmony.Slot` to `Score.Harmony` and the part's `Voicings`. `Hit` and `Voice` identify the pattern attack and realized pitch. Diagnostics `MUS1300–1304` cover chart duration, symbols, register settings, infeasible voicings and pattern errors.
+
+### The Rooks of February · an experiment in counterpoint
+
+```powershell
+dotnet run -c Release --project Games/TinyFarm/TinyFarm -- --render-rooks artifacts/local/musica/m3
+```
+
+[FebruaryRooks.cs](../../Games/TinyFarm/TinyFarm/FebruaryRooks.cs) writes 40 bars in E minor at 100 BPM. The two leads have separate rhythms, rests, register curves and a fixed final chord member. The compiler supplies a bass and third guitar. Listen at 38.4 seconds for eight bars of unaccompanied duet, then at 57.6 for the return of the bass and rolling chords. Each take exports WAV, MIDI, MIR and four aligned WAV stems in the order Reed, Rook, Ground and Lattice.
+
+[Duet.Generate](../../src/Integrations/Aurelian.Musica.Dominatus/Duet.cs) is an optional offline integration. Core Musica has no Dominatus dependency. The integration needs the sibling Dominatus checkout used by TinyFarm. Generate against the final chart before placing the returned decisions into ordinary bars. Changing the harmony later requires regenerating those notes.
+
+Each [Dominatus player](../../src/Integrations/Aurelian.Musica.Dominatus/VoiceBrain.cs) scores up to eight candidates per cue. The two ranges are disjoint. The lower voice chooses first on simultaneous attacks. Permitted ornaments must approach and leave a scale tone by step, with a feasible chord tone at the following attack. The agent weighs melodic motion, recovery after leaps, the partner's sounding pitch and contrary motion. The decisions JSON records each observation's cue, partner pitch, candidate scores and winner.
+
+| Take | Pitch policy | Immediate repeats | Eighths in thirds or sixths |
+| --- | --- | ---: | ---: |
+| Unsuffixed | Players hear one another | 11 | 152 |
+| `-soloists` | Same agents, partner hidden | 3 | 100 |
+| `-control` | Nearest chord member to the contour | 119 | 107 |
+
+Counts use the two lead lines only. Compare consecutive attacks within each line for repeats. Of 320 eighths, both leads sound for 287. Count intervals of 3, 4, 8 or 9 semitones modulo the octave. Hearing the partner changed 108 of 307 choices compared with isolated players. All 307 decisions agree with picking the first maximum from their recorded scores. This tests a local utility policy. The author still supplies form and rhythm, and the players cannot revise earlier choices to improve a later cadence.
+
+## M4 · Expressive performance
+
+Interpret a compiled score as many times as you like. The same pitches, note IDs, authored offsets, phrase origins, harmony and part assignments survive each take.
+
+```csharp
+var plan = new PerformancePlan(Seed: 941, Gain: .95f, VelocityKnee: .86f)
+    .Conduct(
+        new Gesture(1, Gain: .8f),
+        new Gesture(2, Gain: 1.1f, DelayMs: -40),
+        new Gesture(4, Gain: .82f, DelayMs: 115, Gate: .9f))
+    .ForPart("Strings", new Feel(
+        DelayMs: 12, TimingMs: 7, Dynamics: .06f, Accent: .08f,
+        Swing: .52f, StrumMs: 24, Guitar: new GuitarStyle(Warmth: .6f)));
+
+var take = music.Perform(plan); // Uses the four-bar Frost example above.
+File.WriteAllBytes("Frost-live.mid", take.ToMidi());
+var stringsClip = take.PreparePart("Strings", new("frost.live.strings"));
+```
+
+- `Conduct` controls the ensemble. `ForPart` takes a player feel and an optional second set of gestures. Give points in increasing order. The bar starts at one and the optional offset counts quarter notes from zero. Values ease between points and hold outside their span. Delays add, gain and gate multipliers multiply. A rising delay slows a passage. A constant delay places it behind the beat.
+- `TimingMs` bounds seeded jitter per attack group. `Dynamics` sets fractional velocity variation. The stream belongs to the named part. `Accent` favors the downbeat and then quarter beats. `Swing` places the offbeat within each quarter, with .5 straight. `StrumMs` spreads a chord from bottom to top, or in reverse for negative values. Dense passages limit jitter and strum to protect attack order.
+- `Gate` changes how long a note rings. Existing loop tails can wrap. An ordinary gate stays inside the piece. The total duration stays fixed. `VelocityKnee` defaults to 1. Lower it to ease strong accents toward the ceiling.
+- [ExpressionPass](../../src/Aurelian/Aurelian.Musica/ExpressionPass.cs) keeps `Position` in written time. Interpretations change `Start`, `Gate` and `Velocity` in performance MIR and rebuild the events. Moved times use 96,000 units per quarter. The MIDI file bakes timing into note ticks at the original tempo, keeping section markers on the written grid. `Expression` stores the original gate and velocity. Reapplying a plan starts from the written material. An empty plan restores it.
+- `GuitarStyle` supplies renderer-specific touch. Connected steps can use a softer attack. A change of position can put a quiet scrape just before the note. Long upper notes can take delayed vibrato. These timbral details are audible in PCM and inspectable in MIR. General MIDI receives the performance timing and dynamics. Diagnostics `MUS1400–1402` cover player settings, curves and collapsed or reversed attacks.
+
+### Listen to the same score twice
+
+```powershell
+dotnet run -c Release --project Games/TinyFarm/TinyFarm -- --render-performances artifacts/local/musica/m4
+```
+
+[GuitarPerformances.cs](../../Games/TinyFarm/TinyFarm/GuitarPerformances.cs) interprets both studies. Each pair uses the same compiled notes and room. Compare the unsuffixed WAV to `-original.wav`, or listen to individual numbered stems. Each version also exports MIDI and MIR. The original takes reproduce the M2 duet and M3 listening agents. These are offline previews and leave the game's soundtrack unchanged.
+
+- In *The Rooks of February*, try 0:38–0:58. Listen for the emphasis moving between the two exposed lines. At 1:17, the returning accompaniment rolls its block chords.
+- In *The Ash Beneath the Mere*, listen through 1:16–1:40. The thumb pushes the sixteenths forward and the pair waits before the half-speed reprise.
+
+## M5 · Instrument banks
+
+Load the [Orchard bank](../../Games/TinyFarm/TinyFarm/Assets/Music/Orchard/README.md) once. Bind sounds to a compiled take by tone, then override individual parts by name. This example continues the M4 Frost score.
+
+```csharp
+var bank = InstrumentBank.Load("Games/TinyFarm/TinyFarm/Assets/Music/Orchard/Orchard.json");
+var arranged = take.WithInstruments(bank,
+    new InstrumentBinding(MusicTone.SteelString, "Steel"),
+    new InstrumentBinding(MusicTone.SteelString, "Cedar", Part: "Strings", Gain: .95f),
+    new InstrumentBinding(MusicTone.Bass, "FingerBass"));
+
+var guitar = arranged.PreparePart("Strings", new("frost.nylon"));
+File.WriteAllBytes("Frost-nylon.mid", arranged.ToMidi());
+File.WriteAllText("Frost-nylon.mir.json", arranged.Inspect());
+```
+
+Unassigned tones keep the original synthesis. Each call to `WithInstruments` replaces the assignments. Passing the bank without bindings clears them. Applying a new performance to an arranged score reselects the recordings using the new velocities and attack order. The original score stays unchanged.
+
+- [InstrumentBank](../../src/Aurelian/Aurelian.Audio/InstrumentBank.cs) accepts a JSON manifest and sibling mono or stereo 16-bit PCM WAVs. Alternatively pass a typed `BankDefinition` and WAV byte resolver to `InstrumentBank.Create`. Decoding is eager and shared by filename within a bank. Keep the bank alive for reuse. No file reads occur during playback.
+- A patch has a name, source file, zero-based General MIDI program, attack and release times in milliseconds, gain and regions. A region names a slice with a zero-based start and length in source frames. The root key plays at recorded pitch plus the cents correction. Key and velocity limits are inclusive. Velocity uses the same 1–127 conversion as MIDI export.
+- Identical key and velocity windows alternate in manifest order per player, key and layer. Partial overlaps are rejected. Invalid routes raise `MUS1500`. A missing region for a bound note raises `MUS1501` with the part and bar. Invalid bank data fails during loading.
+- [Sample playback](../../src/Aurelian/Aurelian.Audio/SamplePlayback.cs) uses cubic interpolation and the existing fixed-duration stereo renderer. Use nearby roots and a suitable output rate to limit aliasing. Gate release fades inside the note. A one-shot can decay before the gate ends. Optional loop points are region-relative, with an exclusive end. Choose a seamless loop in the source waveform.
+- Performance MIR includes the patch, source hash, region, variation, gain and program per bound note. MIDI carries program changes and the performed notes. The exact recorded sound requires the WAV render or the bank in Aurelian.
+
+### Compare the instruments
+
+```powershell
+dotnet run -c Release --project Games/TinyFarm/TinyFarm -- --render-orchard artifacts/local/musica/m5
+```
+
+[The preview](../../Games/TinyFarm/TinyFarm/OrchardBank.cs) keeps M4 timing, expression and room fixed for both studies. The `-m4` mix uses the synthesizer. The unsuffixed mix uses sampled steel strings with fingered electric bass where present. The `-cedar` mix switches the lower guitar to nylon. Each take exports WAV, aligned stems, MIDI and MIR. Instrument gains are balanced for comparison. The game soundtrack is unchanged.
+
 ## Qualification and next milestones
 
 ### Two-guitar study · The Ash Beneath the Mere
@@ -164,4 +386,4 @@ dotnet test TinyFarm.slnx -c Release -m:1
 
 [Compiler tests](../../tests/Aurelian/Aurelian.Musica.Tests) include an independent NAudio MIDI reader. [First Ferry tests](../../Games/TinyFarm/TinyFarm.Core.Tests/FirstFerryTests.cs) check the exported notes against performance MIR and exercise the shell mix across scene changes and a full loop.
 
-M0 through M2 cover musical values, compilation, themes and variations. Planned work starts with accompaniment and voice leading (M3), then expressive performance (M4), instrument banks (M5), visual inspection (M6), adaptive arrangements (M7) and hybrid production (M8).
+[Recording tests](../../tests/Aurelian/Aurelian.Musica.Tests/RecordingTests.cs) cover cut boundaries, muting, malformed assets and callback allocation. [Willowmere tests](../../Games/TinyFarm/TinyFarm.Core.Tests/WillowmereMusicTests.cs) exercise the actual seasonal assets, festival entries, room changes, saves and reloads.

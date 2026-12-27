@@ -5,6 +5,7 @@
     <Project Path="src/Aurelian/Aurelian.AssetTool/Aurelian.AssetTool.csproj" />
     <Project Path="src/Aurelian/Aurelian.Assets/Aurelian.Assets.csproj" />
     <Project Path="src/Aurelian/Aurelian.Audio/Aurelian.Audio.csproj" />
+    <Project Path="src/Aurelian/Aurelian.Audio.Live/Aurelian.Audio.Live.csproj" />
     <Project Path="src/Aurelian/Aurelian.Musica/Aurelian.Musica.csproj" />
     <Project Path="src/Aurelian/Aurelian.Cli/Aurelian.Cli.csproj" />
     <Project Path="src/Aurelian/Aurelian.Composition/Aurelian.Composition.csproj" />
@@ -29,6 +30,7 @@
     <Project Path="src/Aurelian/Aurelian.World/Aurelian.World.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Aurelian/Aurelian.Audio.Live.Tests/Aurelian.Audio.Live.Tests.csproj" />
     <Project Path="tests/Aurelian/Aurelian.Musica.Tests/Aurelian.Musica.Tests.csproj" />
     <Project Path="tests/Aurelian/Aurelian.Actuation.Tests/Aurelian.Actuation.Tests.csproj" />
     <Project Path="tests/Aurelian/Aurelian.AssetTool.Tests/Aurelian.AssetTool.Tests.csproj" />

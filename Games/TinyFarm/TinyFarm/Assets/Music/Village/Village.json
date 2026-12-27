@@ -1,0 +1,992 @@
+{
+  "Name": "Village",
+  "Patches": [
+    {
+      "Name": "Flute",
+      "File": "Village.wav",
+      "MidiProgram": 73,
+      "AttackMs": 8,
+      "ReleaseMs": 88,
+      "Regions": [
+        {
+          "Name": "LDFlute_susNV_C3_v1_1",
+          "Root": 60,
+          "Low": 0,
+          "High": 62,
+          "Start": 0,
+          "Frames": 72000
+        },
+        {
+          "Name": "LDFlute_susNV_E3_v1_1",
+          "Root": 64,
+          "Low": 63,
+          "High": 66,
+          "Start": 72000,
+          "Frames": 72000
+        },
+        {
+          "Name": "LDFlute_susNV_A3_v1_1",
+          "Root": 69,
+          "Low": 67,
+          "High": 70,
+          "Start": 144000,
+          "Frames": 72000
+        },
+        {
+          "Name": "LDFlute_susNV_C4_v1_1",
+          "Root": 72,
+          "Low": 71,
+          "High": 74,
+          "Start": 216000,
+          "Frames": 72000
+        },
+        {
+          "Name": "LDFlute_susNV_E4_v1_1",
+          "Root": 76,
+          "Low": 75,
+          "High": 78,
+          "Start": 288000,
+          "Frames": 72000
+        },
+        {
+          "Name": "LDFlute_susNV_A4_v1_1",
+          "Root": 81,
+          "Low": 79,
+          "High": 82,
+          "Start": 360000,
+          "Frames": 72000
+        },
+        {
+          "Name": "LDFlute_susNV_C5_v1_1",
+          "Root": 84,
+          "Low": 83,
+          "High": 86,
+          "Start": 432000,
+          "Frames": 72000
+        },
+        {
+          "Name": "LDFlute_susNV_E5_v1_1",
+          "Root": 88,
+          "Low": 87,
+          "High": 127,
+          "Start": 504000,
+          "Frames": 72000
+        }
+      ]
+    },
+    {
+      "Name": "Clarinet",
+      "File": "Village.wav",
+      "MidiProgram": 71,
+      "AttackMs": 8,
+      "ReleaseMs": 85,
+      "Regions": [
+        {
+          "Name": "DCClar_susLong_D2_v2_rr1_sum",
+          "Root": 50,
+          "Low": 0,
+          "High": 51,
+          "Start": 576000,
+          "Frames": 72000
+        },
+        {
+          "Name": "DCClar_susLong_F2_v2_rr1_sum",
+          "Root": 53,
+          "Low": 52,
+          "High": 55,
+          "Start": 648000,
+          "Frames": 72000
+        },
+        {
+          "Name": "DCClar_susLong_A#2_v2_rr1_sum",
+          "Root": 58,
+          "Low": 56,
+          "High": 60,
+          "Start": 720000,
+          "Frames": 72000
+        },
+        {
+          "Name": "DCClar_susLong_D3_v2_rr1_sum",
+          "Root": 62,
+          "Low": 61,
+          "High": 63,
+          "Start": 792000,
+          "Frames": 72000
+        },
+        {
+          "Name": "DCClar_susLong_F3_v2_rr1_sum",
+          "Root": 65,
+          "Low": 64,
+          "High": 67,
+          "Start": 864000,
+          "Frames": 72000
+        },
+        {
+          "Name": "DCClar_susLong_A#3_v2_rr1_sum",
+          "Root": 70,
+          "Low": 68,
+          "High": 72,
+          "Start": 936000,
+          "Frames": 72000
+        },
+        {
+          "Name": "DCClar_susLong_D4_v2_rr1_sum",
+          "Root": 74,
+          "Low": 73,
+          "High": 75,
+          "Start": 1008000,
+          "Frames": 72000
+        },
+        {
+          "Name": "DCClar_susLong_F4_v2_rr1_sum",
+          "Root": 77,
+          "Low": 76,
+          "High": 79,
+          "Start": 1080000,
+          "Frames": 72000
+        },
+        {
+          "Name": "DCClar_susLong_A#4_v2_rr1_sum",
+          "Root": 82,
+          "Low": 80,
+          "High": 84,
+          "Start": 1152000,
+          "Frames": 72000
+        },
+        {
+          "Name": "DCClar_susLong_D5_v2_rr1_sum",
+          "Root": 86,
+          "Low": 85,
+          "High": 127,
+          "Start": 1224000,
+          "Frames": 72000
+        }
+      ]
+    },
+    {
+      "Name": "Fiddle",
+      "File": "Village.wav",
+      "MidiProgram": 40,
+      "AttackMs": 15,
+      "ReleaseMs": 85,
+      "Regions": [
+        {
+          "Name": "LLVln_ArcoVib_G3_p",
+          "Root": 55,
+          "Low": 0,
+          "High": 56,
+          "Start": 1296000,
+          "Frames": 45600
+        },
+        {
+          "Name": "LLVln_ArcoVib_A3_p",
+          "Root": 57,
+          "Low": 57,
+          "High": 58,
+          "Start": 1341600,
+          "Frames": 45600
+        },
+        {
+          "Name": "LLVln_ArcoVib_C4_p",
+          "Root": 60,
+          "Low": 59,
+          "High": 62,
+          "Start": 1387200,
+          "Frames": 45600
+        },
+        {
+          "Name": "LLVln_ArcoVib_E4_p",
+          "Root": 64,
+          "Low": 63,
+          "High": 65,
+          "Start": 1432800,
+          "Frames": 45600
+        },
+        {
+          "Name": "LLVln_ArcoVib_G4_p",
+          "Root": 67,
+          "Low": 66,
+          "High": 68,
+          "Start": 1478400,
+          "Frames": 45600
+        },
+        {
+          "Name": "LLVln_ArcoVib_A4_p",
+          "Root": 69,
+          "Low": 69,
+          "High": 70,
+          "Start": 1524000,
+          "Frames": 45600
+        },
+        {
+          "Name": "LLVln_ArcoVib_C5_p",
+          "Root": 72,
+          "Low": 71,
+          "High": 74,
+          "Start": 1569600,
+          "Frames": 45600
+        },
+        {
+          "Name": "LLVln_ArcoVib_E5_p",
+          "Root": 76,
+          "Low": 75,
+          "High": 77,
+          "Start": 1615200,
+          "Frames": 45600
+        },
+        {
+          "Name": "LLVln_ArcoVib_G5_p",
+          "Root": 79,
+          "Low": 78,
+          "High": 80,
+          "Start": 1660800,
+          "Frames": 45600
+        },
+        {
+          "Name": "LLVln_ArcoVib_A5_p",
+          "Root": 81,
+          "Low": 81,
+          "High": 82,
+          "Start": 1706400,
+          "Frames": 45600
+        },
+        {
+          "Name": "LLVln_ArcoVib_C6_p",
+          "Root": 84,
+          "Low": 83,
+          "High": 86,
+          "Start": 1752000,
+          "Frames": 45600
+        },
+        {
+          "Name": "LLVln_ArcoVib_E6_p",
+          "Root": 88,
+          "Low": 87,
+          "High": 127,
+          "Start": 1797600,
+          "Frames": 45600
+        }
+      ]
+    },
+    {
+      "Name": "Cello",
+      "File": "Village.wav",
+      "MidiProgram": 42,
+      "AttackMs": 22,
+      "ReleaseMs": 180,
+      "Regions": [
+        {
+          "Name": "susvib_C1_v1_1",
+          "Root": 36,
+          "Low": 0,
+          "High": 38,
+          "Start": 1843200,
+          "Frames": 72000
+        },
+        {
+          "Name": "susvib_E1_v1_1",
+          "Root": 40,
+          "Low": 39,
+          "High": 41,
+          "Start": 1915200,
+          "Frames": 72000
+        },
+        {
+          "Name": "susvib_G1_v1_1",
+          "Root": 43,
+          "Low": 42,
+          "High": 45,
+          "Start": 1987200,
+          "Frames": 72000
+        },
+        {
+          "Name": "susvib_B1_v1_1",
+          "Root": 47,
+          "Low": 46,
+          "High": 48,
+          "Start": 2059200,
+          "Frames": 72000
+        },
+        {
+          "Name": "susvib_D2_v1_1",
+          "Root": 50,
+          "Low": 49,
+          "High": 51,
+          "Start": 2131200,
+          "Frames": 72000
+        },
+        {
+          "Name": "susvib_F2_v1_1",
+          "Root": 53,
+          "Low": 52,
+          "High": 55,
+          "Start": 2203200,
+          "Frames": 72000
+        },
+        {
+          "Name": "susvib_A2_v1_1",
+          "Root": 57,
+          "Low": 56,
+          "High": 58,
+          "Start": 2275200,
+          "Frames": 72000
+        },
+        {
+          "Name": "susvib_C3_v1_1",
+          "Root": 60,
+          "Low": 59,
+          "High": 62,
+          "Start": 2347200,
+          "Frames": 72000
+        },
+        {
+          "Name": "susvib_E3_v1_1",
+          "Root": 64,
+          "Low": 63,
+          "High": 65,
+          "Start": 2419200,
+          "Frames": 72000
+        },
+        {
+          "Name": "susvib_G3_v1_1",
+          "Root": 67,
+          "Low": 66,
+          "High": 69,
+          "Start": 2491200,
+          "Frames": 72000
+        },
+        {
+          "Name": "susvib_B3_v1_1",
+          "Root": 71,
+          "Low": 70,
+          "High": 72,
+          "Start": 2563200,
+          "Frames": 72000
+        },
+        {
+          "Name": "susvib_D4_v1_1",
+          "Root": 74,
+          "Low": 73,
+          "High": 75,
+          "Start": 2635200,
+          "Frames": 72000
+        },
+        {
+          "Name": "susvib_F4_v1_1",
+          "Root": 77,
+          "Low": 76,
+          "High": 127,
+          "Start": 2707200,
+          "Frames": 72000
+        }
+      ]
+    },
+    {
+      "Name": "Violas",
+      "File": "Village.wav",
+      "MidiProgram": 41,
+      "AttackMs": 35,
+      "ReleaseMs": 220,
+      "Regions": [
+        {
+          "Name": "ViolaEns_susvib_C2_v1_1",
+          "Root": 48,
+          "Low": 0,
+          "High": 49,
+          "Start": 2779200,
+          "Frames": 72000
+        },
+        {
+          "Name": "ViolaEns_susvib_D2_v1_1",
+          "Root": 50,
+          "Low": 50,
+          "High": 51,
+          "Start": 2851200,
+          "Frames": 72000
+        },
+        {
+          "Name": "ViolaEns_susvib_E2_v1_1",
+          "Root": 52,
+          "Low": 52,
+          "High": 53,
+          "Start": 2923200,
+          "Frames": 72000
+        },
+        {
+          "Name": "ViolaEns_susvib_G2_v1_1",
+          "Root": 55,
+          "Low": 54,
+          "High": 57,
+          "Start": 2995200,
+          "Frames": 72000
+        },
+        {
+          "Name": "ViolaEns_susvib_B2_v1_1",
+          "Root": 59,
+          "Low": 58,
+          "High": 60,
+          "Start": 3067200,
+          "Frames": 72000
+        },
+        {
+          "Name": "ViolaEns_susvib_D3_v1_1",
+          "Root": 62,
+          "Low": 61,
+          "High": 63,
+          "Start": 3139200,
+          "Frames": 72000
+        },
+        {
+          "Name": "ViolaEns_susvib_F3_v1_1",
+          "Root": 65,
+          "Low": 64,
+          "High": 67,
+          "Start": 3211200,
+          "Frames": 72000
+        },
+        {
+          "Name": "ViolaEns_susvib_A3_v1_1",
+          "Root": 69,
+          "Low": 68,
+          "High": 70,
+          "Start": 3283200,
+          "Frames": 72000
+        },
+        {
+          "Name": "ViolaEns_susvib_C4_v1_1",
+          "Root": 72,
+          "Low": 71,
+          "High": 74,
+          "Start": 3355200,
+          "Frames": 72000
+        },
+        {
+          "Name": "ViolaEns_susvib_E4_v1_1",
+          "Root": 76,
+          "Low": 75,
+          "High": 77,
+          "Start": 3427200,
+          "Frames": 72000
+        },
+        {
+          "Name": "ViolaEns_susvib_G4_v1_1",
+          "Root": 79,
+          "Low": 78,
+          "High": 81,
+          "Start": 3499200,
+          "Frames": 72000
+        },
+        {
+          "Name": "ViolaEns_susvib_B4_v1_1",
+          "Root": 83,
+          "Low": 82,
+          "High": 84,
+          "Start": 3571200,
+          "Frames": 72000
+        },
+        {
+          "Name": "ViolaEns_susvib_D5_v1_1",
+          "Root": 86,
+          "Low": 85,
+          "High": 127,
+          "Start": 3643200,
+          "Frames": 72000
+        }
+      ]
+    },
+    {
+      "Name": "Pizzicato",
+      "File": "Village.wav",
+      "MidiProgram": 45,
+      "AttackMs": 1,
+      "ReleaseMs": 115,
+      "Regions": [
+        {
+          "Name": "pizzT_C1_v2_RR1",
+          "Root": 36,
+          "Low": 0,
+          "High": 38,
+          "Start": 3715200,
+          "Frames": 26400
+        },
+        {
+          "Name": "pizzT_E1_v2_RR1",
+          "Root": 40,
+          "Low": 39,
+          "High": 41,
+          "Start": 3741600,
+          "Frames": 26400
+        },
+        {
+          "Name": "pizzT_G1_v2_RR1",
+          "Root": 43,
+          "Low": 42,
+          "High": 45,
+          "Start": 3768000,
+          "Frames": 26400
+        },
+        {
+          "Name": "pizzT_B1_v2_RR1",
+          "Root": 47,
+          "Low": 46,
+          "High": 48,
+          "Start": 3794400,
+          "Frames": 26400
+        },
+        {
+          "Name": "pizzT_D2_v2_RR1",
+          "Root": 50,
+          "Low": 49,
+          "High": 51,
+          "Start": 3820800,
+          "Frames": 26400
+        },
+        {
+          "Name": "pizzT_F2_v2_RR1",
+          "Root": 53,
+          "Low": 52,
+          "High": 55,
+          "Start": 3847200,
+          "Frames": 26400
+        },
+        {
+          "Name": "pizzT_A2_v2_RR1",
+          "Root": 57,
+          "Low": 56,
+          "High": 58,
+          "Start": 3873600,
+          "Frames": 26400
+        },
+        {
+          "Name": "pizzT_C3_v2_RR1",
+          "Root": 60,
+          "Low": 59,
+          "High": 62,
+          "Start": 3900000,
+          "Frames": 26400
+        },
+        {
+          "Name": "pizzT_E3_v2_RR1",
+          "Root": 64,
+          "Low": 63,
+          "High": 65,
+          "Start": 3926400,
+          "Frames": 26400
+        },
+        {
+          "Name": "pizzT_G3_v2_RR1",
+          "Root": 67,
+          "Low": 66,
+          "High": 69,
+          "Start": 3952800,
+          "Frames": 26400
+        },
+        {
+          "Name": "pizzT_B3_v2_RR1",
+          "Root": 71,
+          "Low": 70,
+          "High": 72,
+          "Start": 3979200,
+          "Frames": 26400
+        },
+        {
+          "Name": "pizzT_D4_v2_RR1",
+          "Root": 74,
+          "Low": 73,
+          "High": 75,
+          "Start": 4005600,
+          "Frames": 26400
+        },
+        {
+          "Name": "pizzT_F4_v2_RR1",
+          "Root": 77,
+          "Low": 76,
+          "High": 127,
+          "Start": 4032000,
+          "Frames": 24271
+        }
+      ]
+    },
+    {
+      "Name": "Piano",
+      "File": "Village.wav",
+      "MidiProgram": 0,
+      "AttackMs": 1,
+      "ReleaseMs": 290,
+      "Regions": [
+        {
+          "Name": "INSPiano_Vel02_C2_01",
+          "Root": 36,
+          "Low": 0,
+          "High": 38,
+          "Start": 4056271,
+          "Frames": 72000
+        },
+        {
+          "Name": "INSPiano_Vel02_E2_01",
+          "Root": 40,
+          "Low": 39,
+          "High": 42,
+          "Start": 4128271,
+          "Frames": 72000
+        },
+        {
+          "Name": "INSPiano_Vel02_A2_01",
+          "Root": 45,
+          "Low": 43,
+          "High": 46,
+          "Start": 4200271,
+          "Frames": 72000
+        },
+        {
+          "Name": "INSPiano_Vel02_C3_01",
+          "Root": 48,
+          "Low": 47,
+          "High": 50,
+          "Start": 4272271,
+          "Frames": 72000
+        },
+        {
+          "Name": "INSPiano_Vel02_E3_01",
+          "Root": 52,
+          "Low": 51,
+          "High": 54,
+          "Start": 4344271,
+          "Frames": 72000
+        },
+        {
+          "Name": "INSPiano_Vel02_A3_01",
+          "Root": 57,
+          "Low": 55,
+          "High": 58,
+          "Start": 4416271,
+          "Frames": 72000
+        },
+        {
+          "Name": "INSPiano_Vel02_C4_01",
+          "Root": 60,
+          "Low": 59,
+          "High": 62,
+          "Start": 4488271,
+          "Frames": 72000
+        },
+        {
+          "Name": "INSPiano_Vel02_E4_01",
+          "Root": 64,
+          "Low": 63,
+          "High": 66,
+          "Start": 4560271,
+          "Frames": 72000
+        },
+        {
+          "Name": "INSPiano_Vel02_A4_01",
+          "Root": 69,
+          "Low": 67,
+          "High": 70,
+          "Start": 4632271,
+          "Frames": 72000
+        },
+        {
+          "Name": "INSPiano_Vel02_C5_01",
+          "Root": 72,
+          "Low": 71,
+          "High": 74,
+          "Start": 4704271,
+          "Frames": 72000
+        },
+        {
+          "Name": "INSPiano_Vel02_E5_01",
+          "Root": 76,
+          "Low": 75,
+          "High": 78,
+          "Start": 4776271,
+          "Frames": 72000
+        },
+        {
+          "Name": "INSPiano_Vel02_A5_01",
+          "Root": 81,
+          "Low": 79,
+          "High": 82,
+          "Start": 4848271,
+          "Frames": 72000
+        },
+        {
+          "Name": "INSPiano_Vel02_C6_01",
+          "Root": 84,
+          "Low": 83,
+          "High": 86,
+          "Start": 4920271,
+          "Frames": 72000
+        },
+        {
+          "Name": "INSPiano_Vel02_E6_01",
+          "Root": 88,
+          "Low": 87,
+          "High": 127,
+          "Start": 4992271,
+          "Frames": 72000
+        }
+      ]
+    },
+    {
+      "Name": "Accordion",
+      "File": "Village.wav",
+      "MidiProgram": 21,
+      "AttackMs": 18,
+      "ReleaseMs": 70,
+      "Regions": [
+        {
+          "Name": "Accordion 48",
+          "Root": 48,
+          "Low": 0,
+          "High": 50,
+          "Start": 5064271,
+          "Frames": 72000
+        },
+        {
+          "Name": "Accordion 53",
+          "Root": 53,
+          "Low": 51,
+          "High": 55,
+          "Start": 5136271,
+          "Frames": 72000
+        },
+        {
+          "Name": "Accordion 58",
+          "Root": 58,
+          "Low": 56,
+          "High": 60,
+          "Start": 5208271,
+          "Frames": 72000
+        },
+        {
+          "Name": "Accordion 63",
+          "Root": 63,
+          "Low": 61,
+          "High": 65,
+          "Start": 5280271,
+          "Frames": 72000
+        },
+        {
+          "Name": "Accordion 68",
+          "Root": 68,
+          "Low": 66,
+          "High": 70,
+          "Start": 5352271,
+          "Frames": 72000
+        },
+        {
+          "Name": "Accordion 73",
+          "Root": 73,
+          "Low": 71,
+          "High": 75,
+          "Start": 5424271,
+          "Frames": 72000
+        },
+        {
+          "Name": "Accordion 78",
+          "Root": 78,
+          "Low": 76,
+          "High": 80,
+          "Start": 5496271,
+          "Frames": 72000
+        },
+        {
+          "Name": "Accordion 83",
+          "Root": 83,
+          "Low": 81,
+          "High": 85,
+          "Start": 5568271,
+          "Frames": 72000
+        },
+        {
+          "Name": "Accordion 88",
+          "Root": 88,
+          "Low": 86,
+          "High": 127,
+          "Start": 5640271,
+          "Frames": 72000
+        }
+      ]
+    },
+    {
+      "Name": "Drums",
+      "File": "Village.wav",
+      "MidiProgram": 0,
+      "AttackMs": 1,
+      "ReleaseMs": 75,
+      "Regions": [
+        {
+          "Name": "bdrum3_mp_1",
+          "Root": 36,
+          "Low": 36,
+          "High": 36,
+          "Start": 5712271,
+          "Frames": 24000
+        },
+        {
+          "Name": "tambourine_down_2",
+          "Root": 54,
+          "Low": 54,
+          "High": 54,
+          "Start": 5736271,
+          "Frames": 13813
+        },
+        {
+          "Name": "tambourine_down_3",
+          "Root": 54,
+          "Low": 54,
+          "High": 54,
+          "Start": 5750084,
+          "Frames": 13077
+        },
+        {
+          "Name": "HighBongo1",
+          "Root": 60,
+          "Low": 60,
+          "High": 60,
+          "Start": 5763161,
+          "Frames": 24000
+        },
+        {
+          "Name": "LowBongo1",
+          "Root": 61,
+          "Low": 61,
+          "High": 61,
+          "Start": 5787161,
+          "Frames": 24000
+        },
+        {
+          "Name": "shake1",
+          "Root": 82,
+          "Low": 82,
+          "High": 82,
+          "Start": 5811161,
+          "Frames": 4368
+        },
+        {
+          "Name": "shake2",
+          "Root": 82,
+          "Low": 82,
+          "High": 82,
+          "Start": 5815529,
+          "Frames": 4548
+        }
+      ]
+    },
+    {
+      "Name": "Celesta",
+      "File": "Village.wav",
+      "MidiProgram": 8,
+      "AttackMs": 2,
+      "ReleaseMs": 410,
+      "Regions": [
+        {
+          "Name": "Celesta 60",
+          "Root": 60,
+          "Low": 0,
+          "High": 62,
+          "Start": 5820077,
+          "Frames": 72000
+        },
+        {
+          "Name": "Celesta 65",
+          "Root": 65,
+          "Low": 63,
+          "High": 67,
+          "Start": 5892077,
+          "Frames": 72000
+        },
+        {
+          "Name": "Celesta 70",
+          "Root": 70,
+          "Low": 68,
+          "High": 72,
+          "Start": 5964077,
+          "Frames": 72000
+        },
+        {
+          "Name": "Celesta 75",
+          "Root": 75,
+          "Low": 73,
+          "High": 77,
+          "Start": 6036077,
+          "Frames": 72000
+        },
+        {
+          "Name": "Celesta 80",
+          "Root": 80,
+          "Low": 78,
+          "High": 82,
+          "Start": 6108077,
+          "Frames": 72000
+        },
+        {
+          "Name": "Celesta 85",
+          "Root": 85,
+          "Low": 83,
+          "High": 127,
+          "Start": 6180077,
+          "Frames": 72000
+        }
+      ]
+    },
+    {
+      "Name": "Bells",
+      "File": "Village.wav",
+      "MidiProgram": 9,
+      "AttackMs": 3,
+      "ReleaseMs": 600,
+      "Regions": [
+        {
+          "Name": "Bells 60",
+          "Root": 60,
+          "Low": 0,
+          "High": 62,
+          "Start": 6252077,
+          "Frames": 72000
+        },
+        {
+          "Name": "Bells 65",
+          "Root": 65,
+          "Low": 63,
+          "High": 67,
+          "Start": 6324077,
+          "Frames": 72000
+        },
+        {
+          "Name": "Bells 70",
+          "Root": 70,
+          "Low": 68,
+          "High": 72,
+          "Start": 6396077,
+          "Frames": 72000
+        },
+        {
+          "Name": "Bells 75",
+          "Root": 75,
+          "Low": 73,
+          "High": 77,
+          "Start": 6468077,
+          "Frames": 72000
+        },
+        {
+          "Name": "Bells 80",
+          "Root": 80,
+          "Low": 78,
+          "High": 82,
+          "Start": 6540077,
+          "Frames": 72000
+        },
+        {
+          "Name": "Bells 85",
+          "Root": 85,
+          "Low": 83,
+          "High": 127,
+          "Start": 6612077,
+          "Frames": 72000
+        }
+      ]
+    }
+  ]
+}

@@ -9,7 +9,15 @@ public enum MusicTone
     Bass,
     Mallet,
     Pipe,
-    SteelString
+    SteelString,
+    Percussion
+}
+
+/// <summary>Optional physical controls for one steel-string attack. All except vibrato are unit values.</summary>
+public readonly record struct SteelStringTouch(float Warmth, float VibratoCents, float Legato, float Shift)
+{
+    internal bool IsValid => Warmth is >= 0 and <= 1 && VibratoCents is >= 0 and <= 30
+        && Legato is >= 0 and <= 1 && Shift is >= 0 and <= 1;
 }
 
 /// <summary>Quarter-note beats from loop start, MIDI pitch (69 = A440), unit velocity and signed stereo pan.</summary>
@@ -19,7 +27,11 @@ public readonly record struct MusicNote(
     int Pitch,
     MusicTone Tone,
     float Velocity = 1,
-    float Pan = 0);
+    float Pan = 0)
+{
+    public SampleVoice? Instrument { get; init; }
+    public SteelStringTouch? Touch { get; init; }
+}
 
 /// <summary>
 /// Render a short polyphonic loop at load time. Each part uses the same absolute beat grid as
@@ -48,6 +60,7 @@ public sealed record MusicScore(double BeatsPerMinute, double Beats, int SampleR
                 || !double.IsFinite(note.Beats) || note.Beats <= 0 || note.Beats > Beats
                 || note.Pitch is < 0 or > 127 || !Enum.IsDefined(note.Tone)
                 || !float.IsFinite(note.Velocity) || note.Velocity is < 0 or > 1
+                || note.Touch is { } touch && (note.Tone != MusicTone.SteelString || !touch.IsValid)
                 || !float.IsFinite(note.Pan) || note.Pan is < -1 or > 1)
             {
                 throw new ArgumentOutOfRangeException(nameof(notes), note, "Invalid score note.");
@@ -89,10 +102,15 @@ public sealed record MusicScore(double BeatsPerMinute, double Beats, int SampleR
 
         double left = Math.Sqrt((1 - note.Pan) * .5);
         double right = Math.Sqrt((1 + note.Pan) * .5);
+        if (note.Instrument is { } voice)
+        {
+            SamplePlayback.Render(samples, start, length, SampleRateHz, note, voice, left, right, cancellationToken);
+            return;
+        }
         if (note.Tone == MusicTone.SteelString)
         {
             SteelStringVoice.Render(samples, start, length, SampleRateHz, frequency,
-                note.Velocity, left, right, cancellationToken);
+                note.Velocity, left, right, note.Touch, cancellationToken);
             return;
         }
         double attack = note.Tone == MusicTone.Pipe ? .045 : .004;
@@ -118,6 +136,13 @@ public sealed record MusicScore(double BeatsPerMinute, double Beats, int SampleR
 
     private static double Tone(MusicTone tone, double time, double phase, double harmonics)
     {
+        if (tone == MusicTone.Percussion)
+        {
+            // A short pitch drop and a noisy attack for unbound kit sketches.
+            double body = Math.Sin(phase + 5 * (1 - Math.Exp(-time * 60)));
+            double grain = Math.Sin(phase * 31.7 + 13 * Math.Sin(phase * 12.3));
+            return (body + .42 * grain * Math.Exp(-time * 65)) * Math.Exp(-time * 24);
+        }
         if (tone == MusicTone.Pipe)
         {
             phase += .23 * Math.Sin(Math.Tau * 5.1 * time) * Math.Min(1, time * 3);

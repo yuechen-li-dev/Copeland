@@ -16,18 +16,41 @@ public sealed class MusicDiagnosticException(string code, string detail, string?
 
 public sealed record PerformedNote(int Id, string Part, Position Position, Duration Start,
     Duration Gate, Pitch Pitch, MusicTone Tone, float Velocity, float Pan, PhraseOrigin? Origin = null,
-    HarmonyOrigin? Harmony = null);
+    HarmonyOrigin? Harmony = null, NoteExpression? Expression = null, SampleVoice? Instrument = null);
 
 public enum NoteAction { Off, On }
 public sealed record NoteEvent(Duration Time, NoteAction Action, int NoteId);
 
 public sealed class CompiledScore
 {
-    internal CompiledScore(ScoreMir score, ImmutableArray<PerformedNote> notes, ImmutableArray<NoteEvent> events)
+    public int FrameAt(Duration time, int sampleRate) =>
+        checked((int)Math.Round(time.ToBeats() * 60 * sampleRate / Score.Bpm));
+
+    internal CompiledScore(ScoreMir score, ImmutableArray<PerformedNote> notes, ImmutableArray<NoteEvent> events,
+        PerformancePlan? plan, Instrumentation? instruments = null)
     {
         Score = score;
         Performance = notes;
         Events = events;
+        Plan = plan;
+        this.instruments = instruments;
+    }
+
+    public PerformancePlan? Plan { get; }
+
+    private readonly Instrumentation? instruments;
+
+    public CompiledScore Perform(PerformancePlan plan)
+    {
+        var take = ExpressionPass.Apply(this, plan);
+        return instruments?.Apply(take) ?? take;
+    }
+
+    public CompiledScore WithInstruments(InstrumentBank bank, params InstrumentBinding[] bindings)
+    {
+        ArgumentNullException.ThrowIfNull(bank);
+        ArgumentNullException.ThrowIfNull(bindings);
+        return new Instrumentation(bank, [.. bindings]).Apply(this);
     }
 
     public ScoreMir Score { get; }
@@ -61,7 +84,11 @@ public sealed class CompiledScore
             if (note.Part == name)
             {
                 notes.Add(new MusicNote(note.Start.ToBeats(), note.Gate.ToBeats(), note.Pitch.Midi,
-                    note.Tone, note.Velocity, note.Pan));
+                    note.Tone, note.Velocity, note.Pan)
+                {
+                    Touch = note.Expression?.Touch,
+                    Instrument = note.Instrument
+                });
             }
         }
         return renderer.Prepare(asset, notes, cancellationToken);
@@ -97,6 +124,12 @@ public static class MusicCompiler
             }
         }
 
+        return Finish(score, performance.ToImmutable());
+    }
+
+    internal static CompiledScore Finish(ScoreMir score, ImmutableArray<PerformedNote> performance,
+        PerformancePlan? plan = null)
+    {
         var events = new List<NoteEvent>();
         foreach (PerformedNote note in performance)
         {
@@ -105,7 +138,7 @@ public static class MusicCompiler
         }
         // At a repeated pitch, release the previous attack before playing the next.
         var ordered = events.OrderBy(item => item.Time).ThenBy(item => item.Action).ThenBy(item => item.NoteId);
-        return new CompiledScore(score, performance.ToImmutable(), [.. ordered]);
+        return new CompiledScore(score, performance, [.. ordered], plan);
     }
 
     private static void LowerBar(ScoreMir score, PartMir part, BarMir bar,

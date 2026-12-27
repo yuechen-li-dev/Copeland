@@ -1,6 +1,6 @@
 # First Ferry · adaptive music in Aurelian
 
-Walk from TinyFarm's farm to the riverside and into town with the experimental score enabled. Default launches keep the existing music.
+Walk from TinyFarm's farm to the riverside and into town with the experimental score enabled. Default launches use the [adaptive Willowmere Suite](musica.md#m7--adaptive-arrangements).
 
 ```powershell
 dotnet run -c Release --project Games/TinyFarm/TinyFarm -- --first-ferry

@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <TinyFarm>../../Games/TinyFarm/TinyFarm</TinyFarm>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Aurelian/Aurelian.Audio.Live/Aurelian.Audio.Live.csproj" />
+    <ProjectReference Include="../../src/Machina.UI/Machina.Pipeline/Machina.Pipeline.csproj" />
+    <ProjectReference Include="../../src/Integrations/Aurelian.Musica.Dominatus/Aurelian.Musica.Dominatus.csproj" />
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Win32" />
+    <PackageReference Include="Avalonia.Skia" />
+    <PackageReference Include="NAudio" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="$(TinyFarm)/WillowmereSuite.cs;$(TinyFarm)/WillowmereRecordings.cs;$(TinyFarm)/FebruaryRooks.cs;$(TinyFarm)/GuitarPerformances.cs;$(TinyFarm)/OrchardBank.cs;$(TinyFarm)/DuetRoom.cs" Link="Repertoire/%(Filename)%(Extension)" />
+    <Content Include="$(TinyFarm)/Assets/Music/**/*" Link="Assets/Music/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

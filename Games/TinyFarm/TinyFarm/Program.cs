@@ -2,6 +2,39 @@ using Aurelian.Games;
 using TinyFarm;
 using TinyFarm.Native;
 
+int bankOption = Array.IndexOf(args, "--render-orchard");
+if (bankOption >= 0)
+{
+    if (bankOption + 1 >= args.Length)
+    {
+        throw new ArgumentException("--render-orchard requires an output directory.");
+    }
+    MusicPreview.WriteOrchard(Path.GetFullPath(args[bankOption + 1]));
+    return;
+}
+
+int performanceOption = Array.IndexOf(args, "--render-performances");
+if (performanceOption >= 0)
+{
+    if (performanceOption + 1 >= args.Length)
+    {
+        throw new ArgumentException("--render-performances requires an output directory.");
+    }
+    MusicPreview.WritePerformances(Path.GetFullPath(args[performanceOption + 1]));
+    return;
+}
+
+int rooksOption = Array.IndexOf(args, "--render-rooks");
+if (rooksOption >= 0)
+{
+    if (rooksOption + 1 >= args.Length)
+    {
+        throw new ArgumentException("--render-rooks requires an output directory.");
+    }
+    MusicPreview.WriteRooks(Path.GetFullPath(args[rooksOption + 1]));
+    return;
+}
+
 int duetOption = Array.IndexOf(args, "--render-ash-duet");
 if (duetOption >= 0)
 {
@@ -21,6 +54,17 @@ if (overtureOption >= 0)
         throw new ArgumentException("--render-willow-overture requires an output directory.");
     }
     MusicPreview.WriteOverture(Path.GetFullPath(args[overtureOption + 1]));
+    return;
+}
+
+int suiteOption = Array.IndexOf(args, "--render-willowmere");
+if (suiteOption >= 0)
+{
+    if (suiteOption + 1 >= args.Length)
+    {
+        throw new ArgumentException("--render-willowmere requires an output directory.");
+    }
+    WillowmerePreview.Write(Path.GetFullPath(args[suiteOption + 1]));
     return;
 }
 

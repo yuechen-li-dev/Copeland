@@ -43,7 +43,7 @@ internal sealed record Observation(int[] Options, HarmonicSlot Chord, int Target
                 0 => -23,
                 1 or 2 => 16,
                 3 or 4 => 5,
-                _ => -5 * (distance - 4)
+                _ => -5 * (distance - 4) - 9 * Math.Max(0, distance - 7)
             };
             if (Math.Abs(LastMove) >= 5 && Math.Sign(move) == -Math.Sign(LastMove) && distance <= 3)
             {
