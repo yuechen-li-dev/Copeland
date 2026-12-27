@@ -2,6 +2,39 @@ using Aurelian.Games;
 using TinyFarm;
 using TinyFarm.Native;
 
+int duetOption = Array.IndexOf(args, "--render-ash-duet");
+if (duetOption >= 0)
+{
+    if (duetOption + 1 >= args.Length)
+    {
+        throw new ArgumentException("--render-ash-duet requires an output directory.");
+    }
+    MusicPreview.WriteDuet(Path.GetFullPath(args[duetOption + 1]));
+    return;
+}
+
+int overtureOption = Array.IndexOf(args, "--render-willow-overture");
+if (overtureOption >= 0)
+{
+    if (overtureOption + 1 >= args.Length)
+    {
+        throw new ArgumentException("--render-willow-overture requires an output directory.");
+    }
+    MusicPreview.WriteOverture(Path.GetFullPath(args[overtureOption + 1]));
+    return;
+}
+
+int scoreOption = Array.IndexOf(args, "--render-first-ferry");
+if (scoreOption >= 0)
+{
+    if (scoreOption + 1 >= args.Length)
+    {
+        throw new ArgumentException("--render-first-ferry requires an output directory.");
+    }
+    FirstFerryPreview.Write(Path.GetFullPath(args[scoreOption + 1]));
+    return;
+}
+
 int bakeOption = Array.IndexOf(args, "--bake-terrain");
 if (bakeOption >= 0)
 {
@@ -34,4 +67,4 @@ if (terrainOption >= 0)
         throw new ArgumentException("--terrain requires legacy, alpha, detail or multiscale.");
     }
 }
-GameApp.Run(new TinyFarmApp(terrain: terrain), args);
+GameApp.Run(new TinyFarmApp(terrain: terrain, firstFerry: args.Contains("--first-ferry")), args);

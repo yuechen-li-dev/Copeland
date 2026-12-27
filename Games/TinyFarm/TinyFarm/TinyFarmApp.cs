@@ -37,19 +37,22 @@ public sealed class TinyFarmApp : IGame
     private TinyFarmPresentationLayout layout = new(1920, 1080);
     private Vector2 lastPointer = new(-1, -1);
     private bool musicStarted;
+    private readonly bool firstFerry;
+    private FirstFerry? score;
     private readonly TinyFarmAutopilot autopilot;
     private long uiSounds;
     private readonly TinyFarmTerrainMode terrain;
 
     /// <param name="legacySaveDirectory">Where the pre-shell build kept its saves (default %LOCALAPPDATA%\TinyFarm\saves).</param>
     public TinyFarmApp(string? assetDirectory = null, string? legacySaveDirectory = null,
-        TinyFarmTerrainMode terrain = TinyFarmTerrainMode.Multiscale)
+        TinyFarmTerrainMode terrain = TinyFarmTerrainMode.Multiscale, bool firstFerry = false)
     {
         if (!Enum.IsDefined(terrain))
         {
             throw new ArgumentOutOfRangeException(nameof(terrain));
         }
         this.terrain = terrain;
+        this.firstFerry = firstFerry;
         this.assetDirectory = assetDirectory ?? Path.Combine(AppContext.BaseDirectory, "Assets");
         // The full game: the opening, the stove, the shipping chest and supper with Mara.
         game = new TinyFarmGame(new TinyFarmMemorySaveStore(), TinyFarmChapter.Village)
@@ -150,6 +153,10 @@ public sealed class TinyFarmApp : IGame
     {
         this.context = context;
         TinyFarmAudio.Register(context.AudioResources);
+        if (firstFerry)
+        {
+            score = new FirstFerry(context.AudioResources, context.Audio, assetDirectory);
+        }
     }
 
     public void NewGame()
@@ -165,7 +172,11 @@ public sealed class TinyFarmApp : IGame
         {
             game.ShowTitle();
         }
-        if (!musicStarted && context is not null)
+        if (score is not null)
+        {
+            score.Visit(game.State.CurrentScene ?? TinyFarmSceneIds.Farm);
+        }
+        else if (!musicStarted && context is not null)
         {
             musicStarted = true;
             context.Audio.Play(new TinyFarmAudioProjector().FarmMusic(new AudioEventId("tinyfarm.music")) with { Priority = 100 });
@@ -1005,6 +1016,7 @@ public sealed class TinyFarmApp : IGame
 
     public void Dispose()
     {
+        score?.Dispose();
         game.Dispose();
     }
 

@@ -15,6 +15,8 @@
     <Project Path="src/Aurelian/Aurelian.Composition/Aurelian.Composition.csproj" />
     <Project Path="src/Aurelian/Aurelian.Actuation/Aurelian.Actuation.csproj" />
     <Project Path="src/Aurelian/Aurelian.Audio/Aurelian.Audio.csproj" />
+    <Project Path="src/Aurelian/Aurelian.Musica/Aurelian.Musica.csproj" />
+    <Project Path="src/Integrations/Aurelian.Musica.Dominatus/Aurelian.Musica.Dominatus.csproj" />
     <Project Path="src/Aurelian/Aurelian.Combat/Aurelian.Combat.csproj" />
     <Project Path="src/Aurelian/Aurelian.Effects2D/Aurelian.Effects2D.csproj" />
     <Project Path="src/Aurelian/Aurelian.Assets/Aurelian.Assets.csproj" />
@@ -89,6 +91,7 @@
     <Project Path="tools/Hollowflux.PearlMiningM20/Hollowflux.PearlMiningM20.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Aurelian/Aurelian.Musica.Tests/Aurelian.Musica.Tests.csproj" />
     <Project Path="tests/Integrations/Aurelian.NetworkLab.Tests/Aurelian.NetworkLab.Tests.csproj" />
     <Project Path="tests/Aurelian/Aurelian.Audio.Synthesis.Tests/Aurelian.Audio.Synthesis.Tests.csproj" />
     <Project Path="tests/Aurelian/Aurelian.Inference.Tests/Aurelian.Inference.Tests.csproj" />

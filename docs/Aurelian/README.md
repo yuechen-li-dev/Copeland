@@ -8,6 +8,8 @@ Aurelian owns engine lifecycle, world and game-object models, actuation, frame c
 - [Aetheris boundary](aetheris-boundary.md): which bridge projects may use Aetheris, and why the core, the shell and 2D games never do.
 - [Art slots](art-slots.md): SVG placeholders with briefs that painted art replaces without code changes, and the exporter for the art pass.
 - [Build a game on the shared shell](game-shell.md): `IGame`, `GameApp.Run`, input, menus, saves, audio, settings, and playtesting.
+- [Write a C# score with Musica](musica.md), inspect its musical IR, export MIDI and render native audio.
+- [Compose adaptive music with First Ferry](first-ferry.md) combines a C# score and a recorded performance on one Music voice in TinyFarm.
 - [Dominatus fleet tactics](../../Games/Dominatus/README.md) covers staged combat, independent ship captains and native RTS playtests.
 - [Reusable platformer controller](platforming.md) and [gameplay extraction](gameplay-extraction.md): Cloudstep movement, synchronized music layers and accepted spawn placement.
 - [Choose the runtime execution mode](runtime-execution-modes.md): native host, context-free frame loop, finite harness, and caller-owned diagnostic sinks.
