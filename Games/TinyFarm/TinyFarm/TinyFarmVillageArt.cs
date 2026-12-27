@@ -133,6 +133,10 @@ internal sealed class TinyFarmVillageArt
         var guild = ProvisionSheet("guild", "127a82f09d247d432823259bc11bcf3837af87c9df050c8843e96a58b88f82e5", 104);
         var smokeYard = ProvisionSheet("smokeyard", "cbddde4cb42bb4ffe1bc36941b6ef3f0835877b04917fcebb5ae871aa5ba2840", 0);
         var forage = ProvisionSheet("forager", "549358254bcc01ce27616c44c6d1baff1deb5e00160f0cd8ff3fd4c10d9de23f", 104);
+        var glade = WildSheet("glade", "4210e7480cc23cdd8e6e434b6e3e7f3245e45d297f30a514981dca2d84b42e3c", 0);
+        var snowGlade = WildSheet("snowglade", "3fe25063ef2669b3cb5cc12e3ce6fe81f3d3a0a5405d83cb5cee01ff9062731d", 0);
+        var ground = WildSheet("ground", "ef6a8fcbcee5947b9a82d9968c86e9dfbd6fac2d157485283492a6d80663e235", 174);
+        var plants = WildSheet("wild", "17937c63d042322dc4fc5de1f5c67672e6cbda539e9d2e4b2fe8d0a3d08209e4", 213);
         var leftPoses = LeftFacingAnimals(forage);
         var oakwood = ProvisionSheet("oakwood", "229cfe7fa66c24474a658a67035896acc0b59ea706df2ad65e1a18453c69d8f9", 0);
         var snowwood = ProvisionSheet("snowwood", "4f2b8db3797ff643057278a064334fd802eb824e4821090634eb4e36b15eca57", 0);
@@ -157,7 +161,21 @@ internal sealed class TinyFarmVillageArt
             cellar, vessels, pickles, shelf, starters, brewhouse, vats, door, orchard, trees, regrowth, fruit, juice,
             hall, fittings, chamber, tools, tasting, recipes, pavilion, prizes, cleaver, goods, beans, dish, breakfast,
             yard, hens, pasture, snow, barn, dairy, cows, paddock, frost, leys, rennet, fibre, distaff, green, whiteGreen,
-            forage, leftPoses, oakwood, snowwood, guild, smokeYard, common, coats, babies, show];
+            forage, leftPoses, oakwood, snowwood, guild, smokeYard, common, coats, babies, show, plants, glade, ground, snowGlade];
+
+        Piece("snowglade", snowGlade, 0, 0, (int)snowGlade.Width, (int)snowGlade.Height, (int)snowGlade.Width / 2, 1);
+        Piece("glade", glade, 0, 0, (int)glade.Width, (int)glade.Height, (int)glade.Width / 2, 1);
+        Piece("patch-sprout", ground, 0, 80, 627, 535, 314, .65);
+        Piece("patch-dry", ground, 627, 48, 1254, 565, 940, .75);
+        Piece("patch-cut", ground, 0, 704, 627, 1164, 314, .61);
+        Piece("patch-asleep", ground, 627, 704, 1254, 1164, 940, .59);
+        const int cell = 362;
+        for (int i = 0; i < TinyFarmWild.Patches.Count; i++)
+        {
+            int x = i % 4 * cell;
+            int y = i / 4 * cell;
+            Piece(TinyFarmWild.Patches[i].Node.Id.Value, plants, x, y, x + cell, y + cell, x + cell / 2, 1.18);
+        }
 
         Piece("show-Bronze", show, 74, 0, 392, 415, 231, 1.07);
         Piece("show-Silver", show, 467, 0, 780, 415, 624, 1.07);
@@ -558,6 +576,12 @@ internal sealed class TinyFarmVillageArt
             (double)right / sheet.Width, (double)bottom / sheet.Height);
         var frame = new SpriteFrameMetadata(id, x, y, right - x, h, pivot - x, h, 0, 0, height * 48 / h, uv);
         pieces.Add(id, (sheet, frame));
+    }
+
+    private static SpriteAtlasResource WildSheet(string id, string hash, byte cutoff)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "Assets", "art", "foraging", id + ".png");
+        return TinyFarmM24Assets.LoadResource("wild-" + id, path, hash, SpriteSampling.Linear, cutoff);
     }
 
     private static SpriteAtlasResource ProvisionSheet(string id, string hash, byte cutoff)

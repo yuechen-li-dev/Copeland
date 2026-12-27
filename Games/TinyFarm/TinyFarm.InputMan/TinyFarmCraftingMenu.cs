@@ -233,7 +233,18 @@ public sealed partial class TinyFarmGame
         }
         else if (result.Events.Any(item => item.Kind == GameEventKind.ForageGathered))
         {
-            bool mushrooms = result.Events.Any(item => item.Kind == GameEventKind.ForageGathered && item.Product == TinyFarmIds.HenOfTheWoods);
+            var gathered = result.Events.First(item => item.Kind == GameEventKind.ForageGathered);
+            if (TinyFarmWild.Patches.FirstOrDefault(p => p.Node.Id == gathered.ForageNode) is { } patch)
+            {
+                var friend = State.Actor(patch.Favourite);
+                int pressure = State.ForageNode(patch.Node.Id).Pressure;
+                string tip = pressure > WildGrowth.PickCost
+                    ? $"Rest for {pressure - WildGrowth.PickCost + 1} dawns."
+                    : "Leave it three dawns for full strength.";
+                Status = $"{patch.Item.Name} x{gathered.Amount}   /   {friend.Name} likes these. {tip}";
+                return;
+            }
+            bool mushrooms = gathered.Product == TinyFarmIds.HenOfTheWoods;
             Status = mushrooms
                 ? "Hen-of-the-woods gathered. Saute it at your stove."
                 : "Ingredients gathered. Bring them to the stove.";

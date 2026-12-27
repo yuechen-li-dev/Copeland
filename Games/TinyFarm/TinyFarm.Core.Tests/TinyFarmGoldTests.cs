@@ -151,7 +151,7 @@ public sealed class TinyFarmGoldTests : TinyFarmTrialFarm
 public abstract class TinyFarmTrialFarm
 {
     protected static readonly ActorId Player = TinyFarmIds.Player;
-    protected readonly TinyFarmDefinitions definitions = TinyFarmShowContent.Load();
+    protected readonly TinyFarmDefinitions definitions = TinyFarmWildContent.Load();
 
     protected TinyFarmState Farm(string location, int wave = 3)
     {

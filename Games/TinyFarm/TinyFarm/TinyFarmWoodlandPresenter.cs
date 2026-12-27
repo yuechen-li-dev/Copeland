@@ -7,6 +7,56 @@ internal sealed partial class TinyFarmWorldPresenter
     private (double X, double Y) hogPosition;
     private TimeSpan lastHuntFrame;
 
+    private void AddWildPatches(SceneId scene, TimeSpan elapsed)
+    {
+        if (scene == TinyFarmSceneIds.Riverside)
+        {
+            VillageProp("bramble-path", "sign", 4.4, 2.93, elapsed);
+        }
+        else if (scene == TinyFarmWild.Glade)
+        {
+            VillageProp("oak-trail", "sign", 8.9, 1.97, elapsed);
+            VillageProp("river-trail", "hunt-basket", 7.51, 9.7, elapsed, size: .8);
+        }
+        else if (scene == TinyFarmWoodland.Wood && TinyFarmWild.OnFoot(game.State))
+        {
+            VillageProp("glade-trail", "sign", 7.55, 9.74, elapsed, mirror: true, size: .82);
+        }
+        foreach (var patch in TinyFarmWild.Patches)
+        {
+            var node = patch.Node;
+            if (node.Scene != scene)
+            {
+                continue;
+            }
+            var tile = node.Position.Tile;
+            double x = tile.X + .5;
+            double y = tile.Y + .93;
+            var growth = WildGrowth.Observe(game.State, patch);
+            if (growth.Stage == WildStage.Flush)
+            {
+                VillageProp(node.Id.Value + "-extra", node.Id.Value, x + .31, y - .13, elapsed, mirror: true, size: .78);
+                VillageProp(node.Id.Value, node.Id.Value, x - .19, y, elapsed);
+            }
+            else if (growth.Stage == WildStage.Ready)
+            {
+                double size = growth.Pressure > 0 ? .8 : 1;
+                VillageProp(node.Id.Value, node.Id.Value, x, y, elapsed, size: size);
+            }
+            else
+            {
+                string ground = growth.Stage switch
+                {
+                    WildStage.Dry or WildStage.Hot => "patch-dry",
+                    WildStage.Resting when growth.Pressure == WildGrowth.PickCost => "patch-sprout",
+                    WildStage.Resting => "patch-cut",
+                    _ => "patch-asleep"
+                };
+                VillageProp(node.Id.Value, ground, x, y - .1, elapsed);
+            }
+        }
+    }
+
     private void AddWoodland(TimeSpan elapsed)
     {
         var state = game.State;

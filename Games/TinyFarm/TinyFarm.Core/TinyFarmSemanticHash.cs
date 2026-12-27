@@ -200,8 +200,12 @@ public static class TinyFarmSemanticHash
             foreach (ForageNodeState node in state.ForageNodes.OrderBy(node => node.Id.Value, StringComparer.Ordinal))
             {
                 canonical.Append("forage|").Append(node.Id.Value)
-                    .Append('|').Append(node.Availability)
-                    .Append(TinyFarmCanonicalText.NewLine);
+                    .Append('|').Append(node.Availability);
+                if (node.Pressure != 0)
+                {
+                    canonical.Append("|pressure=").Append(node.Pressure);
+                }
+                canonical.Append(TinyFarmCanonicalText.NewLine);
             }
         }
 

@@ -61,7 +61,7 @@ internal readonly record struct VillageSound(FarmSeason Season, Venue Venue, boo
         {
             venue = Venue.Hearth;
         }
-        else if (scene == TinyFarmWoodland.Wood)
+        else if (scene == TinyFarmWoodland.Wood || scene == TinyFarmWild.Glade)
         {
             venue = Venue.Woods;
         }

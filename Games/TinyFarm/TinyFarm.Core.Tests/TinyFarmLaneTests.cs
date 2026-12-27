@@ -7,7 +7,7 @@ namespace TinyFarm.Core.Tests;
 public sealed class TinyFarmLaneTests
 {
     private static readonly ActorId Player = TinyFarmIds.Player;
-    private readonly TinyFarmDefinitions definitions = TinyFarmShowContent.Load();
+    private readonly TinyFarmDefinitions definitions = TinyFarmWildContent.Load();
 
     [Theory]
     [InlineData(LaneProject.Glasshouse, LaneProject.Post)]

@@ -8,7 +8,7 @@ namespace TinyFarm.Core.Tests;
 public sealed class TinyFarmFerryTests
 {
     private static readonly ActorId Player = TinyFarmIds.Player;
-    private readonly TinyFarmDefinitions definitions = TinyFarmShowContent.Load();
+    private readonly TinyFarmDefinitions definitions = TinyFarmWildContent.Load();
 
     [Fact]
     public void RestoreFromTheShoreWithSalvageAndTwoRealConversations()

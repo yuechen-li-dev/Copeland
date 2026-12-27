@@ -193,7 +193,7 @@ public sealed class TinyFarmShellTests
         string shell = Path.Combine(Path.GetTempPath(), "tinyfarm-shell-tests", Guid.NewGuid().ToString("N"));
         using (var session = new GameSession(new TinyFarmApp(Path.Combine(AppContext.BaseDirectory, "Assets"), legacy), shell))
         {
-            Assert.True(session.ImportedLegacySave);
+            Assert.True(session.ImportedLegacySave, session.PersistenceError?.ToString());
             Assert.Null(session.PersistenceError);
             await session.LoadAsync(GameSession.QuickSlot);
             var app = (TinyFarmApp)session.Game;

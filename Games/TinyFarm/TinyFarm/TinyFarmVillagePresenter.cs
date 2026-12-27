@@ -126,9 +126,16 @@ internal sealed partial class TinyFarmWorldPresenter
         {
             VillageProp("cellar-hatch", "hatch", 9.5, 5.04, elapsed, depth: 3.5);
         }
+        if (frame.ActiveScene is SceneId scene && TinyFarmWild.Enabled(game.State))
+        {
+            AddWildPatches(scene, elapsed);
+        }
         if (frame.ActiveScene == TinyFarmWoodland.Wood)
         {
-            AddWoodland(elapsed);
+            if (!TinyFarmWild.OnFoot(game.State))
+            {
+                AddWoodland(elapsed);
+            }
             return;
         }
         if (frame.ActiveScene == TinyFarmNursery.Common)

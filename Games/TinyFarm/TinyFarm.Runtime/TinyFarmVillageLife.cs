@@ -174,7 +174,9 @@ public static class TinyFarmVillageLife
 
     public static TinyFarmState Start(TinyFarmDefinitions definitions)
     {
-        return Populate(TinyFarmFairContent.Start(definitions), definitions);
+        var world = Populate(TinyFarmFairContent.Start(definitions), definitions);
+        TinyFarmWild.Initialise(world);
+        return world;
     }
 
     public static TinyFarmState Populate(TinyFarmState world, TinyFarmDefinitions definitions)

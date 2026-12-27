@@ -397,7 +397,7 @@ public static class TinyFarmScenes
             return TinyFarmIds.GeneralStore;
         }
 
-        if (scene == TinyFarmSceneIds.Riverside)
+        if (scene == TinyFarmSceneIds.Riverside || scene == TinyFarmWild.Glade)
         {
             return TinyFarmIds.Riverside;
         }
@@ -411,6 +411,7 @@ public static class TinyFarmScenes
             || (scene == TinyFarmSceneIds.Residence || scene == TinyFarmCellar.Room || scene == TinyFarmBrewing.Room
                 || scene == TinyFarmNursery.Common || scene == TinyFarmWoodland.Wood || scene == TinyFarmWool.Green || scene == TinyFarmBarn.Yard || scene == TinyFarmPasture.Meadow || scene == TinyFarmVine.Room || scene == TinyFarmVault.Room || scene == TinyFarmMaster.Room) && location == TinyFarmIds.Farmhouse
             || TinyFarmSceneIds.IsTownRoom(scene) && location == TinyFarmIds.TownSquare
+            || scene == TinyFarmWild.Glade && location == TinyFarmIds.Riverside
             || scene == TinyFarmFerry.Landing && location == TinyFarmIds.TownSquare
             || scene == TinyFarmSceneIds.Overworld && location == TinyFarmIds.TownSquare
             || scene == TinyFarmSceneIds.DungeonEntrance && location == TinyFarmIds.TownSquare;

@@ -73,7 +73,7 @@ public sealed class TinyFarmApp : IGame
             game.Persistence.Validate,
             Restore)
         {
-            Version = 37,
+            Version = 39,
             Migrations =
             [
                 new GameSaveMigration(1, node => TinyFarmChapterUpgrade.AddCalendar(node, TinyFarmCalendarContent.Load())),
@@ -111,7 +111,9 @@ public sealed class TinyFarmApp : IGame
                 new GameSaveMigration(33, node => TinyFarmChapterUpgrade.AddWoodland(node, TinyFarmWoolContent.Load())),
                 new GameSaveMigration(34, node => TinyFarmChapterUpgrade.AddGuild(node, TinyFarmGuildContent.Load())),
                 new GameSaveMigration(35, node => TinyFarmChapterUpgrade.AddNursery(node, TinyFarmNurseryContent.Load())),
-                new GameSaveMigration(36, node => TinyFarmChapterUpgrade.AddShow(node, game.Definitions))
+                new GameSaveMigration(36, node => TinyFarmChapterUpgrade.AddShow(node, TinyFarmShowContent.Load())),
+                new GameSaveMigration(37, node => TinyFarmChapterUpgrade.AddWild(node, game.Definitions)),
+                new GameSaveMigration(38, TinyFarmChapterUpgrade.AddRain)
             ],
             Legacy = () => TinyFarmLegacySaves.Import(legacy, game.Definitions),
         };
@@ -520,6 +522,19 @@ public sealed class TinyFarmApp : IGame
         foreach (var item in TinyFarmGuild.Items)
         {
             facts.Set("tinyfarm.guild." + item.Id.Value, state.ProductCount(TinyFarmIds.Player, item.Id));
+        }
+        if (TinyFarmWild.Enabled(state))
+        {
+            facts.Set("tinyfarm.wild.route", TinyFarmWild.OnFoot(state) ? "walk" : "normal");
+            foreach (var patch in TinyFarmWild.Patches)
+            {
+                var key = "tinyfarm.wild." + patch.Item.Id.Value;
+                var growth = WildGrowth.Observe(state, patch);
+                facts.Set(key, state.ProductCount(TinyFarmIds.Player, patch.Item.Id));
+                facts.Set(key + ".stage", growth.Stage.ToString());
+                facts.Set(key + ".pressure", growth.Pressure);
+                facts.Set(key + ".yield", growth.Yield);
+            }
         }
         var wool = TinyFarmWool.Progress(state);
         facts.Set("tinyfarm.wool.count", wool.Animals.Count);

@@ -720,6 +720,7 @@ public sealed partial class TinyFarmResolver
     {
         SceneRoute? route = scene.Routes
             .Where(candidate => candidate.TriggerObject == targetObject)
+            .Where(candidate => scene.Id != TinyFarmWoodland.Wood || TinyFarmOpeningRoutes.IsOpen(state, candidate.TargetScene))
             .OrderBy(candidate => candidate.Id.Value, StringComparer.Ordinal)
             .FirstOrDefault();
         return route is null
@@ -738,6 +739,10 @@ public sealed partial class TinyFarmResolver
         if (actor.IsPlayer && !TinyFarmOpeningRoutes.IsOpen(state, route.TargetScene))
         {
             return Rejected(envelope, IntentReason.WrongLocation);
+        }
+        if (actor.IsPlayer && state.Slice is { } campaign && (scene.Id == TinyFarmWoodland.Wood || route.TargetScene == TinyFarmWoodland.Wood))
+        {
+            state.Slice = campaign with { WoodWalk = scene.Id == TinyFarmWild.Glade };
         }
         SceneDefinition target = Scenes.Get(route.TargetScene);
         SceneAnchorDefinition targetAnchor = target.Anchor(route.TargetAnchor);
@@ -1048,20 +1053,35 @@ public sealed partial class TinyFarmResolver
             return Rejected(envelope, IntentReason.ForageOutOfRange);
         }
 
-        if (state.Version >= TinyFarmState.ContainerSaveVersion && !CanAddProduct(state, actor.Id, definition.Product, definition.YieldCount))
+        int amount = definition.YieldCount;
+        int pressure = 0;
+        if (TinyFarmWild.Enabled(state) && TinyFarmWild.Find(node.Id) is { } patch)
+        {
+            amount = WildGrowth.Observe(state, patch).Yield;
+            if (amount == 0)
+            {
+                return Rejected(envelope, IntentReason.AlreadyDepleted);
+            }
+            pressure = node.Pressure + WildGrowth.PickCost;
+        }
+        if (state.Version >= TinyFarmState.ContainerSaveVersion && !CanAddProduct(state, actor.Id, definition.Product, amount))
         {
             return Rejected(envelope, IntentReason.InventoryFull);
         }
         int nodeIndex = state.MutableForageNodes.FindIndex(candidate => candidate.Id == node.Id);
-        int newCount = checked(state.ProductCount(actor.Id, definition.Product) + definition.YieldCount);
+        int newCount = checked(state.ProductCount(actor.Id, definition.Product) + amount);
         SetProductCount(state, actor.Id, definition.Product, newCount);
-        state.MutableForageNodes[nodeIndex] = node with { Availability = ForageNodeAvailability.Depleted };
+        state.MutableForageNodes[nodeIndex] = node with
+        {
+            Availability = ForageNodeAvailability.Depleted,
+            Pressure = pressure
+        };
         return Accepted(
             envelope,
             new GameEvent(
                 GameEventKind.ForageGathered,
                 actor.Id,
-                Amount: definition.YieldCount,
+                Amount: amount,
                 Product: definition.Product,
                 Scene: definition.Scene,
                 SceneObject: objectId,
@@ -1715,6 +1735,10 @@ public sealed partial class TinyFarmResolver
         events.Add(new GameEvent(GameEventKind.DayStarted, actor, Day: day));
         WelcomeNeighbours(state, day, events);
         TinyFarmPasture.Dawn(state, day);
+        if (TinyFarmWild.Enabled(state))
+        {
+            TinyFarmWild.Refresh(state, day);
+        }
         FinishCover(state, day);
         if (state.Slice is not null && TinyFarmSupper.IsRequested(state))
         {

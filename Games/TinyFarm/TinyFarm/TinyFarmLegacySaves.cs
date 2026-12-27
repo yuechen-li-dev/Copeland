@@ -41,6 +41,11 @@ internal static class TinyFarmLegacySaves
         TinyFarmSemanticSaveSnapshot calendar = TinyFarmCalendarContent.Migrate(snapshot, current);
         var giants = TinyFarmGiantContent.Migrate(TinyFarmFieldContent.Migrate(TinyFarmEconomyContent.Migrate(calendar)));
         var fair = TinyFarmFairContent.Migrate(giants);
+        if (TinyFarmWild.Enabled(fair.World))
+        {
+            TinyFarmWildContent.Populate(fair.World);
+            TinyFarmWild.Initialise(fair.World);
+        }
         return fair with { World = TinyFarmVillageLife.Populate(fair.World, current) };
     }
 }
@@ -54,6 +59,22 @@ public static class TinyFarmChapterUpgrade
 {
     public static JsonNode AddCommerce(JsonNode node, TinyFarmDefinitions current) =>
         UpgradeVillage(node, current, TinyFarmCommerce.Prefix);
+
+    public static JsonNode AddWild(JsonNode node, TinyFarmDefinitions current)
+    {
+        var type = TinyFarmDeliverancePersistence.SnapshotJson;
+        var upgraded = UpgradeVillage(node, current, TinyFarmWild.Prefix).Deserialize(type)!;
+        TinyFarmWildContent.Populate(upgraded.World);
+        return JsonSerializer.SerializeToNode(upgraded, type)!;
+    }
+
+    public static JsonNode AddRain(JsonNode node)
+    {
+        var type = TinyFarmDeliverancePersistence.SnapshotJson;
+        var snapshot = node.Deserialize(type) ?? throw new InvalidDataException("Empty woodland save.");
+        TinyFarmWild.Initialise(snapshot.World);
+        return JsonSerializer.SerializeToNode(snapshot, type)!;
+    }
 
     public static JsonNode AddShow(JsonNode node, TinyFarmDefinitions current) =>
         UpgradeVillage(node, current, TinyFarmShow.Prefix);

@@ -239,6 +239,17 @@ public static class TinyFarmInventory
             {
                 description = "Hilda pays 12c for the sealed jar. Smoke with pork over oak for two nights.";
             }
+            if (TinyFarmWild.Enabled(state) && TinyFarmWild.Patches.FirstOrDefault(p => p.Item.Id == stack.Product) is { } patch)
+            {
+                string place = definitions.Scenes.Get(patch.Node.Scene).Name;
+                string recipient = state.Actor(patch.Favourite).Name;
+                string wildSeasons = patch.Seasons == WildSeason.All ? "All seasons" : patch.Seasons.ToString();
+                description = $"{place}   /   {wildSeasons}. {recipient} likes this gift.";
+                if (definition.Food is { } snack)
+                {
+                    description += $" Restores {snack.HealthRestore} HP and {snack.SpiritRestore} SP.";
+                }
+            }
             int hits = TinyFarmGuild.Protection(stack.Product);
             if (hits > 0)
             {

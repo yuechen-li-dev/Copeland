@@ -106,6 +106,7 @@ public sealed partial class TinyFarmResolver
             SwordBuffered = false,
             DodgeTicks = 0,
             Slept = true,
+            WoodWalk = false,
             ReturnedHome = state.Slice.Defeats > 0 || state.Slice.ReturnedHome
         };
         events.Add(new GameEvent(GameEventKind.PlayerReturnedForRest, TinyFarmIds.Player));

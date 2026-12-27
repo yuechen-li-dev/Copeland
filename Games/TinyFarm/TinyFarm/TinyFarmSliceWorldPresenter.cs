@@ -131,11 +131,15 @@ internal sealed partial class TinyFarmWorldPresenter
             || frame.ActiveScene == TinyFarmPasture.Meadow || frame.ActiveScene == TinyFarmBarn.Yard || frame.ActiveScene == TinyFarmWool.Green
             || frame.ActiveScene == TinyFarmNursery.Common
             || frame.ActiveScene == TinyFarmGuild.Yard
-            || frame.ActiveScene == TinyFarmWoodland.Wood
+            || frame.ActiveScene == TinyFarmWoodland.Wood || frame.ActiveScene == TinyFarmWild.Glade
             || frame.ActiveScene == TinyFarmMaster.Room)
         {
             var bounds = new Native2DRect(left, top, frame.SceneWidth * scale, frame.SceneHeight * scale);
             string room = "cellar-room";
+            if (frame.ActiveScene == TinyFarmWild.Glade)
+            {
+                room = light.Snow ? "snowglade" : "glade";
+            }
             if (frame.ActiveScene == TinyFarmNursery.Common)
             {
                 room = "common";

@@ -689,7 +689,15 @@ public sealed partial class TinyFarmGame : IDisposable
         }
         if (State.CurrentScene == TinyFarmWoodland.Wood)
         {
+            if (TinyFarmWild.OnFoot(State))
+            {
+                return "Whisper Wood   /   E to gather   /   South to the glade. Bring a hog from Spinner's Green for truffles.";
+            }
             return "Whisper Wood   /   E near a mound to read the scent. E again to dig once. South to return.";
+        }
+        if (State.CurrentScene == TinyFarmWild.Glade)
+        {
+            return "Bramble Glade   /   E to gather   /   North to Whisper Wood   /   South to Riverside";
         }
         if (State.CurrentScene == TinyFarmWool.Green)
         {
@@ -826,6 +834,12 @@ public sealed partial class TinyFarmGame : IDisposable
         }
         if (State.CurrentScene == TinyFarmSceneIds.Riverside)
         {
+            if (TinyFarmWild.Enabled(State))
+            {
+                return TinyFarmSupper.IsComplete(State)
+                    ? "E to gather   /   North to Bramble Glade. Rested patches give double after rain."
+                    : "E for mint and hen-of-the-woods. North sign to Bramble Glade and Whisper Wood.";
+            }
             return TinyFarmSupper.IsComplete(State)
                 ? "Pick hen-of-the-woods by the water. It grows back each morning."
                 : "Hen-of-the-woods grows by the water. Gather wild mint on the bank with E.";
@@ -1030,7 +1044,7 @@ public sealed partial class TinyFarmGame : IDisposable
         TinyFarmChapter.Fields => TinyFarmFieldContent.Load(),
         TinyFarmChapter.Giants => TinyFarmGiantContent.Load(),
         TinyFarmChapter.Fair => TinyFarmFairContent.Load(),
-        TinyFarmChapter.Village => TinyFarmShowContent.Load(),
+        TinyFarmChapter.Village => TinyFarmWildContent.Load(),
         _ => throw new ArgumentOutOfRangeException(nameof(chapter)),
     };
 

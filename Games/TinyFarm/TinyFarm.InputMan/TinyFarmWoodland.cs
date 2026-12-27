@@ -10,12 +10,12 @@ public sealed partial class TinyFarmGame
 
     private bool TryHunt()
     {
-        if (State.CurrentScene != TinyFarmWoodland.Wood)
+        if (State.CurrentScene != TinyFarmWoodland.Wood || TinyFarmWild.OnFoot(State))
         {
             return false;
         }
         var target = TinyFarmSpatialQueries.SelectInteractionTarget(State, TinyFarmIds.Player, Definitions.Scenes);
-        if (target?.SceneObject?.Value == "wood-exit")
+        if (target?.SceneObject?.Value == "wood-exit" || target?.ForageNode != null)
         {
             inspectedPatch = null;
             return false;

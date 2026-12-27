@@ -144,6 +144,17 @@ wildflowers make Rose. Spinach and clover make Leaf. Each field dye
 costs a grazing portion. The [livestock guide](LIVESTOCK.md#l6--wool--whiskers)
 covers soft fibre, winter care, yarn prices and gifts.
 
+### Into the Green
+
+Once Mara asks for supper, follow the wooden sign on the north bank at
+Riverside. Walk through Bramble Glade to Whisper Wood and press **E**
+beside each plant. Anyone can take this trail. Follow the south paths
+back to Riverside. Each dawn brings a new mix of available plants.
+Green dots mark ripe patches. Leave a thin patch alone to let it recover.
+When the journal says **x2 soon**, wait for tomorrow's double harvest.
+Check your pockets for the habitat, seasons and a villager who likes the find.
+See [The Wild Harvest](FORAGING.md) for the route, values and W1–W10 plan.
+
 ### The Woodland Forager
 
 Use the pig and alpaca pens in the same book. Brush a pig for bristles
@@ -809,6 +820,14 @@ The [kitchen art notes](TinyFarm/Assets/art/kitchen/README.md) cover the home re
 The [giant art notes](TinyFarm/Assets/art/giants/README.md) cover all 24 giant growth sprites.
 
 ## Saves
+
+Version 39 tracks harvesting pressure at each wild patch. Existing finds
+stay in your pockets. Patches picked on the day of the upgrade retain
+that pick, and the rest follow the current season and weather.
+
+Version 38 adds Bramble Glade and twelve new gathering spots. An existing
+save in Whisper Wood remains a hog outing. The on-foot trail returns to
+the glade, and the basket route returns to Spinner's Green.
 
 Version 37 adds the livestock show. Older farms start with an empty
 honours book. Existing animals, retirements and product labels still count.

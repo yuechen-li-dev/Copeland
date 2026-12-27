@@ -65,7 +65,7 @@ public static class TinyFarmShow
     }
 
     public static bool Enabled(TinyFarmState state) => state.Slice?.Fair is not null
-        && state.DefinitionSetId?.StartsWith(Prefix, StringComparison.Ordinal) == true;
+        && (TinyFarmWild.Enabled(state) || state.DefinitionSetId?.StartsWith(Prefix, StringComparison.Ordinal) == true);
 
     public static Retirement? Retired(TinyFarmState state, ShowAnimal animal) =>
         Book(state).Retired.FirstOrDefault(row => row.Animal.Home == animal.Home && row.Animal.HomeDay == animal.HomeDay);

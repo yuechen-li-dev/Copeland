@@ -4,7 +4,8 @@ public static partial class TinyFarmWool
 {
     public static void Validate(TinyFarmState state)
     {
-        if ((state.CurrentScene == Green || state.CurrentScene == TinyFarmWoodland.Wood) && (!Enabled(state) || state.Slice?.Pasture is not { Coop: > 0 }))
+        bool hunting = state.CurrentScene == TinyFarmWoodland.Wood && !TinyFarmWild.OnFoot(state);
+        if ((state.CurrentScene == Green || hunting) && (!Enabled(state) || state.Slice?.Pasture is not { Coop: > 0 }))
         {
             throw new InvalidDataException("Spinner's Green has no approach.");
         }
@@ -12,7 +13,7 @@ public static partial class TinyFarmWool
             .ToDictionary(stack => (stack.Actor, stack.Product), stack => stack.Count);
         if (state.Slice?.Wool is not { } book)
         {
-            if (stacks.Count > 0 || state.CurrentScene == TinyFarmWoodland.Wood)
+            if (stacks.Count > 0 || hunting)
             {
                 throw new InvalidDataException("Unlabelled fibre.");
             }

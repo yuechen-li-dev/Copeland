@@ -73,7 +73,12 @@ public static class TinyFarmFriendships
 
     public static bool CanOffer(TinyFarmDefinitions definitions, ProductId item)
     {
-        bool hasGuild = definitions.Identity.StartsWith(TinyFarmShow.Prefix, StringComparison.Ordinal)
+        bool wild = definitions.Identity.StartsWith(TinyFarmWild.Prefix, StringComparison.Ordinal);
+        if (wild && TinyFarmWild.Patches.Any(patch => patch.Item.Id == item))
+        {
+            return true;
+        }
+        bool hasGuild = wild || definitions.Identity.StartsWith(TinyFarmShow.Prefix, StringComparison.Ordinal)
             || definitions.Identity.StartsWith(TinyFarmNursery.Prefix, StringComparison.Ordinal)
             || definitions.Identity.StartsWith(TinyFarmGuild.Prefix, StringComparison.Ordinal);
         if ((definitions.Identity.StartsWith(TinyFarmProvisioner.Prefix, StringComparison.Ordinal)
@@ -202,6 +207,7 @@ public static class TinyFarmFriendships
         ("bram", "smoked-pheasant" or "amber-pork") => GiftTaste.Loves,
         ("bram", "ivory-truffle" or "black-truffle") => GiftTaste.Loves,
         ("mara", "chanterelle") => GiftTaste.Loves,
+        _ when TinyFarmWild.Patches.Any(p => p.Item.Id == product && p.Favourite == id) => GiftTaste.Likes,
         ("nell", "alpaca-rose" or "alpaca-leaf") => GiftTaste.Loves,
         ("hilda", "bristle-fibre") => GiftTaste.Likes,
         ("ada", "angora-rose" or "angora-leaf") => GiftTaste.Loves,

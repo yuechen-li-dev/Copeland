@@ -668,6 +668,7 @@ public static class TinyFarmChunkedSaveCodec
         TinyFarmNursery.Validate(state);
         TinyFarmBarn.Validate(state);
         TinyFarmDairy.Validate(state);
+        TinyFarmWild.Validate(state);
         TinyFarmWool.Validate(state);
         TinyFarmGuild.Validate(state);
         TinyFarmContests.Validate(state, definitions);

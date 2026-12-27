@@ -9,7 +9,7 @@ namespace TinyFarm.Core.Tests;
 public sealed class TinyFarmCommerceTests
 {
     private static readonly ActorId Player = TinyFarmIds.Player;
-    private readonly TinyFarmDefinitions definitions = TinyFarmShowContent.Load();
+    private readonly TinyFarmDefinitions definitions = TinyFarmWildContent.Load();
 
     [Fact]
     public void StoreChecksVenueHoursAndClerkAndReservesTheSamePacketsAsHome()
@@ -224,7 +224,9 @@ public sealed class TinyFarmCommerceTests
         var wood = TinyFarmChapterUpgrade.AddWoodland(green, TinyFarmWoolContent.Load());
         var guild = TinyFarmChapterUpgrade.AddGuild(wood, TinyFarmGuildContent.Load());
         var nursery = TinyFarmChapterUpgrade.AddNursery(guild, TinyFarmNurseryContent.Load());
-        var updated = TinyFarmChapterUpgrade.AddShow(nursery, definitions);
+        var show = TinyFarmChapterUpgrade.AddShow(nursery, TinyFarmShowContent.Load());
+        var wild = TinyFarmChapterUpgrade.AddWild(show, definitions);
+        var updated = TinyFarmChapterUpgrade.AddRain(wild);
         var state = RoundTrip(updated.Deserialize(schema)!.World);
         Assert.Equal(5, TinyFarmFriendships.Get(state, TinyFarmVillageLife.Nell).Points);
         Assert.Null(state.Slice!.Commerce);

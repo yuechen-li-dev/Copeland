@@ -298,6 +298,7 @@ public static class TinyFarmFrameProjector
                     item.GroundPosition.Value.YUnits)))
             .ToArray();
         TinyFarmRouteView[] routes = scene.Routes
+            .Where(route => scene.Id != TinyFarmWoodland.Wood || TinyFarmOpeningRoutes.IsOpen(state, route.TargetScene))
             .Select(route => new TinyFarmRouteView(
                 route.Id,
                 route.TriggerObject,

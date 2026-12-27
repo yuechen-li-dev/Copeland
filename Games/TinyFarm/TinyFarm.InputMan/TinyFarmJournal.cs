@@ -42,6 +42,80 @@ public sealed partial class TinyFarmGame
         return $"{house.Name} / {TinyFarmLane.Title(work.Project)}";
     }
 
+    private JournalEntry[] WildJournal(SceneId scene)
+    {
+        int day = TinyFarmCalendar.FarmDay(State.Minute);
+        var weather = WildWeather.At(scene, day);
+        string soil = weather.Moisture switch
+        {
+            0 => "dry",
+            1 => "lightly damp",
+            2 => "damp",
+            _ => "soaked"
+        };
+        var rows = new List<JournalEntry> { new($"{weather.Temperature} C   /   {soil} ground") };
+        bool doublesTomorrow = false;
+        bool flushToday = false;
+        bool thin = false;
+        foreach (var patch in TinyFarmWild.Patches.Where(p => p.Node.Scene == scene))
+        {
+            var growth = WildGrowth.Observe(State, patch);
+            bool wait = growth.DoublesTomorrow(patch, day);
+            doublesTomorrow |= wait;
+            flushToday |= growth.Stage == WildStage.Flush;
+            thin |= growth.Pressure > 0 && growth.Stage == WildStage.Ready;
+            string detail = growth.Stage switch
+            {
+                WildStage.Frozen => "frozen",
+                WildStage.Hot => "hot",
+                WildStage.Dry => "dry",
+                WildStage.Dormant => NextSeason(patch, day),
+                WildStage.Resting => $"rest {growth.Pressure - WildGrowth.PickCost + 1}d",
+                WildStage.Flush => $"x2  {patch.Item.SellPrice * 2}c",
+                _ when wait => "x2 soon",
+                _ when growth.Pressure > 0 => "thin",
+                _ => $"{patch.Item.SellPrice}c"
+            };
+            rows.Add(new JournalEntry($"{patch.Item.Name}  /  {detail}",
+                growth.Yield > 0 ? JournalProgress.Done : JournalProgress.Needed));
+        }
+        string tip = "Green dots mark ripe patches.";
+        if (doublesTomorrow)
+        {
+            tip = "x2 soon = double at dawn.";
+        }
+        else if (flushToday)
+        {
+            tip = "Twin clumps give two today.";
+        }
+        else if (thin)
+        {
+            tip = "Leave thin patches to recover.";
+        }
+        else if (weather.Temperature < 0)
+        {
+            tip = "Come back after the thaw.";
+        }
+        rows.Add(new JournalEntry(tip));
+        return rows.ToArray();
+    }
+
+    private static string NextSeason(WildPatch patch, int day)
+    {
+        for (int offset = 1; offset <= 3; offset++)
+        {
+            var season = TinyFarmCalendar.Date(day + offset * TinyFarmCalendar.SeasonLength).Season;
+            if (patch.GrowsIn(season))
+            {
+                return season.ToString();
+            }
+        }
+        return "dormant";
+    }
+
+    private bool RiverGathering => State.CurrentScene == TinyFarmSceneIds.Riverside
+        && TinyFarmWild.Enabled(State) && TinyFarmSupper.IsComplete(State);
+
     public string JournalTitle
     {
         get
@@ -69,6 +143,14 @@ public sealed partial class TinyFarmGame
             if (State.CurrentScene == TinyFarmWoodland.Wood)
             {
                 return "WHISPER WOOD";
+            }
+            if (RiverGathering)
+            {
+                return "RIVERBANK HERBS";
+            }
+            if (State.CurrentScene == TinyFarmWild.Glade)
+            {
+                return "BRAMBLE GLADE";
             }
             if (State.CurrentScene == TinyFarmBarn.Yard)
             {
@@ -187,6 +269,11 @@ public sealed partial class TinyFarmGame
             || State.CurrentScene == TinyFarmSceneIds.DungeonEntrance && TinyFarmGuild.Enabled(State))
         {
             return GuildJournal();
+        }
+        if (State.CurrentScene is SceneId habitat &&
+            (RiverGathering || habitat == TinyFarmWild.Glade || TinyFarmWild.OnFoot(State)))
+        {
+            return WildJournal(habitat);
         }
         if (State.CurrentScene == TinyFarmWoodland.Wood)
         {

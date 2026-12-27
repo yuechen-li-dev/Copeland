@@ -110,7 +110,7 @@ public static class TinyFarmWoodland
         var elders = TinyFarmNursery.Book(state).Retired.Where(row => row.Animal.Home == AnimalHome.Pig).ToArray();
         if (book.Find(FibreKind.Alpaca) is not null && !Introduced(state)
             || book.Brush && pig is not { Gathered: > 0 } && !elders.Any(row => row.Animal.Output > 0)
-            || state.CurrentScene == Wood && pig is not { Adult: true, Meal: not null })
+            || state.CurrentScene == Wood && !TinyFarmWild.OnFoot(state) && pig is not { Adult: true, Meal: not null })
         {
             throw new InvalidDataException("Missing introduction, bristles or woodland companion.");
         }
@@ -139,7 +139,7 @@ public sealed partial class TinyFarmResolver
 {
     private IntentResult ResolveDig(TinyFarmState state, ActorState actor, IntentEnvelope envelope, DigIntent intent)
     {
-        if (!actor.IsPlayer || TinyFarmWoodland.Nearby(state) != intent.Site)
+        if (!actor.IsPlayer || TinyFarmWild.OnFoot(state) || TinyFarmWoodland.Nearby(state) != intent.Site)
         {
             return Rejected(envelope, IntentReason.WrongLocation);
         }

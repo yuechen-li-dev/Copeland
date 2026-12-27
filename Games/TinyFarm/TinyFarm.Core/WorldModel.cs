@@ -136,7 +136,8 @@ public enum ForageNodeAvailability
     Available,
     Depleted
 }
-public sealed record ForageNodeState(ForageNodeId Id, ForageNodeAvailability Availability);
+public sealed record ForageNodeState(ForageNodeId Id, ForageNodeAvailability Availability,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Pressure = 0);
 public sealed record TreeDefinition(
     TreeId Id,
     SceneId Scene,

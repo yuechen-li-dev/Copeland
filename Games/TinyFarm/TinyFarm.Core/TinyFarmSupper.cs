@@ -60,6 +60,19 @@ public static class TinyFarmOpeningRoutes
         {
             return true;
         }
+        if (target == TinyFarmWild.Glade)
+        {
+            return TinyFarmWild.Enabled(state) && TinyFarmSupper.IsRequested(state)
+                && (state.CurrentScene == TinyFarmSceneIds.Riverside || TinyFarmWild.OnFoot(state));
+        }
+        if (target == TinyFarmWoodland.Wood && state.CurrentScene == TinyFarmWild.Glade)
+        {
+            return TinyFarmWild.Enabled(state) && TinyFarmSupper.IsRequested(state);
+        }
+        if (target == TinyFarmWool.Green && TinyFarmWild.OnFoot(state))
+        {
+            return false;
+        }
         if (target == TinyFarmLane.Orchard.Home || target == TinyFarmLane.Harbour.Home)
         {
             var house = target == TinyFarmLane.Orchard.Home ? TinyFarmLane.Orchard : TinyFarmLane.Harbour;

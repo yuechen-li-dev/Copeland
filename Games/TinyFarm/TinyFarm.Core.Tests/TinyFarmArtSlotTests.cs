@@ -26,7 +26,7 @@ public sealed class TinyFarmArtSlotTests
     [Fact]
     public void SlotIdsNameRealObjectsItemsAndActors()
     {
-        TinyFarmDefinitions definitions = TinyFarmShowContent.Load();
+        TinyFarmDefinitions definitions = TinyFarmWildContent.Load();
         TinyFarmState state = TinyFarmVillageLife.Start(definitions);
         var objects = definitions.Scenes.All.SelectMany(scene => scene.Objects).Select(item => item.Id.Value).ToHashSet();
         var nodes = definitions.ForageNodes.Select(node => node.Id.Value).ToHashSet();
