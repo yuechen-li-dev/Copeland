@@ -112,8 +112,9 @@ internal sealed partial class StudioSurface
             await Click(new(Act.Loop));
             await Click(new(Act.Stop));
             await Click(new(Act.Section, 0));
-            await Click(new(Act.Inspect, i));
-            if (i == 4)
+            bool hasAgent = !desk.Session.Decisions.IsEmpty;
+            await Click(new(Act.Inspect, hasAgent ? 4 : i));
+            if (hasAgent)
             {
                 var decision = desk.Session.Decisions.First();
                 var note = desk.Session.Music.Performance.First(n => n.Part == decision.Voice && n.Position == decision.Cue.At);
@@ -121,11 +122,16 @@ internal sealed partial class StudioSurface
             }
             Capture(desk.Session.Name);
         }
+        if (StudioApp.Exclusive)
+        {
+            ArmExclusive();
+            Check(device != null, "Exclusive output did not open");
+        }
         await Click(new(Act.Play));
         await Task.Delay(700);
         Check(desk.Player.Frame > 0, "Audio device did not advance");
         await Click(new(Act.Play));
         Check(!desk.Player.Playing, "Pause");
-        Console.WriteLine($"Native smoke passed, waveOut advanced to frame {desk.Player.Frame}.");
+        Console.WriteLine($"Native smoke passed, {outputName} advanced to frame {desk.Player.Frame}.");
     }
 }

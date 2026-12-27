@@ -20,6 +20,36 @@ public sealed class AdaptiveMusicTests
         return new PreparedMovement(MusicCompiler.Compile(score), rate);
     }
 
+    [Fact]
+    public void AnIndependentScoreCanJoinOnTheSameClockWithoutChangingTheBaseMix()
+    {
+        static CompiledScore Line(string name, int bpm = 100)
+        {
+            var score = new Score(name, Key.DMajor, new Meter(4, 4), bpm, 2);
+            score.Part(name, MusicTone.Pipe).Bar(2).At(0, new Degree(3), 1);
+            return MusicCompiler.Compile(score);
+        }
+
+        var song = Line("Tune");
+        var answer = Line("Answer");
+        var movement = new PreparedMovement(song, 8000, overlay: answer);
+        var reference = new PreparedMovement(song, 8000);
+        float[] Play(PreparedMovement source, string track)
+        {
+            var audio = new float[2 * source.Frames];
+            var mix = new MusicArrangement(track, source, name => name == track ? 1 : 0);
+            new AdaptiveMusic(mix).Render(audio);
+            return audio;
+        }
+
+        var baseline = Play(reference, "Tune");
+        Assert.Contains(baseline, sample => sample != 0);
+        Assert.Equal(baseline, Play(movement, "Tune"));
+        Assert.Equal(baseline, Play(movement, "Answer"));
+        Assert.Throws<MusicDiagnosticException>(() => new PreparedMovement(song, 8000, overlay: song));
+        Assert.Throws<ArgumentException>(() => new PreparedMovement(song, 8000, overlay: Line("Fast", 101)));
+    }
+
     [Theory]
     [InlineData(MusicBoundary.Immediate, 17)]
     [InlineData(MusicBoundary.Beat, 7273)]

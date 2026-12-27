@@ -9,6 +9,37 @@ public sealed class TinyFarmLaneTests
     private static readonly ActorId Player = TinyFarmIds.Player;
     private readonly TinyFarmDefinitions definitions = TinyFarmShowContent.Load();
 
+    [Theory]
+    [InlineData(LaneProject.Glasshouse, LaneProject.Post)]
+    [InlineData(LaneProject.Wheel, LaneProject.Market)]
+    public void MusicFollowsMoveInDawnsAndRestoringEarlierSaves(LaneProject first, LaneProject second)
+    {
+        var state = Visit();
+        var square = state.ActorScene(Player);
+        SetMoney(state, 45);
+        state.MutableInventoryStacks.Add(new InventoryStack(Player, Flour, 1));
+        state.MutableInventoryStacks.Add(new InventoryStack(Player, TinyFarmIds.Turnip, 2));
+        state = Act(state, new RestoreCottageIntent(first, 1));
+        var building = RoundTrip(state);
+        Assert.Equal(Households.None, VillageSound.Observe(state, false).Residents);
+        state = Dawn(state);
+        state.MutableActorScenes[state.ActorSceneIndex(Player)] = square;
+        int index = state.MutableActors.FindIndex(actor => actor.Id == Player);
+        state.MutableActors[index] = state.Actor(Player) with { Location = TinyFarmIds.TownSquare };
+        state.Minute += 190;
+        state = Act(state, new RestoreCottageIntent(second, 2));
+        Assert.Equal(Households.None, VillageSound.Observe(state, false).Residents);
+
+        var one = RoundTrip(Dawn(state));
+        var firstVoice = TinyFarmLane.House(first) == TinyFarmLane.Orchard ? Households.Iona : Households.Corin;
+        Assert.Equal(firstVoice, VillageSound.Observe(one, false).Residents);
+        var both = RoundTrip(Dawn(one.DeepCopy()));
+        Assert.Equal(Households.Both, VillageSound.Observe(both, false).Residents);
+        Assert.Equal(Households.None, VillageSound.Observe(both, true).Residents);
+        Assert.Equal(firstVoice, VillageSound.Observe(RoundTrip(one), false).Residents);
+        Assert.Equal(Households.None, VillageSound.Observe(RoundTrip(building), false).Residents);
+    }
+
     [Fact]
     public void PaymentIsAtomicAndOnlyTheChosenHouseOpensAfterTwoDawns()
     {

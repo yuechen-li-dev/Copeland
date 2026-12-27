@@ -1,6 +1,6 @@
 # Aurelian.Audio.Live
 
-A small .NET 10 library for device-driven playback of aligned stereo stems. It has no package or device dependencies. Musica Studio uses it for both the live desk and WAV export. Aurelian's game runtime continues to own game voices, buses and cues.
+A small .NET 10 library for device-driven playback of aligned stereo stems. The mixer is portable and has no package dependencies. An optional Windows output drives it directly from WASAPI. Musica Studio uses the mixer for both the live desk and WAV export. Aurelian's game runtime continues to own game voices, buses and cues.
 
 ## A two-track performance
 
@@ -33,7 +33,55 @@ Prepare decoded, finite, equal-length stereo PCM at the device rate before start
 * `RenderedFrames` advances through silence. `SourceFrame` stops on pause and wraps at the exclusive loop end. Ramps advance in source playback frames, continuing across loop boundaries. A command scheduled inside a buffer splits rendering at that frame. The callback snapshots the queue tail on entry. A late command takes effect at the first available frame and increments `LateCommands`. Leave the producer some lookahead.
 * Gains range from −120 to +24 dB. Stereo balance runs from −1 to +1. Mute takes priority over solo. The output saturates at ±1. Optional edge fades taper both sides of the loop. Rendering never resamples or changes source data.
 
-## Verification
+## Low-latency playback on Windows
+
+```powershell
+dotnet run --project tools/Musica.Studio -c Release
+dotnet run --project tools/Musica.Studio -c Release -- --exclusive
+```
+
+The desk opens shared WASAPI on first play. It requests the minimum engine period on the default multimedia endpoint and renders one period ahead. This path needs stereo float at 48 kHz. The desk falls back to WaveOut if the endpoint cannot open in that format.
+
+**Exclusive mode interrupts other apps on the same endpoint.** The desk opens it ahead of the first Play and keeps it open across pauses. Close the desk to release it. The device must support exclusive stereo PCM32 at 48 kHz. Studio attenuates its exclusive monitor by about 30 dB because Windows software volume controls may be bypassed. Exports keep the original levels. A failed exclusive open reports an error.
+
+```csharp
+// Windows only. The caller owns the output and the source levels.
+using var output = new WasapiOutput(player.Render, exclusive: true);
+player.TryPlay();
+// Keep output alive while posting controls. Check output.Failure on the control thread.
+```
+
+The exclusive path uses a dedicated MMCSS Pro Audio thread. A one-shot high-resolution timer requests a wake after 750 µs. At each wake it asks the driver for actual queue padding and renders only the deficit to 224 frames (4.67 ms). The driver can grant a larger buffer without forcing a full buffer of latency. The output copies from preallocated scratch memory and keeps the stream running through silence. No spin loop, global timer changes or process-wide GC settings are needed by the device. The caller must fill every sample, keep work bounded and dispose from outside the render thread.
+
+### Reproduce the 5 ms experiment
+
+```powershell
+dotnet run --project tools/Musica.Studio -c Release -- --latency-check shared
+dotnet run --project tools/Musica.Studio -c Release -- --latency-check exclusive
+```
+
+Each command plays two quiet 10-second excerpts of the six-stem *Market Day Reel*. The isolated process first uses ordinary GC, then a bounded 16 MiB no-GC region. Each pass warms up for 750 ms. The producer posts unscheduled mix, pause and resume commands. The observer associates each applied command with its first submitted packet. A resume must follow silence and actually produce a signal. Test attenuation is about 36 dB.
+
+The estimate starts immediately before posting the command. After release, WASAPI supplies a paired stream position and performance-counter timestamp. Add the unplayed frame duration to that timestamp and subtract the command time. Convert position using the reported clock frequency, which can differ from the source sample rate. For Play, add the offset to the first frame above 0.00001 before attenuation. See [IAudioClock.GetPosition](https://learn.microsoft.com/en-us/windows/win32/api/audioclient/nf-audioclient-iaudioclock-getposition) and [IAudioClient.GetCurrentPadding](https://learn.microsoft.com/en-us/windows/win32/api/audioclient/nf-audioclient-iaudioclient-getcurrentpadding).
+
+The exclusive check fails on any response over 5 ms or an observed empty queue. Both modes check clock progress against wall time, packet budgets, control delivery and managed render allocations. Shared mode consumes a period at a time, so zero padding on a shared wake is normal. These checks cannot detect every downstream glitch.
+
+### Observed results
+
+Windows 11 Pro build 26300, Ryzen 7 7700X, .NET 10 Release, Headphones (High Definition Audio Device), 48 kHz stereo. The exclusive driver granted 512 frames. The shared engine granted a 128-frame period and 280-frame capacity. Times below are in milliseconds.
+
+| Output | GC | Controls | Control p50 | Control p99 | Control max | Resumes | First signal max | Render + submit p99 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Shared | Ordinary | 632 | 7.0740 | 8.5966 | 8.6394 | 79 | 8.5906 | 0.0103 |
+| Shared | Guarded | 631 | 7.0927 | 8.5986 | 8.6113 | 79 | 8.5343 | 0.0101 |
+| Exclusive | Ordinary | 643 | 3.8668 | 4.6748 | 4.6814 | 80 | 4.6767 | 0.0165 |
+| Exclusive | Guarded | 640 | 3.6421 | 4.6734 | 4.6820 | 80 | 4.6750 | 0.0168 |
+
+An initial 168-frame exclusive trial failed. A 4.51 ms scheduling gap drained its 3.5 ms queue. Raising the target to 224 frames and using high MMCSS task priority left the queue nonempty across 19,702 measured refills, including a 4.513 ms wake gap. The smallest observed remaining lead at submission was just 0.126 ms. Both exclusive windows reported zero process allocations and zero GC pause time. All four runs reported zero managed render allocations.
+
+These are **warm control-to-output-clock estimates**. They exclude device opening, input scanning, UI delivery, converter and acoustic delay. A physical loopback or external measurement is needed for end-to-end latency. The short runs do not establish a worst-case scheduling bound, performance under GC pressure or a benefit from disabling GC.
+
+## Mixer and historical WaveOut verification
 
 ```powershell
 dotnet test tests/Aurelian/Aurelian.Audio.Live.Tests -c Release

@@ -5,6 +5,40 @@ namespace Musica.Studio;
 /// <summary>Print the four movements and a matched comparison using the actual desk transport.</summary>
 internal static class Concert
 {
+    public static void Counterpoint(string directory)
+    {
+        var study = Session.Load(5);
+        study.Export(directory);
+        var options = new System.Text.Json.JsonSerializerOptions { WriteIndented = true };
+        File.WriteAllText(Path.Combine(directory, "Spring.decisions.json"),
+            System.Text.Json.JsonSerializer.Serialize(study.Decisions, options));
+
+        var format = new WaveFormat(Session.Rate, 16, 2);
+        using var listening = new WaveFileWriter(Path.Combine(directory, "Two-Banks.wav"), format);
+        float[] breath = new float[Session.Rate];
+        int phrase = study.Frame(8 * study.BeatsPerBar);
+        void Excerpt(string label, Func<string, bool> include)
+        {
+            foreach (var track in study.Tracks)
+            {
+                track.Muted = !include(track.Name);
+            }
+            Console.WriteLine($"{listening.TotalTime.TotalSeconds:F3}s   {label}");
+            Print(study, listening, phrase, fadeMs: 190, tailMs: 40);
+            listening.WriteSamples(breath, 0, breath.Length);
+        }
+
+        Excerpt("Original spring", name => name != "Cello");
+        Excerpt("Cello alone", name => name == "Cello");
+        Excerpt("Flute and cello", name => name is "Flute" or "Cello");
+        foreach (var track in study.Tracks)
+        {
+            track.Muted = false;
+        }
+        Console.WriteLine($"{listening.TotalTime.TotalSeconds:F3}s   Full arrangement");
+        Print(study, listening, study.Frames, fadeMs: 650);
+    }
+
     public static void Export(string directory)
     {
         Directory.CreateDirectory(directory);

@@ -57,6 +57,28 @@ if (overtureOption >= 0)
     return;
 }
 
+int neighboursOption = Array.IndexOf(args, "--render-neighbours");
+if (neighboursOption >= 0)
+{
+    if (neighboursOption + 1 >= args.Length)
+    {
+        throw new ArgumentException("--render-neighbours requires an output directory.");
+    }
+    WillowmerePreview.WriteNeighbours(Path.GetFullPath(args[neighboursOption + 1]));
+    return;
+}
+
+int laneMusicOption = Array.IndexOf(args, "--render-east-lane");
+if (laneMusicOption >= 0)
+{
+    if (laneMusicOption + 1 >= args.Length)
+    {
+        throw new ArgumentException("--render-east-lane requires an output directory.");
+    }
+    WillowmerePreview.WriteEastLane(Path.GetFullPath(args[laneMusicOption + 1]));
+    return;
+}
+
 int suiteOption = Array.IndexOf(args, "--render-willowmere");
 if (suiteOption >= 0)
 {

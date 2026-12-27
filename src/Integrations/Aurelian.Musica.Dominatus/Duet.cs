@@ -23,45 +23,96 @@ public static class Duet
         {
             throw new ArgumentException("Expected harmony, distinct players in separate registers and a valid strategy.");
         }
-        var scale = Enumerable.Range(1, 7).Select(i => score.Key.Resolve(new Degree(i)).Midi % 12).ToHashSet();
+        var scale = Scale(score);
         var bass = new Player(lower);
         var treble = new Player(upper);
-        var schedule = Prepare(score, bass, treble).Concat(Prepare(score, treble, bass))
+        var schedule = Prepare(score, bass).Concat(Prepare(score, treble))
             .OrderBy(attack => attack.Start).ToArray();
         var result = ImmutableArray.CreateBuilder<Decision>();
         // Stable sort gives the lower player the initiative on simultaneous attacks.
         foreach (Attack attack in schedule)
         {
             Player player = attack.Player;
-            Player other = attack.Other;
+            Player other = player == bass ? treble : bass;
             int? partner = strategy == Strategy.Dominatus && other.Release > attack.Start ? other.Last : null;
-            int[] pitches = Choices(attack, scale, strategy);
-            var observation = new Observation(pitches, attack.Chord, attack.Cue.Target,
-                player.Last, player.Move, partner, player.Heard);
-            int index = 0;
-            ImmutableArray<Candidate> candidates = [];
-            if (strategy != Strategy.NearestChordTone)
-            {
-                Duration elapsed = player.Last.HasValue ? attack.Start - player.LastStart : attack.Cue.Gate;
-                float seconds = (float)(elapsed.ToBeats() * 60 / score.Bpm);
-                Choice choice = player.Brain.Think(observation, seconds);
-                index = (int)choice;
-                candidates = [.. pitches.Select((midi, i) => new Candidate(midi, player.Brain.Score((Choice)i)))];
-            }
-            int pitch = pitches[index];
-            result.Add(new Decision(player.Line.Name, attack.Cue, attack.Chord.Index, partner, pitch, candidates));
-            player.Move = pitch - (player.Last ?? pitch);
-            player.Last = pitch;
-            player.LastStart = attack.Start;
-            player.Release = attack.Start + attack.Cue.Gate;
-            player.Resolve = !attack.Chord.PitchClasses.Contains(pitch % 12);
-            player.Heard = partner;
+            var decision = Choose(attack, scale, strategy, score.Bpm, partner);
+            result.Add(decision);
             if (strategy == Strategy.Dominatus && other.LastStart == attack.Start && other.Last.HasValue)
             {
-                other.Heard = pitch;
+                other.Heard = decision.Midi;
             }
         }
         return result.ToImmutable();
+    }
+
+    /// <summary>Write one answer to a monophonic selection of the score, before performance timing.
+    /// The original pitches, including non-chord tones, take priority on simultaneous attacks.</summary>
+    public static ImmutableArray<Decision> Answer(Score score, Line answer, Func<PerformedNote, bool> melody)
+    {
+        ArgumentNullException.ThrowIfNull(melody);
+        if (score.Harmony.IsDefaultOrEmpty)
+        {
+            throw new ArgumentException("An answer needs a harmonic chart.", nameof(score));
+        }
+        var written = MusicCompiler.Compile(score);
+        var lead = written.Performance.Where(melody).OrderBy(note => note.Start).ToArray();
+        if (lead.Length == 0 || written.Score.Parts.Any(part => part.Name == answer.Name))
+        {
+            throw new ArgumentException("Select a melody and give its answer a distinct name.");
+        }
+        for (int i = 1; i < lead.Length; i++)
+        {
+            if (lead[i - 1].Start + lead[i - 1].Gate > lead[i].Start)
+            {
+                throw new ArgumentException($"Overlapping melody notes at {lead[i].Position}.", nameof(melody));
+            }
+        }
+
+        var player = new Player(answer);
+        var scale = Scale(score);
+        int cursor = 0;
+        var result = ImmutableArray.CreateBuilder<Decision>();
+        foreach (var attack in Prepare(score, player))
+        {
+            while (cursor < lead.Length && lead[cursor].Start + lead[cursor].Gate <= attack.Start)
+            {
+                cursor++;
+            }
+            int? partner = cursor < lead.Length && lead[cursor].Start <= attack.Start
+                ? lead[cursor].Pitch.Midi : null;
+            result.Add(Choose(attack, scale, Strategy.Dominatus, score.Bpm, partner));
+        }
+        return result.ToImmutable();
+    }
+
+    private static HashSet<int> Scale(Score score) =>
+        Enumerable.Range(1, 7).Select(i => score.Key.Resolve(new Degree(i)).Midi % 12).ToHashSet();
+
+    private static Decision Choose(Attack attack, HashSet<int> scale, Strategy strategy, int bpm, int? partner)
+    {
+        var player = attack.Player;
+        int[] pitches = Choices(attack, scale, strategy);
+        var observation = new Observation(pitches, attack.Chord, attack.Cue.Target,
+            player.Last, player.Move, partner, player.Heard);
+        int index = 0;
+        ImmutableArray<Candidate> candidates = [];
+        if (strategy != Strategy.NearestChordTone)
+        {
+            Duration elapsed = player.Last.HasValue ? attack.Start - player.LastStart : attack.Cue.Gate;
+            float seconds = (float)(elapsed.ToBeats() * 60 / bpm);
+            Choice choice = player.Brain.Think(observation, seconds);
+            index = (int)choice;
+            candidates = [.. pitches.Select((midi, i) => new Candidate(midi, player.Brain.Score((Choice)i)))];
+        }
+        int pitch = pitches[index];
+        var decision = new Decision(player.Line.Name, attack.Cue, attack.Chord.Index, partner, pitch, candidates);
+        player.Move = pitch - (player.Last ?? pitch);
+        player.Last = pitch;
+        player.LastStart = attack.Start;
+        player.Release = attack.Start + attack.Cue.Gate;
+        player.Resolve = !attack.Chord.PitchClasses.Contains(pitch % 12);
+        player.Heard = partner;
+        return decision;
     }
 
     private sealed class Player(Line line)
@@ -74,10 +125,10 @@ public static class Duet
         public bool Resolve;
     }
 
-    private sealed record Attack(Player Player, Player Other, Cue Cue, Duration Start,
+    private sealed record Attack(Player Player, Cue Cue, Duration Start,
         HarmonicSlot Chord, ImmutableArray<int> Notes, ImmutableArray<int> Resolution);
 
-    private static IEnumerable<Attack> Prepare(Score score, Player player, Player other)
+    private static IEnumerable<Attack> Prepare(Score score, Player player)
     {
         Line line = player.Line;
         if (line.Low < 0 || line.High > 127 || line.Low > line.High || line.Cues.IsDefault)
@@ -118,7 +169,7 @@ public static class Duet
             {
                 throw new ArgumentException($"No chord tone in {line.Name} at {cue.At}.");
             }
-            var current = new Attack(player, other, cue, start, chord, notes.ToImmutable(), []);
+            var current = new Attack(player, cue, start, chord, notes.ToImmutable(), []);
             if (previous != null)
             {
                 yield return previous with { Resolution = start == release ? current.Notes : [] };

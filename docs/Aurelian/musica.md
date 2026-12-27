@@ -83,6 +83,68 @@ The 92-second WAV goes through the game Music bus. The accompanying TSV records 
 | 47–69 s | Autumn in the woods, evening in the cellar and the burrow entrance |
 | 69–92 s | Winter snowfall and a quiet homecoming |
 
+### Within Earshot
+
+```powershell
+dotnet run -c Release --project Games/TinyFarm/TinyFarm -- --render-neighbours artifacts/local/musica/neighbours
+```
+
+**Six-Greetings.wav** repeats bars 9–12 of spring in the square. The first pass has no visitors.
+Each subsequent pass features one close friend beside you. Listen for the call slightly left and
+the answer slightly right.
+
+| Start | Villager | Call | Friendship answer |
+| --- | --- | --- | --- |
+| 0:08 | Ada | Plucked low and high notes turn like the mill wheel | Piano fills the gaps |
+| 0:16 | Bram | A low accordion pickup opens into a tavern tune | Clarinet settles back home |
+| 0:23 | Nell | Three spaced ferry bells | Flute underneath the bells |
+| 0:31 | Elias | Clarinet tumbling downriver | Piano climbing against the current |
+| 0:39 | Mara | A flute turn that opens into a long note | Fiddle replies an octave below |
+| 0:47 | Sela | Two short fiddle calls and a leap | Plucked strings on the offbeats |
+
+**At-Brams-Table.wav** holds two bars constant so you can hear distance and friendship separately.
+The first three passes move from distant to near to beside Bram, all at zero points. Stay beside
+him for the last three passes at 8, 16 and 24 points. Listen for the clarinet at 0:12.
+
+**Within-Earshot.wav** scripts encounters through the game director and Music bus. At 0:05 Ada
+approaches. At 0:15 she becomes a friend and at 0:22 a close friend. Bram joins at 0:29.
+At 0:36 both leave. Follow Sela into summer, Mara and Elias into autumn, then Nell into winter.
+At 1:27 listen for Nell and Elias at the fair with both East Lane families. At 1:40 the visitors
+move out of range while East Lane keeps playing. All three previews include TSV cue sheets.
+
+[VillageCompany](../../Games/TinyFarm/TinyFarm/VillageCompany.cs) follows the scheduled actors in
+the player's scene. The six-tile outer band carries a distant call. Within three tiles you can hear
+the answer from 8 friendship points, stronger at 16 and at full strength at 24. The call is clearest
+within interaction range. The two nearest play, with the conversation partner taking priority and
+the second player at 48% gain. Changes enter on the next beat with an eighth-note fade, even at the
+fair. The [native friendship tour](../../Games/TinyFarm/Playtests/friends-native.json) checks the
+audible arrangement after conversation and gifts.
+
+[WillowmereNeighbours](../../Games/TinyFarm/TinyFarm/WillowmereNeighbours.cs) resolves the two-bar
+phrases against each seasonal chord chart. A separately compiled score gives the twelve parts their
+own MIDI channels. PreparedMovement renders them dry up front and shares the transport with the suite
+and recorded take. This trades memory for instant access to every voice without synthesis during playback.
+
+### East Lane · Household counterpoint
+
+```powershell
+dotnet run -c Release --project Games/TinyFarm/TinyFarm -- --render-east-lane artifacts/local/musica/east-lane
+```
+
+**Four-Springs.wav** repeats the same eight bars in the square. Compare the original ensemble at 0:00, Iona at 0:15, Corin at 0:30 and both at 0:45. Each excerpt goes through the adaptive mixer at the same starting bar. **A-Year-on-East-Lane.wav** runs a continuous scripted journey through TinyFarm's Music bus. The accompanying TSV files give exact cue times.
+
+| Time in the journey | Listen for |
+| --- | --- |
+| 0:00–0:29 | The original village, then Corin at bar 5 and Iona at bar 9 while the harp rests |
+| 0:29–0:44 | The fair enters at bar 17 with both signatures and accordion |
+| 0:44–0:58 | Summer in Iona's cottage, then the full square |
+| 0:58–1:14 | Autumn in Corin's cottage, then rain by the river |
+| 1:14–1:51 | Winter in the woods and a final fair in the snow season |
+
+[EastLaneDuet](../../Games/TinyFarm/TinyFarm/EastLaneDuet.cs) writes two parts against the current season's harmonic chart. The celesta climbs 1–3–5 and folds back to 3. The cello falls a fifth from 5 to 1, then lifts to 3. Each plays its signature at bars 1 and 17. Between those statements, the Dominatus players choose pitches using their own melodic histories and each other's sounding notes. The duet is computed once during movement preparation. The game can bring either line into the mix at any bar, in either order, without changing the other player's notes.
+
+[TinyFarmLane.MovedIn](../../Games/TinyFarm/TinyFarm.Core/TinyFarmLane.cs) determines which parts are available. Scaffolding is silent. Either project for a given house unlocks the same voice two dawns after payment. Loading an earlier save restores that stage's ensemble. Each cottage features its resident, the woods favour Iona, and the river favours Corin. The square and fair ease back some of the accompaniment when both play. The [native East Lane tour](../../Games/TinyFarm/Playtests/lane-native.json) checks these arrangement changes on the actual restoration route.
+
 ### Author an adaptive cue
 
 ```csharp
@@ -276,6 +338,20 @@ File.WriteAllBytes("Frost.mid", music.ToMidi());
 - [VoiceLeading.Plan](../../src/Aurelian/Aurelian.Musica/VoiceLeading.cs) searches complete, strictly ascending voicings in the inclusive MIDI range. Choose three or four voices, using four for seventh chords. A fourth voice doubles a triad member. Pin a whole chord by zero-based change index. Dynamic programming minimizes motion, parallel perfect intervals and distance from the register center over the whole chart. It can anticipate a later pin. There is no cost for the transition from the end back to bar one.
 - [Patterns](../../src/Aurelian/Aurelian.Musica/Accompaniment.cs) run once per change. The section at its attack selects the pattern. A custom `new Pattern("Echo", 4, [new Hit(0, 0, 3), new Hit(3, 2, 1, .7f)])` divides a change into four equal steps. Hit arguments give onset step, voice from the bottom, gate in steps and velocity. `Hit.All`, `Hit.Root` and `Hit.Fifth` select the full chord or a particular member regardless of inversion. The bass pattern plays root and fifth. Use voice 0 for the realized bass instead.
 - A part may also play authored notes or phrases. Follow a performed note's `Harmony.Slot` to `Score.Harmony` and the part's `Voicings`. `Hit` and `Voice` identify the pattern attack and realized pitch. Diagnostics `MUS1300–1304` cover chart duration, symbols, register settings, infeasible voicings and pattern errors.
+
+### Spring II · Two Banks
+
+In the Conductor’s Desk, open **Spring II** and select **Agents**. Click a cyan cello note to see which wind pitch the agent heard, the chosen note and its alternatives. Mute the cello to hear the original Spring arrangement, including the recorded harp. This study leaves the game soundtrack unchanged.
+
+```powershell
+dotnet run -c Release --project tools/Musica.Studio -- --spring-counterpoint artifacts/local/musica/counterpoint
+```
+
+The command exports the complete 24-bar mix, MIDI, MIR, recording edits and a decision trace. In `Two-Banks.wav`, hear the original opening at 0:00, cello alone at 0:15, flute and cello at 0:30 and the full study at 0:45. Only the mixer controls change between the excerpts.
+
+[SpringCounterpoint](../../Games/TinyFarm/TinyFarm/WillowmereSuite.cs) gives the cello an independent rhythm, register targets, dynamics and a few required chord members. Listen for three even bows against two dotted beats in the bridge. [Duet.Answer](../../src/Integrations/Aurelian.Musica.Dominatus/Duet.cs) compiles the existing score, follows a single line selected from its written notes and asks the same Dominatus player as Rooks to choose pitches for the reply. The clarinet carries the tune in bars 9–12 and the flute leads elsewhere. Only the cello line is generated.
+
+The player hears the lead at each attack, including non-chord tones, simultaneous entries and rests. It does not look ahead for changes under a held note. Audition sustained intervals and adjust the rhythm or targets before applying expressive timing. Select a monophonic passage, since overlapping lead notes would leave the partner pitch ambiguous.
 
 ### The Rooks of February · an experiment in counterpoint
 

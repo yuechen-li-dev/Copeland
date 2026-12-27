@@ -14,7 +14,7 @@
     <PackageReference Include="NAudio" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="$(TinyFarm)/WillowmereSuite.cs;$(TinyFarm)/WillowmereRecordings.cs;$(TinyFarm)/FebruaryRooks.cs;$(TinyFarm)/GuitarPerformances.cs;$(TinyFarm)/OrchardBank.cs;$(TinyFarm)/DuetRoom.cs" Link="Repertoire/%(Filename)%(Extension)" />
+    <Compile Include="$(TinyFarm)/WillowmereSuite.cs;$(TinyFarm)/EastLaneDuet.cs;$(TinyFarm)/WillowmereRecordings.cs;$(TinyFarm)/FebruaryRooks.cs;$(TinyFarm)/GuitarPerformances.cs;$(TinyFarm)/OrchardBank.cs;$(TinyFarm)/DuetRoom.cs" Link="Repertoire/%(Filename)%(Extension)" />
     <Content Include="$(TinyFarm)/Assets/Music/**/*" Link="Assets/Music/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

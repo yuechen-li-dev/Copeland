@@ -1,5 +1,7 @@
+using System.Collections.Immutable;
 using Aurelian.Audio;
 using Aurelian.Musica;
+using Aurelian.Musica.Counterpoint;
 
 namespace TinyFarm;
 
@@ -34,7 +36,97 @@ internal static class WillowmereSuite
         return new Phrase(title, [.. steps]);
     }
 
-    public static CompiledScore Spring(InstrumentBank bank, bool adaptive = false)
+    public static CompiledScore Spring(InstrumentBank bank, bool adaptive = false) =>
+        Perform(SpringScore(), bank, 31, .95f, adaptive);
+
+    public static (CompiledScore Music, ImmutableArray<Decision> Trace) SpringCounterpoint(InstrumentBank bank)
+    {
+        var score = SpringScore();
+        var trace = Duet.Answer(score, SpringCello(), note =>
+            note.Position.Bar is >= 9 and <= 12 ? note.Part == "Clarinet" : note.Part == "Flute");
+        var cello = score.Part("Cello", MusicTone.Bass);
+        foreach (var choice in trace)
+        {
+            var cue = choice.Cue;
+            cello.Bar(cue.At.Bar).At(cue.At.Offset, new Pitch(choice.Midi), cue.Gate, cue.Velocity * .81f, .30f);
+        }
+        return (Perform(score, bank, 31, .95f, adaptive: false), trace);
+    }
+
+    // The cellist gets a rhythm and a register contour. Dominatus chooses each sounding pitch.
+    private static Line SpringCello()
+    {
+        var cues = new List<Cue>();
+        void Bow(int bar, int eighth, int length, int target, float strength = .61f, int? land = null)
+        {
+            var at = new Position(bar, new Duration(eighth, 2));
+            cues.Add(new Cue(at, new Duration(length, 2), target, strength,
+                Ornament: length == 1, CadenceMember: land));
+        }
+
+        // Wait for the flute's high B, then rise underneath it. Answer its rests across the bar line.
+        Bow(1, 2, 3, 50);
+        Bow(1, 5, 1, 54, .46f);
+        Bow(2, 0, 2, 59, land: 0);
+        Bow(2, 2, 2, 54);
+        Bow(2, 4, 3, 59, .64f, land: 0);
+        Bow(3, 1, 2, 55);
+        Bow(3, 3, 2, 59);
+        Bow(4, 1, 3, 49);
+        Bow(4, 4, 1, 54, .45f);
+        Bow(4, 5, 1, 55, .48f);
+        Bow(5, 0, 4, 57, .7f);
+        Bow(5, 4, 2, 54);
+        Bow(6, 0, 3, 50);
+        Bow(6, 3, 2, 54);
+        Bow(7, 1, 2, 52);
+        Bow(7, 3, 2, 59);
+        Bow(7, 5, 1, 55, .5f);
+        Bow(8, 0, 3, 49, .58f);
+        Bow(8, 4, 2, 52, .5f);
+
+        // Three even bows against each pair of dotted beats. The clarinet takes the lead.
+        Bow(9, 0, 2, 59);
+        Bow(9, 2, 2, 55);
+        Bow(9, 4, 2, 59);
+        Bow(10, 0, 3, 57);
+        Bow(10, 3, 1, 59, .47f);
+        Bow(10, 4, 2, 62);
+        Bow(11, 0, 2, 59);
+        Bow(11, 2, 2, 55);
+        Bow(11, 4, 2, 52);
+        Bow(12, 0, 4, 50);
+        Bow(12, 4, 1, 55, .51f);
+        Bow(12, 5, 1, 57, .54f);
+        Bow(13, 0, 3, 59, .7f);
+        Bow(13, 3, 2, 55);
+        Bow(13, 5, 1, 52, .46f);
+        Bow(14, 0, 3, 49);
+        Bow(14, 3, 3, 57);
+        Bow(15, 0, 2, 55);
+        Bow(15, 2, 2, 59);
+        Bow(15, 4, 2, 55);
+        Bow(16, 0, 3, 57, .6f, land: 0);
+        Bow(16, 4, 2, 49, .48f, land: 1);
+
+        // Leave room for the harmonised winds, then climb out of their last breath.
+        Bow(17, 2, 3, 50, .55f);
+        Bow(17, 5, 1, 54, .43f);
+        Bow(18, 0, 4, 59, .53f, land: 0);
+        Bow(20, 5, 1, 52, .49f);
+        Bow(21, 0, 3, 54);
+        Bow(21, 3, 2, 57);
+        Bow(21, 5, 1, 59, .49f);
+        Bow(22, 0, 2, 62, .69f);
+        Bow(22, 2, 2, 59);
+        Bow(22, 4, 2, 55);
+        Bow(23, 0, 3, 52);
+        Bow(23, 3, 2, 49, .62f, land: 1);
+        Bow(24, 0, 5, 50, .66f, land: 0);
+        return new Line("Cello", 48, 62, [.. cues]);
+    }
+
+    private static Score SpringScore()
     {
         var score = new Score(SpringTitle, Key.DMajor, new Meter(6, 8), 99, 24);
         var brook = score.Section("First rain", 8);
@@ -70,7 +162,7 @@ internal static class WillowmereSuite
         score.Part("Pizzicato", MusicTone.Bass).Accompany(new(Pattern.Bass, new Voicing(36, 56), .72f, .08f));
         score.Part("Violas", MusicTone.Pipe).Accompany(
             new Accompaniment(Pattern.Rest, new Voicing(50, 71), .21f, .38f).During(clear, Pattern.Block));
-        return Perform(score, bank, 31, .95f, adaptive);
+        return score;
     }
 
     public static CompiledScore Summer(InstrumentBank bank, bool adaptive = false)
@@ -237,6 +329,7 @@ internal static class WillowmereSuite
         if (adaptive)
         {
             AddVillageParts(score);
+            EastLaneDuet.AddTo(score);
         }
         var plan = new PerformancePlan(seed, Gain: gain, VelocityKnee: .9f).Conduct(
             new Gesture(1, .89f), new Gesture(5, 1.05f, -23), new Gesture(8, .83f, 22),
@@ -250,13 +343,15 @@ internal static class WillowmereSuite
             {
                 "Flute" or "Clarinet" => new(TimingMs: 10, Dynamics: .06f, Gate: .94f),
                 "Fiddle" => new(TimingMs: 6, Dynamics: .08f, Gate: .89f, Accent: .09f),
-                "Violas" or "Cello" => new(DelayMs: -15, TimingMs: 6, Gate: 1.03f),
+                "Violas" or "Cello" or EastLaneDuet.Harbour => new(DelayMs: -15, TimingMs: 6, Gate: 1.03f),
                 "Drums" => new(TimingMs: 4, Dynamics: .08f, Accent: .08f),
                 _ => new(TimingMs: 8, Dynamics: .065f, Accent: .06f)
             };
             plan = plan.ForPart(part.Name, feel);
             float level = part.Name switch
             {
+                EastLaneDuet.Orchard => .74f,
+                EastLaneDuet.Harbour => .72f,
                 "Violas" => .7f,
                 "Cello" => .78f,
                 "Piano" => 1.24f,
@@ -266,7 +361,8 @@ internal static class WillowmereSuite
             };
             string patch = part.Name switch
             {
-                "Droplets" => "Celesta",
+                "Droplets" or EastLaneDuet.Orchard => "Celesta",
+                EastLaneDuet.Harbour => "Cello",
                 "Bunting" => "Accordion",
                 _ => part.Name
             };

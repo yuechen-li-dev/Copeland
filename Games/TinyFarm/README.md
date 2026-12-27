@@ -635,7 +635,14 @@ volume and save slots. Escape pauses, or closes TinyFarm's own screens and conve
 
 The [Willowmere Suite](../../docs/Aurelian/musica.md#m7--adaptive-arrangements) plays by default. Each season
 has its own movement. Walk from the farm to the river on a rainy day, go inside in the evening or visit the
-town square on day 21 to hear the arrangement change. The Music slider controls the entire ensemble.
+town square on day 21 to hear the arrangement change. Once the [East Lane households](../../docs/Aurelian/musica.md#east-lane--household-counterpoint)
+move in, listen for Iona's celesta in the woods and Corin's cello by the water. Visit their cottages
+to hear each part clearly, then meet in the square for the duet.
+
+The [original six villagers](../../docs/Aurelian/musica.md#within-earshot) carry their music with them.
+Walk towards Ada to hear her plucked mill wheel come into focus. Once you're friends, stay within three
+tiles to hear the piano answer her. The nearest two villagers can play together, with the person you're
+talking to taking the lead. The Music slider controls the entire ensemble.
 Launch with `--first-ferry` to hear the earlier recording experiment.
 
 | Control | Action |

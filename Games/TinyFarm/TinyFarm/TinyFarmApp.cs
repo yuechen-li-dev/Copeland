@@ -182,7 +182,12 @@ public sealed class TinyFarmApp : IGame
         }
         else
         {
-            Music?.Visit(VillageSound.Observe(game.State, game.Screen == TinyFarmScreen.Title));
+            ActorId? speaker = game.Dialogue.IsActive ? game.Dialogue.SpeakingActor : null;
+            if (game.Screen == TinyFarmScreen.Friends)
+            {
+                speaker = game.Story.Speaker;
+            }
+            Music?.Visit(VillageSound.Observe(game.State, game.Screen == TinyFarmScreen.Title, speaker));
         }
     }
 
@@ -459,6 +464,8 @@ public sealed class TinyFarmApp : IGame
             facts.Set("tinyfarm.music", player.Current.Movement.Score.Title);
             facts.Set("tinyfarm.arrangement", player.Current.Name);
             facts.Set("tinyfarm.music-bar", player.Bar);
+            facts.Set("tinyfarm.motif", Music.PlayingCompany.First.Description);
+            facts.Set("tinyfarm.motif-other", Music.PlayingCompany.Second.Description);
             facts.Set("tinyfarm.music-next", player.Pending?.Name ?? "none");
         }
         facts.Set("tinyfarm.friend", game.Story.Speaker.Value);

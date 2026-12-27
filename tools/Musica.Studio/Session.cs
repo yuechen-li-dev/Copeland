@@ -20,7 +20,7 @@ internal sealed record Stem(string Name, float[] Samples, RecordingSheet? Record
 internal sealed record Session(string Name, CompiledScore Music, ImmutableArray<Decision> Decisions, Stem[] Tracks)
 {
     public const int Rate = 48000;
-    public static readonly string[] Titles = ["Spring", "Summer", "Autumn", "Winter", "Rooks"];
+    public static readonly string[] Titles = ["Spring", "Summer", "Autumn", "Winter", "Rooks", "Spring II"];
     private static readonly Lazy<InstrumentBank> Bank = new(WillowmereSuite.Load);
     public int Frames => Tracks[0].Samples.Length / 2;
     public double BeatsPerBar => Music.Score.Meter.BarLength.ToBeats();
@@ -37,6 +37,10 @@ internal sealed record Session(string Name, CompiledScore Music, ImmutableArray<
             var duet = FebruaryRooks.Compose(Strategy.Dominatus);
             decisions = duet.Trace;
             music = OrchardBank.Arrange(duet.Music.Perform(GuitarPerformances.Rooks()), OrchardBank.Load());
+        }
+        else if (index == 5)
+        {
+            (music, decisions) = WillowmereSuite.SpringCounterpoint(Bank.Value);
         }
         else
         {
@@ -103,7 +107,7 @@ internal sealed record Session(string Name, CompiledScore Music, ImmutableArray<
     }
 }
 
-/// <summary>Only the UI thread reads the mutable desk. WaveOut consumes prepared mixer commands.</summary>
+/// <summary>Only the UI thread reads the mutable desk. The device consumes prepared mixer commands.</summary>
 internal sealed class Transport : ISampleProvider
 {
     private readonly Session session;
@@ -173,9 +177,11 @@ internal sealed class Transport : ISampleProvider
         RequireSpace(mixer.TryMix(mix, playing ? Session.Rate / 500 : 0));
     }
 
+    public void Render(Span<float> stereo) => mixer.Render(stereo);
+
     public int Read(float[] buffer, int offset, int count)
     {
-        mixer.Render(buffer.AsSpan(offset, count));
+        Render(buffer.AsSpan(offset, count));
         return count;
     }
 

@@ -163,7 +163,7 @@ internal sealed partial class DeskView
                 var decision = Take.Decisions.FirstOrDefault(d => d.Voice == n.Part && d.Cue.At == n.Position);
                 if (decision == null)
                 {
-                    Text("Open Rooks and select a Reed or Rook note to compare Dominatus pitch choices.", 36, 788, 1100, Grey);
+                    Text("Select a cello note in Spring II or a Reed or Rook note in Rooks to inspect Dominatus choices.", 36, 788, 1100, Grey);
                     break;
                 }
                 var ranked = decision.Candidates.OrderByDescending(c => c.Utility).ToArray();

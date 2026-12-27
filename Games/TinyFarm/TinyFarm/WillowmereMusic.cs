@@ -4,11 +4,15 @@ using TinyFarm.Core;
 
 namespace TinyFarm;
 
-internal enum Venue { Title, Farm, Water, Village, Hearth, Cellar, Woods, Ruins, Festival }
+internal enum Venue { Title, Farm, Water, Village, Hearth, Cellar, Woods, Ruins, Festival, Orchard, Harbour }
 
-internal readonly record struct VillageSound(FarmSeason Season, Venue Venue, bool Wet = false, bool Evening = false)
+[Flags]
+internal enum Households { None = 0, Iona = 1, Corin = 2, Both = Iona | Corin }
+
+internal readonly record struct VillageSound(FarmSeason Season, Venue Venue, bool Wet = false,
+    bool Evening = false, Households Residents = Households.None, VillageCompany Company = default)
 {
-    public static VillageSound Observe(TinyFarmState state, bool title)
+    public static VillageSound Observe(TinyFarmState state, bool title, ActorId? speaker = null)
     {
         if (title)
         {
@@ -17,10 +21,20 @@ internal readonly record struct VillageSound(FarmSeason Season, Venue Venue, boo
         int day = TinyFarmCalendar.FarmDay(state.Minute);
         var season = TinyFarmCalendar.Date(day).Season;
         var scene = state.CurrentScene;
+        var company = VillageCompany.Observe(state, speaker);
+        var residents = Households.None;
+        if (TinyFarmLane.MovedIn(state, TinyFarmLane.Orchard))
+        {
+            residents |= Households.Iona;
+        }
+        if (TinyFarmLane.MovedIn(state, TinyFarmLane.Harbour))
+        {
+            residents |= Households.Corin;
+        }
         Venue venue = Venue.Farm;
         if (scene == TinyFarmSceneIds.Town && TinyFarmFestival.Playing(state))
         {
-            return new(season, Venue.Festival);
+            return new(season, Venue.Festival, Residents: residents, Company: company);
         }
         if (scene == TinyFarmSceneIds.Town || scene == TinyFarmSceneIds.Tavern || scene == TinyFarmGuild.Yard)
         {
@@ -34,6 +48,14 @@ internal readonly record struct VillageSound(FarmSeason Season, Venue Venue, boo
                  scene == TinyFarmVault.Room || scene == TinyFarmBrewing.Room)
         {
             venue = Venue.Cellar;
+        }
+        else if (scene == TinyFarmLane.Orchard.Home)
+        {
+            venue = Venue.Orchard;
+        }
+        else if (scene == TinyFarmLane.Harbour.Home)
+        {
+            venue = Venue.Harbour;
         }
         else if (scene == TinyFarmSceneIds.Residence || TinyFarmSceneIds.IsVillageInterior(scene))
         {
@@ -49,7 +71,7 @@ internal readonly record struct VillageSound(FarmSeason Season, Venue Venue, boo
         }
         bool outside = venue is Venue.Farm or Venue.Woods or Venue.Water || scene == TinyFarmSceneIds.Town;
         bool evening = state.Minute % 1440 is >= 1080 or < TinyFarmCalendar.Dawn;
-        return new(season, venue, outside && TinyFarmCalendar.Rains(day), evening);
+        return new(season, venue, outside && TinyFarmCalendar.Rains(day), evening, residents, company);
     }
 
     public MusicArrangement Arrange(PreparedMovement movement)
@@ -63,11 +85,45 @@ internal readonly record struct VillageSound(FarmSeason Season, Venue Venue, boo
         {
             label += " / Evening";
         }
+        if (Neighbour(Households.Iona) > 0)
+        {
+            label += " + Iona";
+        }
+        if (Neighbour(Households.Corin) > 0)
+        {
+            label += " + Corin";
+        }
         return new MusicArrangement(label, movement, Level);
     }
 
     private float Level(string part)
     {
+        if (Company.TryGain(part, out float gain))
+        {
+            return Venue == Venue.Festival ? gain * .85f : gain;
+        }
+        float backing = Ensemble(part);
+        if (Company.First.Person == null)
+        {
+            return backing;
+        }
+
+        // Let the nearest voice take over some of the melody. Keep the beat underneath.
+        float presence = Company.First.Gain(false);
+        if (part is "Flute" or "Clarinet" or "Fiddle" or "Celesta")
+        {
+            float space = Company.First.Points >= TinyFarmFriendships.CloseFriend ? .82f : .56f;
+            return backing * (1 - space * presence);
+        }
+        return backing * (1 - .22f * presence);
+    }
+
+    private float Ensemble(string part)
+    {
+        if (part is EastLaneDuet.Orchard or EastLaneDuet.Harbour)
+        {
+            return Neighbour(part == EastLaneDuet.Orchard ? Households.Iona : Households.Corin);
+        }
         if (part == "Droplets")
         {
             if (!Wet)
@@ -92,6 +148,7 @@ internal readonly record struct VillageSound(FarmSeason Season, Venue Venue, boo
             Venue.Water when part == "Harp" => 1,
             Venue.Woods when part == "Viola" => 1,
             Venue.Ruins when part == "Glass" => 1,
+            Venue.Orchard or Venue.Harbour => lead ? .24f : .38f,
             Venue.Title => lead ? .51f : .4f,
             Venue.Farm when part is "Drums" or "Bodhran" => .28f,
             Venue.Farm => .72f,
@@ -116,7 +173,50 @@ internal readonly record struct VillageSound(FarmSeason Season, Venue Venue, boo
         {
             gain *= pulse ? .32f : .68f;
         }
+        // Thin the accompaniment under two independent voices, especially at a crowded fair.
+        if (Residents == Households.Both && Venue is Venue.Village or Venue.Festival)
+        {
+            if (part is "Violas" or "Accordion" or "Cello" or "Pizzicato")
+            {
+                gain *= .72f;
+            }
+        }
         return gain;
+    }
+
+    private float Neighbour(Households who)
+    {
+        if ((Residents & who) == 0)
+        {
+            return 0;
+        }
+        bool iona = who == Households.Iona;
+        float level = Venue switch
+        {
+            Venue.Orchard => iona ? 1 : 0,
+            Venue.Harbour => iona ? 0 : 1,
+            Venue.Village => .88f,
+            Venue.Festival => .8f,
+            Venue.Water => iona ? .22f : .9f,
+            Venue.Woods => iona ? .9f : .22f,
+            Venue.Farm => .36f,
+            Venue.Hearth => .28f,
+            _ => 0
+        };
+        // Leave space for the winter celesta and the autumn bowed solo.
+        if ((iona && Season == FarmSeason.Winter) || (!iona && Season == FarmSeason.Autumn))
+        {
+            level *= .8f;
+        }
+        if (Wet)
+        {
+            level *= iona ? .46f : .78f;
+        }
+        if (Evening)
+        {
+            level *= .76f;
+        }
+        return level;
     }
 }
 
@@ -133,6 +233,8 @@ internal sealed class WillowmereMusic : IDisposable
     private VillageSound? queued;
 
     internal AdaptiveMusic Player { get; }
+    internal VillageCompany PlayingCompany => Player.Pending == null && queued.HasValue
+        ? queued.Value.Company : active.Company;
     internal Task Ready => preparation ?? Task.CompletedTask;
 
     public WillowmereMusic(AurelianAudioRuntime runtime, VillageSound initial)
@@ -158,7 +260,8 @@ internal sealed class WillowmereMusic : IDisposable
         };
         token.ThrowIfCancellationRequested();
         return new PreparedMovement(music, processStem: dry => DuetRoom.Process([dry]).Single(),
-            cancellationToken: token, recordings: [WillowmereRecordings.For(music)]);
+            cancellationToken: token, recordings: [WillowmereRecordings.For(music)],
+            overlay: WillowmereNeighbours.Arrange(music.Score, bank));
     }
 
     private static int EntryBar(VillageSound sound, PreparedMovement score) =>
@@ -219,9 +322,13 @@ internal sealed class WillowmereMusic : IDisposable
             movement = ready;
         }
         var mix = next.Arrange(movement);
-        if (next.Venue == Venue.Festival || next.Season != active.Season)
+        if (next.Season != active.Season || (next.Venue == Venue.Festival && active.Venue != Venue.Festival))
         {
             Player.Request(mix, entryBar: EntryBar(next, movement));
+        }
+        else if (next with { Company = active.Company } == active)
+        {
+            Player.Request(mix, MusicBoundary.Beat, fade: Duration.Eighth);
         }
         else
         {

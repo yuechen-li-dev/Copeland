@@ -1,4 +1,5 @@
 using System.Globalization;
+using Aurelian.Audio.Live;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -19,7 +20,8 @@ internal sealed partial class StudioSurface : Control
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(33) };
     private readonly Dictionary<uint, IBrush> brushes = [];
     private readonly Dictionary<PositionedTextOperation, FormattedText> labels = [];
-    private WaveOutEvent? device;
+    private IDisposable? device;
+    private string outputName = "offline";
     private readonly Cursor hand = new(StandardCursorType.Hand);
     private bool busy;
     private bool closed;
@@ -34,6 +36,14 @@ internal sealed partial class StudioSurface : Control
         Refresh();
         timer.Tick += (_, _) =>
         {
+            if (OperatingSystem.IsWindows() && device is WasapiOutput { Failure: { } failure })
+            {
+                device.Dispose();
+                device = null;
+                desk.Player.Playing = false;
+                desk.Status = "Audio stopped    " + failure.Message;
+                Refresh();
+            }
             if (desk.Player.Playing)
             {
                 if (desk.Follow() || desk.Section.FirstBar != section)
@@ -44,6 +54,79 @@ internal sealed partial class StudioSurface : Control
             }
         };
         timer.Start();
+        if (StudioApp.Exclusive && StudioApp.SmokeDirectory == null)
+        {
+            ArmExclusive();
+        }
+    }
+
+    private void ArmExclusive()
+    {
+        try
+        {
+            OpenOutput();
+            desk.Status = "WASAPI exclusive    48 kHz    −30 dB monitor    Close the desk to release the device";
+        }
+        catch (Exception error)
+        {
+            desk.Status = "Exclusive output unavailable    " + error.Message;
+        }
+        Refresh();
+    }
+
+    private void OpenOutput()
+    {
+        var transport = desk.Player;
+        if (OperatingSystem.IsWindows())
+        {
+            try
+            {
+                if (StudioApp.Exclusive)
+                {
+                    // Exclusive playback may bypass the system mixer. Keep the monitor conservative.
+                    device = new WasapiOutput(samples =>
+                    {
+                        transport.Render(samples);
+                        for (int i = 0; i < samples.Length; i++)
+                        {
+                            samples[i] *= .03125f;
+                        }
+                    }, exclusive: true);
+                    outputName = "exclusive WASAPI";
+                }
+                else
+                {
+                    device = new WasapiOutput(transport.Render);
+                    outputName = "shared WASAPI";
+                }
+                Console.WriteLine("Audio output    " + outputName);
+                return;
+            }
+            catch (Exception error) when (!StudioApp.Exclusive &&
+                error is NotSupportedException or System.Runtime.InteropServices.COMException or
+                    System.ComponentModel.Win32Exception or InvalidCastException)
+            {
+                Console.Error.WriteLine($"Shared WASAPI unavailable ({error.Message}). Using WaveOut.");
+            }
+        }
+        if (StudioApp.Exclusive)
+        {
+            throw new PlatformNotSupportedException("Exclusive playback requires WASAPI.");
+        }
+
+        var fallback = new WaveOutEvent { DesiredLatency = 60, NumberOfBuffers = 3 };
+        try
+        {
+            fallback.Init(transport.ToWaveProvider());
+            fallback.Play();
+            device = fallback;
+            outputName = "WaveOut";
+        }
+        catch
+        {
+            fallback.Dispose();
+            throw;
+        }
     }
 
     private void Refresh()
@@ -80,6 +163,10 @@ internal sealed partial class StudioSurface : Control
                 Refresh();
                 var next = await Task.Run(() => Session.Load(command.Index));
                 desk = new Desk(next);
+                if (StudioApp.Exclusive && StudioApp.SmokeDirectory == null && !closed)
+                {
+                    ArmExclusive();
+                }
             }
             else if (command.Action == Act.Export)
             {
@@ -94,18 +181,7 @@ internal sealed partial class StudioSurface : Control
             {
                 if (command.Action == Act.Play && device == null)
                 {
-                    device = new WaveOutEvent { DesiredLatency = 60, NumberOfBuffers = 3 };
-                    try
-                    {
-                        device.Init(desk.Player.ToWaveProvider());
-                        device.Play();
-                    }
-                    catch
-                    {
-                        device.Dispose();
-                        device = null;
-                        throw;
-                    }
+                    OpenOutput();
                 }
                 desk.Apply(command, x);
             }

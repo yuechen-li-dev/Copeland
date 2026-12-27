@@ -16,13 +16,20 @@ public sealed class PreparedMovement
 
     public PreparedMovement(CompiledScore music, int sampleRate = 48000,
         Func<float[], float[]>? processStem = null, CancellationToken cancellationToken = default,
-        IReadOnlyList<Recording>? recordings = null)
+        IReadOnlyList<Recording>? recordings = null, CompiledScore? overlay = null)
     {
         ArgumentNullException.ThrowIfNull(music);
         Score = music.Score;
         SampleRate = sampleRate;
         recordings ??= [];
-        TrackNames = [.. Score.Parts.Select(part => part.Name), .. recordings.Select(take => take.Track)];
+        if (overlay != null && (overlay.Score.Bars != Score.Bars || overlay.Score.Meter != Score.Meter ||
+            overlay.Score.Key != Score.Key || overlay.Score.Bpm != Score.Bpm))
+        {
+            throw new ArgumentException("The overlay must share the movement's key, meter, tempo and bar count.", nameof(overlay));
+        }
+        var extras = overlay?.Score.Parts ?? [];
+        TrackNames = [.. Score.Parts.Select(part => part.Name), .. extras.Select(part => part.Name),
+            .. recordings.Select(take => take.Track)];
         if (TrackNames.Distinct(StringComparer.Ordinal).Count() != TrackNames.Length)
         {
             throw new MusicDiagnosticException("MUS1601", "Expected distinct track names.");
@@ -46,11 +53,24 @@ public sealed class PreparedMovement
             }
         }
 
-        // Produced takes already include their room. Only the written parts need processStem.
+        // Keep the overlay's instrumentation and MIDI channels independent. Its dry parts share
+        // the same sample clock, so muted players can join without seeking or preparing new audio.
+        if (overlay != null)
+        {
+            for (int i = 0; i < extras.Length; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                string name = extras[i].Name;
+                var dry = overlay.PreparePart(name, new AudioAssetId(name), sampleRate, cancellationToken);
+                stems[Score.Parts.Length + i] = dry.Samples;
+            }
+        }
+
+        // Produced takes already include their room.
         for (int i = 0; i < recordings.Count; i++)
         {
             var take = recordings[i].Prepare(music, sampleRate, cancellationToken);
-            stems[Score.Parts.Length + i] = take.Samples;
+            stems[Score.Parts.Length + extras.Length + i] = take.Samples;
         }
 
         // Round each absolute boundary once, including the end sentinel. Repeatedly adding

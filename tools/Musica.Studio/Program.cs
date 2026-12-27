@@ -10,9 +10,27 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        if (args is ["--latency-check", ..])
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                throw new PlatformNotSupportedException("The latency check needs a Windows audio endpoint.");
+            }
+            if (args is not ["--latency-check", "shared" or "exclusive"])
+            {
+                throw new ArgumentException("Use --latency-check shared or --latency-check exclusive.");
+            }
+            LatencyCheck.Run(args[1] == "exclusive");
+            return;
+        }
         if (args is ["--live-check"])
         {
             LiveCheck.Run();
+            return;
+        }
+        if (args is ["--spring-counterpoint", var studyDirectory])
+        {
+            Concert.Counterpoint(studyDirectory);
             return;
         }
         if (args is ["--render-hybrid", var hybridDirectory])
@@ -28,7 +46,8 @@ internal static class Program
             }
             return;
         }
-        if (args is ["--smoke", var destination])
+        StudioApp.Exclusive = args is ["--exclusive"] or ["--smoke", _, "--exclusive"];
+        if (args is ["--smoke", var destination, ..])
         {
             StudioApp.SmokeDirectory = Path.GetFullPath(destination);
         }
@@ -39,6 +58,7 @@ internal static class Program
 internal sealed class StudioApp : Application
 {
     internal static string? SmokeDirectory { get; set; }
+    internal static bool Exclusive { get; set; }
 
     public override void OnFrameworkInitializationCompleted()
     {

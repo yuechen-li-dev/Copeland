@@ -1,5 +1,6 @@
 using Aurelian.Audio;
 using Aurelian.Musica;
+using Aurelian.Musica.Counterpoint;
 using NAudio.Midi;
 using Xunit;
 
@@ -7,6 +8,65 @@ namespace TinyFarm.Core.Tests;
 
 public sealed class WillowmereSuiteTests
 {
+    [Fact]
+    public void SpringStudyKeepsEveryOriginalAttackAndAddsAnIndependentCello()
+    {
+        var bank = WillowmereSuite.Load();
+        var original = WillowmereSuite.Spring(bank);
+        var (study, trace) = WillowmereSuite.SpringCounterpoint(bank);
+        Assert.Equal(study.ToMidi(), WillowmereSuite.SpringCounterpoint(bank).Music.ToMidi());
+        foreach (var part in original.Score.Parts)
+        {
+            var id = new AudioAssetId(part.Name);
+            var before = original.PreparePart(part.Name, id);
+            var after = study.PreparePart(part.Name, id);
+            Assert.True(before.Samples.AsSpan().SequenceEqual(after.Samples), part.Name);
+        }
+
+        var cello = study.Performance.Where(n => n.Part == "Cello").ToArray();
+        Assert.Equal(trace.Select(d => d.Midi), cello.Select(n => n.Pitch.Midi));
+        Assert.Contains(cello, n => !original.Performance.Any(wind =>
+            wind.Part is "Flute" or "Clarinet" && wind.Position == n.Position));
+        Assert.Contains(trace, d => d.Partner == null);
+        Assert.Contains(trace, d => d.Midi != d.Candidates[0].Midi);
+        Assert.Equal(50, trace[^1].Midi);
+        foreach (var decision in trace)
+        {
+            var position = decision.Cue.At;
+            string lead = position.Bar is >= 9 and <= 12 ? "Clarinet" : "Flute";
+            Duration time = position.FromStart(original.Score.Meter);
+            var partner = original.Performance.SingleOrDefault(n =>
+            {
+                Duration start = n.Position.FromStart(original.Score.Meter);
+                return n.Part == lead && start <= time && time < start + n.Expression!.WrittenGate;
+            });
+            Assert.Equal(partner?.Pitch.Midi, decision.Partner);
+            Assert.Equal(decision.Candidates.MaxBy(c => c.Utility)!.Midi, decision.Midi);
+        }
+    }
+
+    [Fact]
+    public void AnswerHearsTheExactWrittenMelodyIncludingNonChordTonesAndRests()
+    {
+        var score = new Score("Answer", Key.DMajor, Meter.FourFour, 100, 1);
+        score.SetHarmony(1);
+        var wind = score.Part("Wind", MusicTone.Pipe).Bar(1);
+        wind.At(0, new Pitch(71), 2);
+        wind.At(3, new Pitch(69), 1);
+        var line = new Line("Bow", 48, 60, [
+            new(new Position(1, 0), 1, 55, .5f),
+            new(new Position(1, 1), 1, 55, .5f),
+            new(new Position(1, 2), 1, 55, .5f),
+            new(new Position(1, 3), 1, 55, .5f)
+        ]);
+        var trace = Duet.Answer(score, line, _ => true);
+        Assert.Equal(new int?[] { 71, 71, null, 69 }, trace.Select(d => d.Partner));
+        Assert.Throws<ArgumentException>(() => Duet.Answer(score, line, _ => false));
+        Assert.Throws<ArgumentException>(() => Duet.Answer(score, line with { Name = "Wind" }, _ => true));
+        wind.At(1, new Pitch(64), 1);
+        Assert.Throws<ArgumentException>(() => Duet.Answer(score, line, _ => true));
+    }
+
     [Fact]
     public void SeasonalVariationsRetainTheWillowThemeThroughTheCompleteCompilerAndMidiWriter()
     {
