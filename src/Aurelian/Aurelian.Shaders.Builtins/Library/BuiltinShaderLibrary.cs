@@ -137,7 +137,6 @@ public static class BuiltinShaderLibrary
         new("EyeAdapt3D.v.ts", ShaderFamily.PostProcessing, ShaderSourceKind.Compute),
 
         new("HumanoidSkinning.v.ts", ShaderFamily.Deformation, ShaderSourceKind.Compute),
-        new("Cloth3D.v.ts", ShaderFamily.Deformation, ShaderSourceKind.Compute),
         new("RayQuery.v.ts", ShaderFamily.Queries, ShaderSourceKind.Compute),
         new("AffineAnalyticQuery3D.v.ts", ShaderFamily.Queries, ShaderSourceKind.Module),
         new("SecondarySurface3D.v.ts", ShaderFamily.Queries, ShaderSourceKind.Module),

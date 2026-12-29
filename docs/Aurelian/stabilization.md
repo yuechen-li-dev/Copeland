@@ -2,7 +2,7 @@
 
 `Aurelian.Core.slnx` is the standalone engine build and test lane. Its project-reference closure contains 56 projects, all inside Copeland, with no game projects or sibling repositories. `scripts/Test-AurelianCoreBoundary.ps1` checks this before CI builds. It rejects missing projects, references outside Copeland, game project references, and unresolved property-based references.
 
-`Aurelian.slnx` remains the full integration workspace. Optional cloth, humanoid, and field-lighting bridges can depend on Aetheris; the standalone engine does not. See the existing [Aetheris boundary](aetheris-boundary.md). No Aetheris code or substitute solver was moved into the engine during this pass.
+`Aurelian.slnx` remains the full integration workspace. Optional humanoid and field-lighting bridges can depend on Aetheris; the standalone engine does not. See the existing [Aetheris boundary](aetheris-boundary.md). No Aetheris code or substitute solver was moved into the engine during this pass.
 
 ## Local dependency setup
 

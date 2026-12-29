@@ -30,17 +30,14 @@ public sealed class ComputeStorageTests
         Assert.Contains("Binding 3", buffered.SpirvDisassembly);
     }
 
-    [Theory]
-    [InlineData("HumanoidSkinning.v.ts")]
-    [InlineData("Cloth3D.v.ts")]
-    public void Production_compute_assets_lower(string name)
+    [Fact]
+    public void Production_compute_assets_lower()
     {
+        const string name = "HumanoidSkinning.v.ts";
         string source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Assets", name));
         var module = GpuComputeBinder.Compile(new([new(name, source)]));
         Assert.True(module.Success, string.Join("; ", module.Diagnostics.Select(item => item.Message)));
-        var strides = name == "HumanoidSkinning.v.ts"
-            ? new Dictionary<string, int> { ["RestVertex"] = 96, ["DualQuaternion"] = 32, ["PoseHeader"] = 76, ["SolidVertex"] = 40 }
-            : new Dictionary<string, int> { ["ClothHeader"] = 128, ["ClothParticle"] = 64, ["ClothAnchor"] = 16, ["ClothStencil"] = 48 };
+        var strides = new Dictionary<string, int> { ["RestVertex"] = 96, ["DualQuaternion"] = 32, ["PoseHeader"] = 76, ["SolidVertex"] = 40 };
         foreach (var pair in strides)
         {
             Assert.Equal(pair.Value, module.StorageLayouts!.Single(layout => layout.Type == pair.Key).Stride);

@@ -12,7 +12,6 @@ public sealed class AetherisBoundaryTests
     /// <summary>The only projects allowed to reference the sibling Aetheris repository directly.</summary>
     private static readonly string[] Bridges =
     [
-        "src/Aurelian/Aurelian.Cloth3D/Aurelian.Cloth3D.csproj",
         "src/Integrations/Aurelian.Humanoid/Aurelian.Humanoid.csproj",
         "src/Integrations/Aurelian.Lighting.Aetheris/Aurelian.Lighting.Aetheris.csproj",
         "tools/Aurelian.AetherisBake/Aurelian.AetherisBake.csproj",

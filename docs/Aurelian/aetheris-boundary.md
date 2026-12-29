@@ -5,14 +5,17 @@ never of the engine core. Aetheris code enters Aurelian only through **bridge pr
 
 | Bridge | Aetheris project | What it brings |
 | --- | --- | --- |
-| `src/Aurelian/Aurelian.Cloth3D` | `Aetheris.Cloth3D` | Cloth definitions, CPU solver, garments, and `ClothAgentDefinition3D` (the scene agent) |
 | `src/Integrations/Aurelian.Humanoid` | `Aetheris.Humanoid` | Humanoid rigs, animation and locomotion |
 | `src/Integrations/Aurelian.Lighting.Aetheris` | `Aetheris.Fields` | Analytic field lighting |
 | `tools/Aurelian.AetherisBake` | `Aetheris.Kernel.Firmament` | Offline scene baking |
 
-Projects built on a bridge are fine: `Aurelian.Cloth3D.Vulkan` (GPU cloth), `Aurelian.Games.Humanoid` (the FPS/third
+Projects built on a bridge are fine: `Aurelian.Games.Humanoid` (the FPS/third
 person starter template with humanoid characters, `GameStarter` and `StarterGame`), the Starter, Beacon and
 CharacterLab games, and the graphics proofs.
+
+Cloth has no bridge at present. The earlier cloth solver and its Vulkan twin were removed together with their Aetheris half;
+garments are fitted offline with `aetheris garment fit` and reach a game as meshes. Cloth that moves in a running game
+needs a new bridge to `ClothFabricSolver3D`.
 
 Everything else is Aetheris-free, including `Aurelian.Spatial3D`, `Aurelian.World`, `Aurelian.Graphics`,
 `Aurelian.NativeComposition`, the game shell `Aurelian.Games`, and 2D games such as TinyFarm.

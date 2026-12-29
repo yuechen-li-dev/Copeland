@@ -64,13 +64,13 @@ public sealed class BuiltinShaderLibraryTests
     [Fact]
     public void UnknownSourcesAndWrongPipelineKindsHaveNamedDiagnostics()
     {
-        Assert.Null(BuiltinShaderLibrary.TryRead("../Cloth3D.v.ts"));
+        Assert.Null(BuiltinShaderLibrary.TryRead("../HumanoidSkinning.v.ts"));
         Assert.Null(BuiltinShaderLibrary.TryRead("Missing.v.ts"));
         Assert.StartsWith("AUR-SHADER-LIBRARY-001:", Assert.Throws<FileNotFoundException>(() =>
             BuiltinShaderLibrary.LoadSources("Missing.v.ts")).Message);
         Assert.StartsWith("AUR-SHADER-LIBRARY-003:", Assert.Throws<ArgumentException>(() =>
             BuiltinShaderLibrary.RequireKind("Lighting3D.v.ts", ShaderSourceKind.Graphics)).Message);
         Assert.StartsWith("AUR-SHADER-LIBRARY-003:", Assert.Throws<ArgumentException>(() =>
-            BuiltinShaderLibrary.RequireKind("Cloth3D.v.ts", ShaderSourceKind.Graphics)).Message);
+            BuiltinShaderLibrary.RequireKind("HumanoidSkinning.v.ts", ShaderSourceKind.Graphics)).Message);
     }
 }

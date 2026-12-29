@@ -2,8 +2,6 @@ using System.Diagnostics;
 using System.Numerics;
 using System.Security.Cryptography;
 using System.Text.Json;
-using Aetheris.Cloth3D;
-using Aurelian.Cloth3D.Vulkan;
 using Aurelian.Graphics.Plants;
 using Aurelian.Graphics.Vulkan.Device;
 using Aurelian.Graphics.Vulkan.Native3D;
@@ -22,9 +20,7 @@ internal static class ComputeRefactorProof
     {
         Directory.CreateDirectory(output);
         Write(output, "evidence.json", new { Accepted = false });
-        Kernel cloth = Compile(output, "cloth", Path.Combine(AppContext.BaseDirectory, "Assets", "Cloth3D.v.ts"));
         Kernel skin = Compile(output, "skinning", Path.Combine(AppContext.BaseDirectory, "Assets", "HumanoidSkinning.v.ts"));
-        Kernel oldCloth = Compile(output, "cloth-baseline", Path.Combine(baselineDirectory, "Cloth3D.baseline.v.ts"));
         Kernel oldSkin = Compile(output, "skinning-baseline", Path.Combine(baselineDirectory, "HumanoidSkinning.baseline.v.ts"));
         Kernel storage = Compile(output, "storage", Path.Combine(AppContext.BaseDirectory, "Assets", "ComputeStorageProof.v.ts"));
         var initialized = VulkanPlantInitializer.CreatePlant(PlantId.Zero,
@@ -33,15 +29,13 @@ internal static class ComputeRefactorProof
         using var plant = initialized.Plant!;
         var storageResult = Storage(plant, storage);
         var skinningResult = Skinning(plant, oldSkin, skin);
-        var clothResult = Cloth(plant, oldCloth, cloth);
         Write(output, "evidence.json", new
         {
             Accepted = true,
             Device = plant.Facts.PhysicalDeviceName,
             Storage = storageResult,
             Skinning = skinningResult,
-            Cloth = clothResult,
-            Compilation = new { Cloth = cloth, Skinning = skin, OldCloth = oldCloth, OldSkinning = oldSkin },
+            Compilation = new { Skinning = skin, OldSkinning = oldSkin },
             TimingScope = "Host upload, command recording, submission and completion; excludes readback and restore. Not GPU timestamps.",
         });
         Console.WriteLine("AURELIAN_COMPUTE_REFACTOR_PASSED " + plant.Facts.PhysicalDeviceName);
@@ -171,45 +165,6 @@ internal static class ComputeRefactorProof
             palette[offset + 7] = dual.W * sign;
         }
         return palette;
-    }
-
-    private static object Cloth(AurelianVulkanPlant plant, Kernel baseline, Kernel current)
-    {
-        var definition = ClothDefinition3D.Grid("compute-refactor", 17, 17, new(2, 2), new(-1, 1, -1)) with { Pins = [0, 16] };
-        var plan = definition.Compile();
-        using var cpu = new ClothSolver3D(plan);
-        using var oldCloth = new VulkanClothSolver3D(plant, plan, baseline.Spirv);
-        using var cloth = new VulkanClothSolver3D(plant, plan, current.Spirv);
-        var options = new ClothStepOptions3D { Substeps = 2, Iterations = 4, ContactIterations = 1 };
-        var contacts = new ClothContacts3D { PlaneNormal = Vector3.UnitY };
-        float baselineError = 0;
-        float cpuError = 0;
-        for (int tick = 0; tick < 24; tick++)
-        {
-            cpu.Step(options, contacts);
-            oldCloth.Step(options, contacts);
-            cloth.Step(options, contacts);
-            var actual = cloth.Capture();
-            float delta = actual.Positions.Zip(oldCloth.Capture().Positions, Vector3.Distance).Max();
-            float reference = actual.Positions.Zip(cpu.Capture().Positions, Vector3.Distance).Max();
-            Require(float.IsFinite(delta) && float.IsFinite(reference), "Cloth produced nonfinite output.");
-            baselineError = MathF.Max(baselineError, delta);
-            cpuError = MathF.Max(cpuError, reference);
-        }
-        Require(baselineError < .001f && cpuError < .001f, "Refactored cloth exceeded its millimetre budget.");
-        var checkpoint = cloth.Capture();
-        cloth.Step(options, contacts);
-        var expected = cloth.Capture();
-        cloth.Restore(checkpoint);
-        cloth.Step(options, contacts);
-        var replay = cloth.Capture();
-        Require(expected.Positions.SequenceEqual(replay.Positions) && expected.Velocities.SequenceEqual(replay.Velocities),
-            "Refactored cloth rewind failed exact replay.");
-        var oldCheckpoint = oldCloth.Capture();
-        var timing = Compare(() => oldCloth.Step(options, contacts), () => cloth.Step(options, contacts),
-            () => oldCloth.Restore(oldCheckpoint), () => cloth.Restore(checkpoint));
-        return new { Vertices = 289, Ticks = 24, MaximumBaselineErrorMetres = baselineError,
-            MaximumCpuErrorMetres = cpuError, ExactRewindReplay = true, Baseline = timing.Old, Refactored = timing.Current };
     }
 
     private static (Timing Old, Timing Current) Compare(Action baseline, Action current, Action? resetBaseline = null, Action? resetCurrent = null)

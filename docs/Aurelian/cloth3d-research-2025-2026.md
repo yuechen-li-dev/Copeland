@@ -4,7 +4,7 @@ Reviewed 2026-10-10. This is a bounded research review and working baseline, not
 a reproduction of the papers' performance results. Both 2026 papers below have
 SIGGRAPH 2026 publications; their earlier preprints are not separate 2025 results.
 
-Follow-up: [OGC/AVBD/Better Bending probes](cloth3d-research-probes.md) adds actual
+Follow-up: OGC/AVBD/Better Bending probes (removed with the first solver; see git history) adds actual
 stencil refinement/fold measurements, an exact-solution CPU/Vulkan mechanism
 comparison with XPBD, an analytic contact-bound check and a rest-planarity repair.
 Its results prioritize bending/contact work while retaining XPBD as the baseline.
@@ -46,7 +46,7 @@ potential is quadratic rather than the square of an already-quadratic energy.
 
 The follow-up now implements boundary-corrected vertex bending and an opt-in
 OGC-inspired offset-contact foundation in the existing CPU/Vulkan XPBD paths.
-See [the implementation contract and native proof](cloth3d-offset-systems.md).
+See the implementation contract and native proof (removed with the first solver; see git history).
 The original hinge and discrete-contact results below remain historical controls.
 
 ## Code and ownership boundaries
@@ -70,7 +70,7 @@ Existing Aetheris-derived spatial-query provenance stays with Spatial3D.
 
 ## What this pass implements
 
-See [the API and qualification report](cloth3d-foundation.md). Authoring compiles
+See the API and qualification report (removed with the first solver; see git history). Authoring compiles
 triangle topology, area-weighted masses, material-axis links, quadratic bending
 hinges and disjoint write colors. CPU and Vulkan consume the same data and
 schedule. Plane/sphere contact includes triangle interiors; snapshots carry

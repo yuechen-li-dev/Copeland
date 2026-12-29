@@ -540,26 +540,10 @@ if (args.Contains("--compute-refactor", StringComparer.Ordinal))
         Path.GetFullPath(Option("--baseline-dir") ?? "artifacts/local/vts-compute-values"));
     return;
 }
-if (args.Contains("--cloth-systems", StringComparer.Ordinal))
-{
-    ClothSystemsProof.Run(Path.GetFullPath(Option("--output") ?? "artifacts/local/cloth-systems"),
-        Option("--garment"));
-    return;
-}
-if (args.Contains("--cloth-research", StringComparer.Ordinal))
-{
-    ClothResearchProof.Run(Path.GetFullPath(Option("--output") ?? "artifacts/local/cloth-research-probes"));
-    return;
-}
 if (args.Contains("--flow-proof", StringComparer.Ordinal))
 {
     FlowExecutionProof.Run(Path.GetFullPath(Option("--output") ?? "artifacts/local/vts-flow"),
         args.Contains("--flow-nested-experiment", StringComparer.Ordinal));
-    return;
-}
-if (args.Contains("--cloth-foundation", StringComparer.Ordinal))
-{
-    ClothFoundationProof.Run(Path.GetFullPath(Option("--output") ?? "artifacts/local/cloth-foundation"));
     return;
 }
 if (args.Contains("--physics-composition", StringComparer.Ordinal))

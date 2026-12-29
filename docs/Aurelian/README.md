@@ -78,7 +78,7 @@ The docs above describe current code paths and contracts. For exact signatures a
 - [GPU compute math pack](compute-math-pack.md).
 - [Lighting compilation](lighting-compilation.md), [compiled diffuse lighting](compiled-diffuse-lighting.md), and [lighting expert workflows](scene-lighting-experts.md).
 - [Physics 3D pack](physics3d-pack.md), [composition guide](physics3d-composition.md), and [qualification lab](physics3d-qualification-lab.md).
-- [Cloth foundation](cloth3d-foundation.md) and [cloth research review](cloth3d-research-2025-2026.md).
+- [Cloth research review](cloth3d-research-2025-2026.md), from before the first cloth solver was removed.
 
 Graphics pack pages define supported behavior and link to their qualification commands. Their recorded timings, device details, image hashes, and test totals are evidence from a particular machine and checkout, not portable performance guarantees. Preserve the documented unsupported cases when reusing a pack.
 

@@ -1,5 +1,8 @@
 # Visual TypeScript compute values and storage
 
+> The cloth shader used as an example here has since been removed with the first cloth solver. The language features and the
+> skinning shader are current; the cloth figures are a record.
+
 Compute authoring now uses native vectors, typed packed buffers and ordinary
 resource helpers. Cloth and humanoid skinning exercise the production path:
 Copeland's parser and GPU binder produce canonical VD-MIR; Aurelian emits HLSL,
