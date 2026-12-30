@@ -34,16 +34,19 @@ better written in Aurelian; `TriangleSurface3D.ClosestPoint` replaced Spatial3D'
 Building needs the sibling checkout at `../Aetheris` (for example `C:\Users\<you>\source\repos\Aetheris` next to
 `Copeland`). Projects that do not reach a bridge build without it.
 
-Licensing: Aetheris is published under AGPL-3.0. Existing adapters retain their recorded provenance and
-author grants; see the field-lighting adapter's `NOTICE.md`. Those historical grants are not blanket
-permission to relicense additional Aetheris modules.
+## Licensing
 
-For new reuse, prefer small, explicitly identified ports when useful. Record the source files/revision,
-adaptations and applicable notices, and obtain the author's specific GPL-3.0 relicensing decision before
-treating an AGPL-derived port as GPL-3.0. Independently implemented general algorithms need no Aetheris
-dependency. Larger Aetheris modules stay behind an optional bridge with small engine-facing contracts;
-preserve their applicable license unless a separate grant explicitly covers them. Do not add Aetheris
-references or copied modules to core projects to bypass this boundary.
+Aetheris's [LICENSING.md](https://github.com/yuechen-li-dev/Aetheris/blob/master/LICENSING.md) is the authority.
+
+- `Aetheris.Kernel.Core`, `Modules`, `Fields`, `Humanoid` and `Cloth3D` are offered under GPLv3 or AGPLv3. Aurelian uses
+  them under GPLv3, so the runtime bridges add no network clause, and code may be ported from them into GPLv3 projects.
+- Every other Aetheris project is AGPL-only. Firmament is one, so it stays behind `tools/Aurelian.AetherisBake`, an offline
+  tool, and must not be referenced by anything a game ships.
+- What Aetheris exports, including meshes, baked scenes and generated field shaders, may be used under any terms.
+- The temporal policy in `Aurelian.Shaders.Builtins` was adapted from Telos, which is AGPL-only, so that bundle remains AGPL.
+
+When porting Aetheris code, record the source files, revision and adaptations, and keep third-party notices. The bridge rules
+above still apply: they keep the engine core small, whatever the licence.
 
 R2's cluster partitioning, bounds and GPU frustum/cone culling are independently implemented in Copeland.
 They copy no Aetheris source and introduce no Aetheris dependency or new relicensing grant.

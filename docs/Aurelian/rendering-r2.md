@@ -129,9 +129,8 @@ through the shared typed visibility/depth interface, retaining curved-instance w
 ## Aetheris reuse and licensing
 
 R2 adds no Aetheris reference, source port, or relicensing grant. Its partitioner, bounds, scan and culling
-are independently authored. Larger analytic modules remain candidates for an optional bridge. Any future
-small AGPL-derived port needs file/revision provenance and an explicit author decision before being treated
-as GPL-3.0. Existing notices and grants retain their scope. See [the boundary policy](aetheris-boundary.md).
+are independently authored. Larger analytic modules remain candidates for an optional bridge. A port
+needs file/revision provenance, and only Aetheris's GPLv3-offered libraries can be ported into GPLv3 code. See [the boundary policy](aetheris-boundary.md).
 
 ## Qualification
 
