@@ -157,6 +157,7 @@ Copy-Item -LiteralPath (Join-Path $npmSource "package.json") -Destination $npmSt
 Copy-Item -LiteralPath (Join-Path $npmSource "README.md") -Destination $npmStage
 Copy-Item -LiteralPath (Join-Path $npmSource "THIRD_PARTY_NOTICES.md") -Destination $npmStage
 Copy-Item -LiteralPath (Join-Path $repositoryRoot "LICENSE") -Destination (Join-Path $npmStage "LICENSE")
+Copy-Item -LiteralPath (Join-Path $repositoryRoot "LICENSING.md") -Destination (Join-Path $npmStage "LICENSING.md")
 $npmBin = Join-Path $npmStage "bin"
 New-Item -ItemType Directory -Path $npmBin -Force | Out-Null
 Copy-Item -LiteralPath $npmLauncher -Destination (Join-Path $npmBin "tscl.js")

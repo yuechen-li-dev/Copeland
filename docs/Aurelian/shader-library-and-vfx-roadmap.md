@@ -22,9 +22,8 @@ budgeted planar reflection. The shader remains an engine-owned source capability
 | `tools/*/Assets` | Proof and experimental sources; not automatically production capabilities |
 
 Games no longer maintain an independent embedded shader list. The built-in
-library has no Aetheris project dependency. It is a separate AGPL source bundle
-because it includes the adapted Aetheris temporal policy; the compiler remains
-independent. The bundle's NuGet artifact supplies shader/catalog sources and
+library has no Aetheris project dependency. It is a separate GPLv3 source bundle;
+the compiler remains independent. The bundle's NuGet artifact supplies shader/catalog sources and
 license notices. Project-reference application outputs receive flat source
 copies and notices; the NuGet archive retains the grouped authoring sources.
 The compiler's generated SPIR-V and browser WGSL paths require their own backend

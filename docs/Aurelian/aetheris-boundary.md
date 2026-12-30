@@ -43,7 +43,8 @@ Aetheris's [LICENSING.md](https://github.com/yuechen-li-dev/Aetheris/blob/master
 - Every other Aetheris project is AGPL-only. Firmament is one, so it stays behind `tools/Aurelian.AetherisBake`, an offline
   tool, and must not be referenced by anything a game ships.
 - What Aetheris exports, including meshes, baked scenes and generated field shaders, may be used under any terms.
-- The temporal policy in `Aurelian.Shaders.Builtins` was adapted from Telos, which is AGPL-only, so that bundle remains AGPL.
+- Three Telos is MIT. The temporal policy in `Aurelian.Shaders.Builtins` was adapted from it, so that bundle is GPLv3 like the
+  rest of Aurelian.
 
 When porting Aetheris code, record the source files, revision and adaptations, and keep third-party notices. The bridge rules
 above still apply: they keep the engine core small, whatever the licence.

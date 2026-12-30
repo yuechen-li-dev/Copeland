@@ -249,7 +249,7 @@ General `for`/`while` loops remain deferred.
 See [the source hash ledger](compute-math-provenance.json) and
 `Assets/Licenses/Prometheus-NOTICE.txt`. The port reads Oct but has no Oct build
 dependency. No other repository's source was edited. The compiler intrinsic stays
-in the GPL compiler boundary; the existing built-in bundle remains AGPL.
+in the GPL compiler boundary; the built-in bundle is GPLv3.
 
 ```powershell
 $env:AURELIAN_NAGA = (Resolve-Path artifacts/aurelian-beacon3d/toolchain/bin/naga.exe).Path

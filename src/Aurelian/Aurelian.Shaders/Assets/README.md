@@ -31,6 +31,6 @@ or Module kind. `BuiltinShaderLibraryTests` checks the packaged inventory,
 import closures, copied bytes and actual DXC/SPIR-V compilation of every entry.
 Proof-specific experimental shaders remain under their tools' own `Assets`.
 
-The adapted temporal policy retains its AGPL notice in `Licenses`. The bundled
-library is an explicit AGPL dependency; the compiler can be used independently.
+The library is GPLv3. The temporal policy adapted from Three Telos keeps its MIT
+notice in `Licenses`. The compiler can be used independently.
 See [the library and VFX roadmap](../../../../docs/Aurelian/shader-library-and-vfx-roadmap.md).

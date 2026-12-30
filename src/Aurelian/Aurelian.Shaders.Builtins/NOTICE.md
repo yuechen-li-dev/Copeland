@@ -1,10 +1,9 @@
 # Built-in shader bundle
 
 This assembly distributes Aurelian's built-in Visual TypeScript shader sources,
-their explicit catalog, and the adapted Aetheris temporal policy. The combined
-bundle is offered under AGPL-3.0-only. The temporal adaptation's provenance and
-license text are supplied in `licenses/Aetheris-Temporal-NOTICE.txt` and
-`licenses/Aetheris-AGPL-3.0.txt`. Existing source attribution remains applicable.
+their explicit catalog, and a temporal policy adapted from Three Telos. The
+bundle is offered under GPL-3.0-only. The temporal policy's provenance and MIT
+license text are supplied in `licenses/Three-Telos-Temporal-NOTICE.txt`.
 The ComputeMath family adapts Oct Prometheus algorithms; its source paths and
 license boundary are recorded in `licenses/Prometheus-NOTICE.txt`.
 

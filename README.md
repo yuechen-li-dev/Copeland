@@ -1,5 +1,8 @@
 # Copeland
 
+Licensed under GPLv3. Programs you compile with Copeland are yours, under any licence:
+see [LICENSING.md](LICENSING.md).
+
 This repository brings together three projects in the Visionary stack:
 the Copeland compiler, Machina.UI, and Aurelian. Each has its own source,
 tests, documentation, and solution lanes. Cross-system adapters live under

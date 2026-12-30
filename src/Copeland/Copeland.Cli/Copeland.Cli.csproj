@@ -39,6 +39,7 @@
     <EmbeddedResource Include="NugetWire.mjs" LogicalName="Copeland.Cli.NugetWire.mjs" />
     <None Include="README.md" Pack="true" PackagePath="" />
     <None Include="../../../LICENSE" Pack="true" PackagePath="" />
+    <None Include="../../../LICENSING.md" Pack="true" PackagePath="" />
     <None Include="../THIRD_PARTY_NOTICES.md" Pack="true" PackagePath="" />
   </ItemGroup>
 </Project>

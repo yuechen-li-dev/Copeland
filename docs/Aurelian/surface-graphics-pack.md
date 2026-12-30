@@ -170,5 +170,5 @@ The independent IBL implementation follows the GGX/split-sum concepts described
 in [Filament's PBR documentation](https://google.github.io/filament/Filament.html).
 [XeGTAO](https://github.com/GameTechDev/XeGTAO) and
 [AMD CACAO](https://gpuopen.com/fidelityfx-cacao/) informed the AO design review;
-their implementations were not copied. The existing adapted Aetheris temporal
-policy and its AGPL notices remain intact; see [temporal provenance](temporal-graphics-pack.md).
+their implementations were not copied. The temporal policy is adapted from Three
+Telos (MIT); see [temporal provenance](temporal-graphics-pack.md).

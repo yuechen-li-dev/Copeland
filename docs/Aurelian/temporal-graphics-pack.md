@@ -123,7 +123,7 @@ prefiltered environment lighting, and corrects perspective silhouette detection.
 Its native coverage witness and moving-edge regressions qualify the updated
 resolve separately from the historical measurements above.
 
-## Aetheris provenance
+## Three Telos provenance
 
 `TemporalPolicy.v.ts` adapts Aetheris's
 `fixtures/three-telos/temporal-policy.v.ts`. The upstream qualification explicitly
@@ -131,8 +131,6 @@ did not accept its static AA quality. This port changes the accumulation weights
 and supplies native motion/coverage validation; it does not inherit an upstream
 quality claim.
 
-The policy retains its AGPL license. The runtime publishes the original source
-hash, notice, AGPL text and temporal shader sources with game output. The temporal
-resolve artifact incorporates that policy; the repository's root license remains
-unchanged. See `src/Aurelian/Aurelian.Shaders/Assets/Licenses` and the existing
+The original is MIT licensed and Aurelian's changes are GPLv3. The runtime publishes
+the original source hash, MIT notice and temporal shader sources with game output. See `src/Aurelian/Aurelian.Shaders/Assets/Licenses` and the existing
 [Aetheris boundary notes](aetheris-field-lighting.md).

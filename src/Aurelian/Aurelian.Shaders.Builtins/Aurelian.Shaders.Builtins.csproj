@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Description>Explicit catalog and source bundle for Aurelian's built-in Visual TypeScript shaders, including the AGPL temporal policy.</Description>
-    <PackageLicenseExpression>AGPL-3.0-only</PackageLicenseExpression>
+    <Description>Explicit catalog and source bundle for Aurelian's built-in Visual TypeScript shaders.</Description>
+    <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
     <PackageReadmeFile>licenses/NOTICE.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup>

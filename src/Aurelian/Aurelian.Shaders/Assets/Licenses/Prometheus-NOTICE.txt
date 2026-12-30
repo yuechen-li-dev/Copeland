@@ -25,8 +25,8 @@ Original source repository: https://github.com/yuechen-li-dev/oct
 Oct is licensed under GNU GPL version 3; the Copeland repository LICENSE
 supplies the same license text. Preserve applicable original notices.
 The compiler adaptation remains in Copeland's GPL compiler boundary. The
-built-in source bundle combines these kernels with its existing adapted
-Aetheris temporal policy and remains offered under AGPL-3.0-only.
+built-in source bundle that contains these kernels is offered under
+GPL-3.0-only.
 
 Aurelian changes: immutable typed parameter transport; fixed shared-memory
 arrays and checked synchronization; portable tree reductions instead of

@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: AGPL-3.0-only
-// Adapted from Aetheris fixtures/three-telos/temporal-policy.v.ts.
+// SPDX-License-Identifier: GPL-3.0-only AND MIT
+// Adapted from Three Telos (MIT); see Licenses/Three-Telos-Temporal-NOTICE.txt.
 // Weights tuned for surface motion and coverage validation in Aurelian.
 // Finite deterministic policy. Integer score buckets preserve Oct's no-NaN score law.
 // Result: policy (0 reject, 1 stable, 2 clamped, 3 edge), history weight, confidence.

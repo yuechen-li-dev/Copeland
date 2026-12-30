@@ -1,4 +1,4 @@
-// This shader incorporates the AGPL Aetheris policy; see Assets/Licenses.
+// This shader incorporates a policy adapted from Three Telos (MIT); see Assets/Licenses.
 import { TemporalPolicy } from "./TemporalPolicy";
 
 @space(clip.position)
